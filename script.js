@@ -73,6 +73,81 @@ function resetConfirmation() {
   pendingSignalTicks = 0;
 }
 
+/* DASHBOARD STATUS */
+
+function setDashboardStatus(
+  source,
+  chart,
+  scenario,
+  scenarioColor
+) {
+  if ($("dataSourceStatus")) {
+    $("dataSourceStatus").textContent = source;
+  }
+
+  if ($("chartStatus")) {
+    $("chartStatus").textContent = chart;
+  }
+
+  if ($("scenarioStatus")) {
+    $("scenarioStatus").textContent = scenario;
+
+    $("scenarioStatus").style.color =
+      scenarioColor || "#ffd323";
+  }
+}
+
+function updateScenarioStatus() {
+  if (isLiveMode) {
+    setDashboardStatus(
+      "NOT CONNECTED",
+      "LIVE CHART UNAVAILABLE",
+      "LIVE DATA UNAVAILABLE",
+      "#ffb52e"
+    );
+    return;
+  }
+
+  if (paused) {
+    setDashboardStatus(
+      "SYNTHETIC DATA",
+      "PAUSED",
+      "SIMULATOR PAUSED",
+      "#ffb52e"
+    );
+    return;
+  }
+
+  if (activeSide) {
+    setDashboardStatus(
+      "SYNTHETIC DATA",
+      "CHART RUNNING",
+      activeSide.type + " DEMO ACTIVE",
+      activeSide.type === "BULLISH"
+        ? "#19e65c"
+        : "#ff3949"
+    );
+    return;
+  }
+
+  if (waitingForFreshConfirmation) {
+    setDashboardStatus(
+      "SYNTHETIC DATA",
+      "CHART RUNNING",
+      "WAITING FOR RESET",
+      "#ffb52e"
+    );
+    return;
+  }
+
+  setDashboardStatus(
+    "SYNTHETIC DATA",
+    "CHART RUNNING",
+    "WAITING",
+    "#35a9ff"
+  );
+}
+
 /* SYMBOLS */
 
 function setMarketSymbols(trend) {
@@ -496,6 +571,7 @@ function renderMain() {
 function refresh() {
   renderHistory();
   renderMain();
+  updateScenarioStatus();
 }
 
 function event(msg, color, detail) {
@@ -590,6 +666,7 @@ function startSide(type, ind) {
   };
 
   sideUI(activeSide);
+  updateScenarioStatus();
 
   const color =
     type === "BULLISH" ? "#19e65c" : "#ff3949";
@@ -662,6 +739,7 @@ function closeSide(reason) {
   pendingSignal = null;
   pendingSignalTicks = 0;
 
+  updateScenarioStatus();
   drawChart();
 }
 
@@ -760,6 +838,8 @@ function updateMarket(x) {
 
   $("monitorStatus").textContent =
     paused ? "Paused" : "Demo monitoring";
+
+  updateScenarioStatus();
 }
 
 function showNoLiveData() {
@@ -776,11 +856,20 @@ function showNoLiveData() {
   $("mainEvent").textContent = "🔒 LIVE NOT CONNECTED";
   $("mainMessage").textContent = "No live market data";
   $("mainDetail").textContent =
-    "No live data provider is connected. Demo simulator is paused.";
+    "No live data provider is connected. Demo simulator is paused in this mode.";
 
   disableSide("ce");
   disableSide("pe");
+
   setMarketSymbols("SIDEWAYS");
+
+  setDashboardStatus(
+    "NOT CONNECTED",
+    "LIVE CHART UNAVAILABLE",
+    "LIVE DATA UNAVAILABLE",
+    "#ffb52e"
+  );
+
   drawChart();
 }
 
@@ -1078,6 +1167,7 @@ function processConfirmation(
         neutralTicksAfterClose >= REQUIRED_NEUTRAL_TICKS
       ) {
         waitingForFreshConfirmation = false;
+        updateScenarioStatus();
       }
 
       return;
@@ -1336,6 +1426,8 @@ $("settingsBtn")?.addEventListener("click", () => {
 
   $("settingsBtn").textContent =
     paused ? "▶" : "⚙";
+
+  updateScenarioStatus();
 
   event(
     paused
