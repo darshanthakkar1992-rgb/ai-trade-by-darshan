@@ -20,6 +20,7 @@ const money = n => Number(n).toLocaleString("en-IN", {
 let indexName = "NIFTY";
 let price = bases.NIFTY;
 let startPrice = price;
+
 let candles = [];
 let markers = [];
 let activeSide = null;
@@ -33,6 +34,9 @@ let tickCount = 0;
 let isLiveMode = false;
 let tickTimer = null;
 let timeframeMinutes = 5;
+
+let ticksInCurrentCandle = 0;
+let currentCandle = null;
 
 let waitingForFreshConfirmation = false;
 let neutralTicksAfterClose = 0;
@@ -57,6 +61,10 @@ function getTimeframeLabel() {
   return timeframeLabels[timeframeMinutes] || "5 Min";
 }
 
+function getTicksPerCandle() {
+  return timeframeMinutes * 20;
+}
+
 function resetConfirmation() {
   waitingForFreshConfirmation = false;
   neutralTicksAfterClose = 0;
@@ -64,7 +72,7 @@ function resetConfirmation() {
   pendingSignalTicks = 0;
 }
 
-/* BULLISH & BEARISH SYMBOLS */
+/* SYMBOLS */
 
 function setMarketSymbols(trend) {
   const bullCard = document.querySelector(
@@ -77,13 +85,8 @@ function setMarketSymbols(trend) {
 
   const trendIcon = document.querySelector(".bull-icon");
 
-  if (bullCard) {
-    bullCard.textContent = "🐂";
-  }
-
-  if (bearCard) {
-    bearCard.textContent = "🐻";
-  }
+  if (bullCard) bullCard.textContent = "🐂";
+  if (bearCard) bearCard.textContent = "🐻";
 
   if (trendIcon) {
     trendIcon.textContent =
@@ -96,9 +99,17 @@ function setMarketSymbols(trend) {
 
 function makeCandle(p, drift = 0) {
   const o = p;
-  const c = o + (Math.random() - 0.5) * o * 0.00065 + drift;
-  const h = Math.max(o, c) + Math.random() * o * 0.00018;
-  const l = Math.min(o, c) - Math.random() * o * 0.00018;
+
+  const c =
+    o +
+    (Math.random() - 0.5) * o * 0.000065 +
+    drift;
+
+  const h = Math.max(o, c) +
+    Math.random() * o * 0.000025;
+
+  const l = Math.min(o, c) -
+    Math.random() * o * 0.000025;
 
   return {
     open: o,
@@ -111,24 +122,72 @@ function makeCandle(p, drift = 0) {
 
 function initChart() {
   candles = [];
+  markers = [];
+
   let p = bases[indexName];
 
   for (let i = 0; i < 110; i++) {
-    const c = makeCandle(p);
+    const phase = Math.floor(i / 15) % 2;
+    const drift = (phase === 0 ? 1 : -1) * p * 0.00015;
+
+    const c = makeCandle(p, drift);
+
     candles.push(c);
     p = c.close;
   }
 
   price = p;
   startPrice = candles[0].open;
+
+  currentCandle = null;
+  ticksInCurrentCandle = 0;
 }
 
 function addCandle() {
-  const phase = Math.floor(tickCount / 45) % 2;
-  const drift = (phase === 0 ? 1 : -1) * price * 0.00034;
-  const c = makeCandle(price, drift);
+  const ticksPerCandle = getTicksPerCandle();
 
-  candles.push(c);
+  const phase = Math.floor(
+    tickCount / Math.max(ticksPerCandle * 3, 1)
+  ) % 2;
+
+  const drift =
+    (phase === 0 ? 1 : -1) * price * 0.000012;
+
+  const micro = makeCandle(price, drift);
+
+  price = micro.close;
+
+  if (!currentCandle) {
+    currentCandle = {
+      open: micro.open,
+      high: micro.high,
+      low: micro.low,
+      close: micro.close,
+      volume: micro.volume
+    };
+
+    candles.push(currentCandle);
+  } else {
+    currentCandle.high = Math.max(
+      currentCandle.high,
+      micro.high
+    );
+
+    currentCandle.low = Math.min(
+      currentCandle.low,
+      micro.low
+    );
+
+    currentCandle.close = micro.close;
+    currentCandle.volume += micro.volume;
+  }
+
+  ticksInCurrentCandle++;
+
+  if (ticksInCurrentCandle >= ticksPerCandle) {
+    currentCandle = null;
+    ticksInCurrentCandle = 0;
+  }
 
   if (candles.length > 110) {
     candles.shift();
@@ -138,8 +197,7 @@ function addCandle() {
     });
   }
 
-  price = c.close;
-  return c;
+  return candles[candles.length - 1];
 }
 
 /* INDICATORS */
@@ -148,7 +206,10 @@ function ema(a, n) {
   if (a.length < n) return null;
 
   const k = 2 / (n + 1);
-  let v = a.slice(0, n).reduce((x, y) => x + y, 0) / n;
+
+  let v = a.slice(0, n).reduce(
+    (x, y) => x + y, 0
+  ) / n;
 
   for (let i = n; i < a.length; i++) {
     v = a[i] * k + v * (1 - k);
@@ -237,18 +298,23 @@ function adx() {
   }
 
   const recent = dx.slice(-14);
-  return recent.reduce((a, b) => a + b, 0) / recent.length;
+
+  return recent.reduce(
+    (a, b) => a + b, 0
+  ) / recent.length;
 }
 
 function indicators() {
   const c = candles.map(x => x.close);
   const v = candles.map(x => x.volume);
 
-  const vol = v.slice(-20).reduce((a, b) => a + b, 0) /
-    Math.min(20, v.length);
+  const vol = v.slice(-20).reduce(
+    (a, b) => a + b, 0
+  ) / Math.min(20, v.length);
 
   const typ = candles.reduce(
-    (s, x) => s + (x.high + x.low + x.close) / 3 * x.volume,
+    (s, x) =>
+      s + (x.high + x.low + x.close) / 3 * x.volume,
     0
   );
 
@@ -320,6 +386,7 @@ function renderHistory() {
   if (!root) return;
 
   root.innerHTML = "";
+
   const items = filtered();
 
   if (!items.length) {
@@ -361,6 +428,7 @@ function renderMain() {
   }
 
   const x = a[0];
+
   $("mainEvent").textContent = "● " + x.message;
   $("mainMessage").textContent = x.message;
   $("mainDetail").textContent = x.detail;
@@ -394,7 +462,9 @@ function event(msg, color, detail) {
     "Notification" in window &&
     Notification.permission === "granted"
   ) {
-    new Notification("AI TRADE — DEMO", { body: msg });
+    new Notification("AI TRADE — DEMO", {
+      body: msg
+    });
   }
 }
 
@@ -432,6 +502,7 @@ function marker(label, color, markerPrice = price) {
   });
 
   if (markers.length > 40) markers.shift();
+
   drawChart();
 }
 
@@ -461,7 +532,8 @@ function startSide(type, ind) {
 
   sideUI(activeSide);
 
-  const color = type === "BULLISH" ? "#19e65c" : "#ff3949";
+  const color =
+    type === "BULLISH" ? "#19e65c" : "#ff3949";
 
   marker(type + " DEMO", color);
 
@@ -471,7 +543,7 @@ function startSide(type, ind) {
     "Synthetic reference " + money(entry) +
     " | Demo target " + money(activeSide.target) +
     " | Demo STOP LOSS " + money(activeSide.sl) +
-    " | Display timeframe " + getTimeframeLabel() +
+    " | Timeframe " + getTimeframeLabel() +
     " | EMA 9/20/50 " +
     money(ind.e9) + "/" +
     money(ind.e20) + "/" +
@@ -518,7 +590,7 @@ function closeSide(reason) {
     " | Demo target " + money(s.target) +
     " | Demo STOP LOSS " + money(s.sl) +
     " | Simulated exit " + money(price) +
-    " | Display timeframe " + getTimeframeLabel()
+    " | Timeframe " + getTimeframeLabel()
   );
 
   activeSide = null;
@@ -593,7 +665,9 @@ function updateMarket(x) {
   $("indexChange").style.color =
     ch >= 0 ? "#19e65c" : "#ff3949";
 
-  const prev = candles[Math.max(0, candles.length - 12)].close;
+  const prev = candles[
+    Math.max(0, candles.length - 12)
+  ].close;
 
   const trend = price > prev ? "BULLISH" :
     price < prev ? "BEARISH" : "SIDEWAYS";
@@ -606,18 +680,23 @@ function updateMarket(x) {
 
   setMarketSymbols(trend);
 
-  $("dayHigh").textContent =
-    money(Math.max(...candles.map(c => c.high)));
+  $("dayHigh").textContent = money(
+    Math.max(...candles.map(c => c.high))
+  );
 
-  $("dayLow").textContent =
-    money(Math.min(...candles.map(c => c.low)));
+  $("dayLow").textContent = money(
+    Math.min(...candles.map(c => c.low))
+  );
 
   $("dayChange").textContent =
-    (ch >= 0 ? "+" : "") + money(ch) +
-    " (" + pct.toFixed(2) + "%)";
+    (ch >= 0 ? "+" : "") +
+    money(ch) + " (" + pct.toFixed(2) + "%)";
 
-  $("lastUpdate").textContent = new Date().toLocaleTimeString();
-  $("monitorStatus").textContent = paused ? "Paused" : "Demo monitoring";
+  $("lastUpdate").textContent =
+    new Date().toLocaleTimeString();
+
+  $("monitorStatus").textContent =
+    paused ? "Paused" : "Demo monitoring";
 }
 
 function showNoLiveData() {
@@ -646,6 +725,7 @@ function showNoLiveData() {
 
 function level(ctx, left, w, y, color, label) {
   ctx.save();
+
   ctx.strokeStyle = color;
   ctx.fillStyle = color;
   ctx.setLineDash([7, 5]);
@@ -658,6 +738,7 @@ function level(ctx, left, w, y, color, label) {
   ctx.setLineDash([]);
   ctx.font = "bold 11px Arial";
   ctx.fillText(label, left + 8, Math.max(12, y - 6));
+
   ctx.restore();
 }
 
@@ -673,6 +754,7 @@ function drawChart() {
 
   canvas.width = r.width * dpr;
   canvas.height = r.height * dpr;
+
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
   const w = r.width;
@@ -684,9 +766,21 @@ function drawChart() {
     ctx.fillStyle = "#a9c0da";
     ctx.font = "bold 15px Arial";
     ctx.textAlign = "center";
-    ctx.fillText("LIVE DATA NOT CONNECTED", w / 2, h / 2 - 8);
+
+    ctx.fillText(
+      "LIVE DATA NOT CONNECTED",
+      w / 2,
+      h / 2 - 8
+    );
+
     ctx.font = "12px Arial";
-    ctx.fillText("No live chart is available", w / 2, h / 2 + 16);
+
+    ctx.fillText(
+      "No live chart is available",
+      w / 2,
+      h / 2 + 16
+    );
+
     ctx.textAlign = "left";
     return;
   }
@@ -701,23 +795,40 @@ function drawChart() {
   const cw = w - L - R;
   const ch = h - T - B;
 
-  const vals = candles.flatMap(c => [c.high, c.low]);
+  const vals = candles.flatMap(c => [
+    c.high,
+    c.low
+  ]);
 
   if (chartLevels) {
-    vals.push(chartLevels.entry, chartLevels.target, chartLevels.sl);
-    if (chartLevels.exit !== null) vals.push(chartLevels.exit);
+    vals.push(
+      chartLevels.entry,
+      chartLevels.target,
+      chartLevels.sl
+    );
+
+    if (chartLevels.exit !== null) {
+      vals.push(chartLevels.exit);
+    }
   }
 
   markers.forEach(m => vals.push(m.price));
 
   const hi = Math.max(...vals);
   const lo = Math.min(...vals);
-  const pad = Math.max((hi - lo) * 0.08, price * 0.0005);
+
+  const pad = Math.max(
+    (hi - lo) * 0.08,
+    price * 0.0005
+  );
+
   const mx = hi + pad;
   const mn = lo - pad;
   const range = mx - mn || 1;
 
-  const y = v => T + (mx - v) / range * ch;
+  const y = v =>
+    T + (mx - v) / range * ch;
+
   const step = cw / candles.length;
 
   ctx.strokeStyle = "#15314e";
@@ -732,6 +843,7 @@ function drawChart() {
     ctx.stroke();
 
     ctx.fillStyle = "#a9c0da";
+
     ctx.fillText(
       Math.round(mx - range / 5 * i).toLocaleString("en-IN"),
       L + cw + 5,
@@ -741,7 +853,9 @@ function drawChart() {
 
   candles.forEach((c, i) => {
     const x = L + i * step + step / 2;
-    const col = c.close >= c.open ? "#16d979" : "#ff4656";
+
+    const col =
+      c.close >= c.open ? "#16d979" : "#ff4656";
 
     ctx.strokeStyle = col;
     ctx.fillStyle = col;
@@ -757,37 +871,60 @@ function drawChart() {
       Math.max(2, step * 0.6),
       Math.max(
         2,
-        y(Math.min(c.open, c.close)) - y(Math.max(c.open, c.close))
+        y(Math.min(c.open, c.close)) -
+        y(Math.max(c.open, c.close))
       )
     );
   });
 
   if (chartLevels) {
-    level(ctx, L, cw, y(chartLevels.entry), "#35a9ff",
-      "REFERENCE " + money(chartLevels.entry));
+    level(
+      ctx, L, cw,
+      y(chartLevels.entry),
+      "#35a9ff",
+      "REFERENCE " + money(chartLevels.entry)
+    );
 
-    level(ctx, L, cw, y(chartLevels.target), "#19e65c",
-      "DEMO TARGET " + money(chartLevels.target));
+    level(
+      ctx, L, cw,
+      y(chartLevels.target),
+      "#19e65c",
+      "DEMO TARGET " + money(chartLevels.target)
+    );
 
-    level(ctx, L, cw, y(chartLevels.sl), "#ff3949",
-      "DEMO RISK " + money(chartLevels.sl));
+    level(
+      ctx, L, cw,
+      y(chartLevels.sl),
+      "#ff3949",
+      "DEMO SL " + money(chartLevels.sl)
+    );
 
     if (chartLevels.exit !== null) {
-      level(ctx, L, cw, y(chartLevels.exit), "#ff9635",
-        "DEMO EXIT " + money(chartLevels.exit));
+      level(
+        ctx, L, cw,
+        y(chartLevels.exit),
+        "#ff9635",
+        "DEMO EXIT " + money(chartLevels.exit)
+      );
     }
 
     ctx.fillStyle = "#dcecff";
     ctx.font = "bold 10px Arial";
-    ctx.fillText(chartLevels.type + " • " + chartLevels.result, L + 5, T + 11);
+
+    ctx.fillText(
+      chartLevels.type + " • " + chartLevels.result,
+      L + 5,
+      T + 11
+    );
   }
 
   markers.slice(-12).forEach(m => {
     const x = L +
-      Math.max(0, Math.min(candles.length - 1, m.index)) * step +
-      step / 2;
+      Math.max(0, Math.min(candles.length - 1, m.index)) *
+      step + step / 2;
 
     const yy = y(m.price);
+
     ctx.fillStyle = m.color;
 
     ctx.beginPath();
@@ -796,22 +933,31 @@ function drawChart() {
 
     ctx.fillStyle = "#fff";
     ctx.font = "bold 10px Arial";
-    ctx.fillText(m.label, x + 7, Math.max(T + 12, yy - 8));
+
+    ctx.fillText(
+      m.label,
+      x + 7,
+      Math.max(T + 12, yy - 8)
+    );
   });
 
   ctx.setLineDash([6, 5]);
   ctx.strokeStyle = "#35a9ff";
+
   ctx.beginPath();
   ctx.moveTo(L, y(price));
   ctx.lineTo(L + cw, y(price));
   ctx.stroke();
+
   ctx.setLineDash([]);
 
   ctx.fillStyle = "#dcecff";
   ctx.font = "bold 11px Arial";
+
   ctx.fillText(
-    "SYNTHETIC DEMO • " + getTimeframeLabel() +
-    " LABEL ONLY • 3 SEC DEMO STEP",
+    "SYNTHETIC DEMO • " +
+    getTimeframeLabel() +
+    " • 3 SEC UPDATE",
     L + 5,
     h - 7
   );
@@ -847,7 +993,11 @@ function resetDemo() {
 
 /* CONFIRMATION ENGINE */
 
-function processConfirmation(currentSignal, x, closedThisTick) {
+function processConfirmation(
+  currentSignal,
+  x,
+  closedThisTick
+) {
   if (activeSide || closedThisTick) {
     pendingSignal = null;
     pendingSignalTicks = 0;
@@ -857,12 +1007,16 @@ function processConfirmation(currentSignal, x, closedThisTick) {
   if (waitingForFreshConfirmation) {
     if (currentSignal === null) {
       neutralTicksAfterClose++;
+
       pendingSignal = null;
       pendingSignalTicks = 0;
 
-      if (neutralTicksAfterClose >= REQUIRED_NEUTRAL_TICKS) {
+      if (
+        neutralTicksAfterClose >= REQUIRED_NEUTRAL_TICKS
+      ) {
         waitingForFreshConfirmation = false;
       }
+
       return;
     }
 
@@ -899,23 +1053,35 @@ function tick() {
   if (isLiveMode || paused) return;
 
   const c = addCandle();
+
   tickCount++;
 
   const x = indicators();
+
   updateMarket(x);
 
   const hadPosition = !!activeSide;
+
   checkExit(c, x);
-  const closedThisTick = hadPosition && !activeSide;
+
+  const closedThisTick =
+    hadPosition && !activeSide;
 
   const currentSignal = signalFor(x);
-  processConfirmation(currentSignal, x, closedThisTick);
+
+  processConfirmation(
+    currentSignal,
+    x,
+    closedThisTick
+  );
 
   drawChart();
 }
 
 function startDemoTimer() {
-  if (!tickTimer) tickTimer = setInterval(tick, 3000);
+  if (!tickTimer) {
+    tickTimer = setInterval(tick, 3000);
+  }
 }
 
 function stopDemoTimer() {
@@ -947,13 +1113,16 @@ function switchToDemo() {
   refresh();
   drawChart();
 
-  if ($("settingsBtn")) $("settingsBtn").textContent = "⚙";
+  if ($("settingsBtn")) {
+    $("settingsBtn").textContent = "⚙";
+  }
 
   startDemoTimer();
 }
 
 function switchToLive() {
   isLiveMode = true;
+
   stopDemoTimer();
 
   activeSide = null;
@@ -968,7 +1137,9 @@ function switchToLive() {
 function changeTimeframe(value) {
   timeframeMinutes = Number(value);
 
-  if (!timeframeLabels[timeframeMinutes]) timeframeMinutes = 5;
+  if (!timeframeLabels[timeframeMinutes]) {
+    timeframeMinutes = 5;
+  }
 
   if (isLiveMode) {
     showNoLiveData();
@@ -994,7 +1165,9 @@ function changeTimeframe(value) {
   event(
     "DEMO TIMEFRAME CHANGED: " + getTimeframeLabel(),
     "#159bff",
-    "Display label changed. Synthetic candles still update every 3 seconds."
+    "Each candle aggregates " +
+    getTicksPerCandle() +
+    " synthetic updates. Each update occurs every 3 seconds."
   );
 }
 
@@ -1033,8 +1206,15 @@ function changeIndex(value) {
 
 /* BUTTONS */
 
-$("demoModeBtn")?.addEventListener("click", switchToDemo);
-$("liveModeBtn")?.addEventListener("click", switchToLive);
+$("demoModeBtn")?.addEventListener(
+  "click",
+  switchToDemo
+);
+
+$("liveModeBtn")?.addEventListener(
+  "click",
+  switchToLive
+);
 
 $("testCE")?.addEventListener("click", () => {
   if (!isLiveMode && !activeSide) {
@@ -1060,8 +1240,15 @@ $("testSL")?.addEventListener("click", () => {
   if (!isLiveMode) closeSide("DEMO STOP LOSS REACHED");
 });
 
-$("resetDemo")?.addEventListener("click", resetDemo);
-$("signalView")?.addEventListener("change", refresh);
+$("resetDemo")?.addEventListener(
+  "click",
+  resetDemo
+);
+
+$("signalView")?.addEventListener(
+  "change",
+  refresh
+);
 
 $("indexSelect")?.addEventListener("change", e => {
   changeIndex(e.target.value);
@@ -1076,22 +1263,19 @@ $("settingsBtn")?.addEventListener("click", () => {
 
   paused = !paused;
 
-  $("monitorStatus").textContent = paused ? "Paused" : "Demo monitoring";
-  $("settingsBtn").textContent = paused ? "▶" : "⚙";
+  $("monitorStatus").textContent =
+    paused ? "Paused" : "Demo monitoring";
 
-  if (!paused) {
-    event(
-      "Demo simulator resumed",
-      "#159bff",
-      "Synthetic simulator resumed."
-    );
-  } else {
-    event(
-      "Demo simulator paused",
-      "#159bff",
-      "Synthetic simulator paused."
-    );
-  }
+  $("settingsBtn").textContent =
+    paused ? "▶" : "⚙";
+
+  event(
+    paused
+      ? "Demo simulator paused"
+      : "Demo simulator resumed",
+    "#159bff",
+    "Synthetic simulator status changed."
+  );
 });
 
 $("notifyBtn")?.addEventListener("click", async () => {
@@ -1109,10 +1293,13 @@ $("notifyBtn")?.addEventListener("click", async () => {
       (await Notification.requestPermission()) === "granted";
   }
 
-  $("alertState").textContent = alertsEnabled ? "ON" : "OFF";
+  $("alertState").textContent =
+    alertsEnabled ? "ON" : "OFF";
 
   event(
-    alertsEnabled ? "Browser demo alerts enabled" : "Browser demo alerts disabled",
+    alertsEnabled
+      ? "Browser demo alerts enabled"
+      : "Browser demo alerts disabled",
     "#159bff",
     "Browser notification setting."
   );
@@ -1126,14 +1313,21 @@ if ($("timeframe")) {
   timeframeMinutes = Number($("timeframe").value) || 5;
 }
 
+if (!timeframeLabels[timeframeMinutes]) {
+  timeframeMinutes = 5;
+}
+
 if ($("indexSelect")) {
   indexName = $("indexSelect").value || "NIFTY";
 }
 
 initChart();
+
 clearSide("ce");
 clearSide("pe");
+
 setMarketSymbols("SIDEWAYS");
+
 updateMarket(indicators());
 drawChart();
 refresh();
