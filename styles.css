@@ -175,3 +175,144 @@ button {
     justify-content: space-between;
   }
 }
+
+
+/* RESPONSIVE APP POLISH — tablet and phone */
+html {
+  min-height: 100%;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+body {
+  min-height: 100vh;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+button, select {
+  min-height: 42px;
+}
+button:focus-visible, select:focus-visible {
+  outline: 2px solid #35b7ff;
+  outline-offset: 2px;
+}
+.chart-wrap {
+  min-width: 0;
+}
+.chart-wrap canvas {
+  max-width: 100%;
+}
+@media (max-width: 700px) {
+  .topbar {
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .brand {
+    min-width: 0;
+  }
+  .demo-tag {
+    margin-left: auto;
+  }
+  .settings {
+    flex: 0 0 auto;
+  }
+  .chart-head {
+    flex-wrap: wrap;
+  }
+  .chart-head select {
+    max-width: 100%;
+  }
+  .overview-grid {
+    row-gap: 16px;
+  }
+}
+@media (max-width: 520px) {
+  .app {
+    padding: 8px;
+  }
+  .topbar {
+    gap: 7px;
+    padding-bottom: 12px;
+  }
+  .logo {
+    width: 34px;
+    font-size: 28px;
+  }
+  .brand h1 {
+    font-size: clamp(15px, 4.2vw, 19px);
+    line-height: 1.2;
+  }
+  .brand p {
+    font-size: 10px;
+  }
+  .demo-tag {
+    padding: 6px 8px;
+    font-size: 9px;
+  }
+  .chart-panel,
+  .test-panel,
+  .history-panel,
+  .overview {
+    border-radius: 14px;
+  }
+  .chart-wrap {
+    height: 245px;
+  }
+  .chart-legend {
+    gap: 10px;
+    font-size: 11px;
+  }
+  .signal-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .signal-card {
+    min-width: 0;
+  }
+  .signal-line b {
+    float: none;
+    display: block;
+    margin-top: 3px;
+  }
+  .early-card {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .overview-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .overview-grid > div:not(.monitoring) {
+    border-right: 0;
+    border-bottom: 1px solid #294561;
+    padding-bottom: 10px;
+  }
+  .monitoring {
+    grid-column: 1 / 2;
+  }
+  .alerts-btn {
+    grid-column: 2 / 3;
+    grid-row: auto;
+  }
+  .test-buttons button {
+    min-width: 0;
+    font-size: 12px;
+  }
+}
+@media (max-width: 350px) {
+  .demo-tag {
+    display: none;
+  }
+  .top-grid {
+    grid-template-columns: 1fr;
+  }
+  .time-box {
+    grid-column: auto;
+  }
+  .signal-row {
+    grid-template-columns: 1fr;
+  }
+  .early-card {
+    grid-column: auto;
+    grid-row: auto;
+  }
+  .overview-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
