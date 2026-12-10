@@ -208,6 +208,7 @@ function addCandle() {
 
   if (candles.length > 110) {
     candles.shift();
+
     markers.forEach(m => {
       m.index = Math.max(0, m.index - 1);
     });
@@ -883,6 +884,8 @@ function drawChart() {
     ctx.fillText(chartLevels.type + " • " + chartLevels.result, L + 5, T + 11);
   }
 
+  /* CLEAR SIGNAL LABEL MARKERS */
+
   markers.slice(-12).forEach(m => {
     const x = L + Math.max(0, Math.min(candles.length - 1, m.index)) * step + step / 2;
     const yy = y(m.price);
@@ -892,9 +895,27 @@ function drawChart() {
     ctx.arc(x, yy, 5, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = "#fff";
     ctx.font = "bold 10px Arial";
-    ctx.fillText(m.label, x + 7, Math.max(T + 12, yy - 8));
+
+    const labelWidth = ctx.measureText(m.label).width + 12;
+    const labelX = Math.max(
+      L,
+      Math.min(x + 8, L + cw - labelWidth)
+    );
+
+    const labelY = Math.max(
+      T + 15,
+      Math.min(yy - 10, T + ch - 5)
+    );
+
+    ctx.fillStyle = "#071426";
+    ctx.fillRect(labelX, labelY - 11, labelWidth, 16);
+
+    ctx.strokeStyle = m.color;
+    ctx.strokeRect(labelX, labelY - 11, labelWidth, 16);
+
+    ctx.fillStyle = m.color;
+    ctx.fillText(m.label, labelX + 6, labelY);
   });
 
   ctx.setLineDash([6, 5]);
