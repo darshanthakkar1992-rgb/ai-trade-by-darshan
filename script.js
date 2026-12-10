@@ -75,12 +75,7 @@ function resetConfirmation() {
 
 /* DASHBOARD STATUS */
 
-function setDashboardStatus(
-  source,
-  chart,
-  scenario,
-  scenarioColor
-) {
+function setDashboardStatus(source, chart, scenario, scenarioColor) {
   if ($("dataSourceStatus")) {
     $("dataSourceStatus").textContent = source;
   }
@@ -91,7 +86,6 @@ function setDashboardStatus(
 
   if ($("scenarioStatus")) {
     $("scenarioStatus").textContent = scenario;
-
     $("scenarioStatus").style.color =
       scenarioColor || "#ffd323";
   }
@@ -143,7 +137,7 @@ function updateScenarioStatus() {
   setDashboardStatus(
     "SYNTHETIC DATA",
     "CHART RUNNING",
-    "WAITING",
+    "WAITING FOR SIGNAL",
     "#35a9ff"
   );
 }
@@ -204,7 +198,8 @@ function initChart() {
 
   for (let i = 0; i < 110; i++) {
     const phase = Math.floor(i / 15) % 2;
-    const drift = (phase === 0 ? 1 : -1) * p * 0.00015;
+    const drift =
+      (phase === 0 ? 1 : -1) * p * 0.00015;
 
     const c = makeCandle(p, drift);
 
@@ -411,7 +406,7 @@ function indicators() {
   };
 }
 
-/* EDUCATIONAL MARKET STATE */
+/* SCORING-BASED EDUCATIONAL SIGNAL */
 
 function signalFor(x) {
   if (
@@ -422,28 +417,78 @@ function signalFor(x) {
     x.rsi === null ||
     x.adx === null ||
     x.vwap === null
-  ) return null;
+  ) {
+    return null;
+  }
 
-  const bullish =
-    x.e9 > x.e20 &&
-    x.e20 > x.e50 &&
-    price > x.vwap &&
-    x.rsi > 55 &&
-    x.macd.hist > 0 &&
-    x.adx >= 18 &&
-    x.volumeOK;
+  if (x.adx < 15) {
+    return null;
+  }
 
-  const bearish =
-    x.e9 < x.e20 &&
-    x.e20 < x.e50 &&
-    price < x.vwap &&
-    x.rsi < 45 &&
-    x.macd.hist < 0 &&
-    x.adx >= 18 &&
-    x.volumeOK;
+  let bullishScore = 0;
+  let bearishScore = 0;
 
-  return bullish && !bearish ? "BULLISH" :
-    bearish && !bullish ? "BEARISH" : null;
+  /* EMA trend: 2 points */
+
+  if (x.e9 > x.e20 && x.e20 > x.e50) {
+    bullishScore += 2;
+  }
+
+  if (x.e9 < x.e20 && x.e20 < x.e50) {
+    bearishScore += 2;
+  }
+
+  /* Price versus VWAP: 1 point */
+
+  if (price > x.vwap) {
+    bullishScore++;
+  } else if (price < x.vwap) {
+    bearishScore++;
+  }
+
+  /* RSI: 1 point */
+
+  if (x.rsi >= 53) {
+    bullishScore++;
+  } else if (x.rsi <= 47) {
+    bearishScore++;
+  }
+
+  /* MACD: 1 point */
+
+  if (x.macd.hist > 0) {
+    bullishScore++;
+  } else if (x.macd.hist < 0) {
+    bearishScore++;
+  }
+
+  /* Volume confirmation: 1 point */
+
+  if (x.volumeOK) {
+    if (bullishScore > bearishScore) {
+      bullishScore++;
+    } else if (bearishScore > bullishScore) {
+      bearishScore++;
+    }
+  }
+
+  /* Minimum score and separation */
+
+  if (
+    bullishScore >= 4 &&
+    bullishScore - bearishScore >= 2
+  ) {
+    return "BULLISH";
+  }
+
+  if (
+    bearishScore >= 4 &&
+    bearishScore - bullishScore >= 2
+  ) {
+    return "BEARISH";
+  }
+
+  return null;
 }
 
 /* HISTORY */
@@ -462,44 +507,26 @@ function filtered() {
 
 function getHistoryStatus(message) {
   if (message.includes("CONFIRMED")) {
-    return {
-      label: "CONFIRMED",
-      color: "#19e65c"
-    };
+    return { label: "CONFIRMED", color: "#19e65c" };
   }
 
   if (message.includes("TARGET REACHED")) {
-    return {
-      label: "TARGET",
-      color: "#19e65c"
-    };
+    return { label: "TARGET", color: "#19e65c" };
   }
 
   if (message.includes("STOP LOSS")) {
-    return {
-      label: "STOP LOSS",
-      color: "#ff3949"
-    };
+    return { label: "STOP LOSS", color: "#ff3949" };
   }
 
   if (message.includes("EARLY EXIT")) {
-    return {
-      label: "EARLY EXIT",
-      color: "#ff9635"
-    };
+    return { label: "EARLY EXIT", color: "#ff9635" };
   }
 
   if (message.includes("reset")) {
-    return {
-      label: "RESET",
-      color: "#159bff"
-    };
+    return { label: "RESET", color: "#159bff" };
   }
 
-  return {
-    label: "INFO",
-    color: "#159bff"
-  };
+  return { label: "INFO", color: "#159bff" };
 }
 
 function renderHistory() {
@@ -1143,7 +1170,7 @@ function resetDemo() {
   );
 }
 
-/* CONFIRMATION ENGINE */
+/* AUTOMATIC CONFIRMATION ENGINE */
 
 function processConfirmation(
   currentSignal,
@@ -1200,7 +1227,7 @@ function processConfirmation(
   }
 }
 
-/* DEMO TIMER */
+/* AUTOMATIC DEMO MONITORING */
 
 function tick() {
   if (isLiveMode || paused) return;
@@ -1373,6 +1400,8 @@ $("liveModeBtn")?.addEventListener(
   "click",
   switchToLive
 );
+
+/* Manual buttons are for simulator testing only */
 
 $("testCE")?.addEventListener("click", () => {
   if (!isLiveMode && !activeSide) {
