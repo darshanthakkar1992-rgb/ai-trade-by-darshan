@@ -470,7 +470,7 @@ function startSide(type, ind) {
     color,
     "Synthetic reference " + money(entry) +
     " | Demo target " + money(activeSide.target) +
-    " | Demo Stop Loss " + money(activeSide.sl) +
+    " | Demo STOP LOSS " + money(activeSide.sl) +
     " | Display timeframe " + getTimeframeLabel() +
     " | EMA 9/20/50 " +
     money(ind.e9) + "/" +
@@ -501,7 +501,7 @@ function closeSide(reason) {
 
   const color =
     reason === "DEMO TARGET REACHED" ? "#19e65c" :
-    reason === "DEMO Stop Loss REACHED" ? "#ff3949" :
+    reason === "DEMO STOP LOSS REACHED" ? "#ff3949" :
     "#ff9635";
 
   if (chartLevels) {
@@ -516,7 +516,7 @@ function closeSide(reason) {
     color,
     "Reference " + money(s.entry) +
     " | Demo target " + money(s.target) +
-    " | Demo Stop Loss " + money(s.sl) +
+    " | Demo STOP LOSS " + money(s.sl) +
     " | Simulated exit " + money(price) +
     " | Display timeframe " + getTimeframeLabel()
   );
@@ -537,7 +537,7 @@ function checkExit(c, x) {
 
   if (s.type === "BULLISH") {
     if (c.low <= s.sl) {
-      closeSide("DEMO Stop Loss REACHED");
+      closeSide("DEMO STOP LOSS REACHED");
       return true;
     }
 
@@ -553,7 +553,7 @@ function checkExit(c, x) {
     }
   } else {
     if (c.high >= s.sl) {
-      closeSide("DEMO Stop Loss REACHED");
+      closeSide("DEMO STOP LOSS REACHED");
       return true;
     }
 
@@ -1057,7 +1057,7 @@ $("testTarget")?.addEventListener("click", () => {
 });
 
 $("testSL")?.addEventListener("click", () => {
-  if (!isLiveMode) closeSide("DEMO Stop Loss REACHED");
+  if (!isLiveMode) closeSide("DEMO STOP LOSS REACHED");
 });
 
 $("resetDemo")?.addEventListener("click", resetDemo);
