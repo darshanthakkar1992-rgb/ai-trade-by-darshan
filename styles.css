@@ -316,3 +316,25 @@ button:focus-visible, select:focus-visible {
     grid-template-columns: 1fr 1fr;
   }
 }
+
+/* BULLISH & BEARISH SYMBOL SIZE */
+
+.bull-icon {
+  font-size: 76px;
+  line-height: 1;
+}
+
+.signal-title span {
+  font-size: 36px;
+  vertical-align: middle;
+}
+
+@media (max-width: 600px) {
+  .bull-icon {
+    font-size: 60px;
+  }
+
+  .signal-title span {
+    font-size: 29px;
+  }
+}
