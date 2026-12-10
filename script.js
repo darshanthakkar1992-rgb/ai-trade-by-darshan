@@ -33,8 +33,8 @@ let eventLog = [];
 let tickCount = 0;
 let lastSignalBar = -1;
 
-let lastSignalTime = 0;
-const SIGNAL_COOLDOWN_MS = 15000;
+/* NEW: Track signal confirmation changes */
+let lastSignalState = null;
 
 let isLiveMode = false;
 let tickTimer = null;
@@ -420,17 +420,8 @@ function marker(label, color, markerPrice = price) {
   drawChart();
 }
 
-function startSide(type, ind, isAutomatic = false) {
+function startSide(type, ind) {
   if (isLiveMode || activeSide) return;
-
-  if (isAutomatic) {
-    const cooldownPassed =
-      Date.now() - lastSignalTime >= SIGNAL_COOLDOWN_MS;
-
-    if (!cooldownPassed) return;
-
-    lastSignalTime = Date.now();
-  }
 
   const d = Math.max(price * 0.0012, 10);
   const entry = price;
@@ -887,7 +878,7 @@ function resetDemo() {
   eventLog = [];
 
   lastSignalBar = -1;
-  lastSignalTime = 0;
+  lastSignalState = null;
   tickCount = 0;
 
   clearSide("ce");
@@ -916,20 +907,32 @@ function tick() {
   updateMarket(x);
   checkExit(c, x);
 
-  if (!activeSide) {
-    const s = signalFor(x);
+  const currentSignal = signalFor(x);
 
-    const cooldownPassed =
-      Date.now() - lastSignalTime >= SIGNAL_COOLDOWN_MS;
+  /*
+    NEW CONFIRMATION RULE:
 
-    if (
-      s &&
-      cooldownPassed &&
-      lastSignalBar !== tickCount
-    ) {
-      lastSignalBar = tickCount;
-      startSide(s, x, true);
-    }
+    A signal is allowed only when it changes
+    from NO CONFIRMATION to CE or PE,
+    or changes from CE to PE / PE to CE.
+
+    If the same signal remains active after
+    Target or SL, it will NOT reopen immediately.
+  */
+
+  const newConfirmation =
+    currentSignal !== null &&
+    currentSignal !== lastSignalState;
+
+  lastSignalState = currentSignal;
+
+  if (
+    !activeSide &&
+    newConfirmation &&
+    lastSignalBar !== tickCount
+  ) {
+    lastSignalBar = tickCount;
+    startSide(currentSignal, x);
   }
 
   drawChart();
@@ -960,7 +963,7 @@ function switchToDemo() {
 
   tickCount = 0;
   lastSignalBar = -1;
-  lastSignalTime = 0;
+  lastSignalState = null;
 
   initChart();
 
@@ -1007,7 +1010,7 @@ function changeTimeframe(value) {
   eventLog = [];
 
   lastSignalBar = -1;
-  lastSignalTime = 0;
+  lastSignalState = null;
   tickCount = 0;
 
   initChart();
@@ -1072,7 +1075,7 @@ $("indexSelect").addEventListener("change", e => {
   eventLog = [];
 
   lastSignalBar = -1;
-  lastSignalTime = 0;
+  lastSignalState = null;
   tickCount = 0;
 
   initChart();
