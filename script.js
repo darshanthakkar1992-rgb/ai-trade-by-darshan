@@ -64,6 +64,36 @@ function resetConfirmation() {
   pendingSignalTicks = 0;
 }
 
+/* BULLISH & BEARISH SYMBOLS */
+
+function setMarketSymbols(trend) {
+  const bullCard = document.querySelector(
+    ".ce-card .signal-title span"
+  );
+
+  const bearCard = document.querySelector(
+    ".pe-card .signal-title span"
+  );
+
+  const trendIcon = document.querySelector(".bull-icon");
+
+  if (bullCard) {
+    bullCard.textContent = "🐂";
+  }
+
+  if (bearCard) {
+    bearCard.textContent = "🐻";
+  }
+
+  if (trendIcon) {
+    trendIcon.textContent =
+      trend === "BULLISH" ? "🐂" :
+      trend === "BEARISH" ? "🐻" : "📊";
+  }
+}
+
+/* CANDLE GENERATION */
+
 function makeCandle(p, drift = 0) {
   const o = p;
   const c = o + (Math.random() - 0.5) * o * 0.00065 + drift;
@@ -102,6 +132,7 @@ function addCandle() {
 
   if (candles.length > 110) {
     candles.shift();
+
     markers.forEach(m => {
       m.index = Math.max(0, m.index - 1);
     });
@@ -134,6 +165,7 @@ function rsi(a, n = 14) {
 
   for (let i = a.length - n; i < a.length; i++) {
     const d = a[i] - a[i - 1];
+
     if (d > 0) g += d;
     else l -= d;
   }
@@ -572,6 +604,8 @@ function updateMarket(x) {
     trend === "BULLISH" ? "#19e65c" :
     trend === "BEARISH" ? "#ff3949" : "#ffd323";
 
+  setMarketSymbols(trend);
+
   $("dayHigh").textContent =
     money(Math.max(...candles.map(c => c.high)));
 
@@ -604,6 +638,7 @@ function showNoLiveData() {
 
   disableSide("ce");
   disableSide("pe");
+  setMarketSymbols("SIDEWAYS");
   drawChart();
 }
 
@@ -1098,6 +1133,7 @@ if ($("indexSelect")) {
 initChart();
 clearSide("ce");
 clearSide("pe");
+setMarketSymbols("SIDEWAYS");
 updateMarket(indicators());
 drawChart();
 refresh();
