@@ -37,6 +37,7 @@ let timeframeMinutes = 5;
 
 let ticksInCurrentCandle = 0;
 let currentCandle = null;
+let candleJustClosed = false;
 
 let waitingForFreshConfirmation = false;
 let neutralTicksAfterClose = 0;
@@ -141,6 +142,7 @@ function initChart() {
 
   currentCandle = null;
   ticksInCurrentCandle = 0;
+  candleJustClosed = false;
 }
 
 function addCandle() {
@@ -156,6 +158,7 @@ function addCandle() {
   const micro = makeCandle(price, drift);
 
   price = micro.close;
+  candleJustClosed = false;
 
   if (!currentCandle) {
     currentCandle = {
@@ -185,6 +188,7 @@ function addCandle() {
   ticksInCurrentCandle++;
 
   if (ticksInCurrentCandle >= ticksPerCandle) {
+    candleJustClosed = true;
     currentCandle = null;
     ticksInCurrentCandle = 0;
   }
@@ -1059,6 +1063,11 @@ function tick() {
   const x = indicators();
 
   updateMarket(x);
+
+  if (!candleJustClosed) {
+    drawChart();
+    return;
+  }
 
   const hadPosition = !!activeSide;
 
