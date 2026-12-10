@@ -1,13 +1,14 @@
 
 "use strict";
 
-const CACHE_NAME = "ai-trade-darshan-v2";
+const CACHE_NAME = "ai-trade-darshan-v3";
 
 const FILES_TO_CACHE = [
   "./",
   "./index.html",
   "./manifest.json",
-  "./script.js"
+  "./script.js",
+  "./styles.css"
 ];
 
 self.addEventListener("install", event => {
