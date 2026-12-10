@@ -47,9 +47,7 @@ function filteredEvents() {
 
   if (view === "BOTH") return eventLog;
 
-  return eventLog.filter(item =>
-    item.type === view
-  );
+  return eventLog.filter(item => item.type === view);
 }
 
 function renderHistory() {
@@ -134,6 +132,11 @@ function addCandle() {
 
   if (candles.length > 55) {
     candles.shift();
+
+    // Keep old event markers aligned as chart scrolls
+    markers.forEach(marker => {
+      marker.index = Math.max(0, marker.index - 1);
+    });
   }
 
   price = c.close;
@@ -174,8 +177,79 @@ function updateMarket() {
     new Date().toLocaleTimeString();
 }
 
+// Add a visible event marker to the chart
+function addChartMarker(label, color, markerPrice = price) {
+  markers.push({
+    index: candles.length - 1,
+    price: markerPrice,
+    color,
+    label
+  });
+
+  if (markers.length > 20) {
+    markers.shift();
+  }
+
+  drawChart();
+}
+
+// Draw a labelled event marker
+function drawEventMarker(ctx, marker, x, y, chartTop, chartBottom) {
+  const label = marker.label;
+  const padding = 7;
+  const height = 22;
+
+  ctx.save();
+
+  ctx.font = "bold 10px Arial";
+
+  const textWidth = ctx.measureText(label).width;
+  const boxWidth = textWidth + padding * 2;
+
+  let boxX = x + 9;
+  let boxY = y - height - 5;
+
+  // Keep marker label inside chart area
+  if (boxX + boxWidth > ctx.canvas.clientWidth - 5) {
+    boxX = x - boxWidth - 9;
+  }
+
+  boxY = Math.max(
+    chartTop + 2,
+    Math.min(chartBottom - height - 2, boxY)
+  );
+
+  ctx.fillStyle = marker.color;
+  ctx.globalAlpha = 0.95;
+
+  ctx.beginPath();
+  ctx.roundRect(boxX, boxY, boxWidth, height, 5);
+  ctx.fill();
+
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = "#ffffff";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+
+  ctx.fillText(label, boxX + padding, boxY + height / 2);
+
+  // Marker dot
+  ctx.fillStyle = marker.color;
+  ctx.beginPath();
+  ctx.arc(x, y, 5, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+
+  ctx.restore();
+}
+
 function drawChart() {
   const canvas = $("chart");
+  if (!canvas) return;
+
   const ctx = canvas.getContext("2d");
   const rect = canvas.getBoundingClientRect();
   const dpr = window.devicePixelRatio || 1;
@@ -197,6 +271,7 @@ function drawChart() {
 
   const chartW = w - left - right;
   const chartH = h - top - bottom;
+  const chartBottom = top + chartH;
 
   ctx.clearRect(0, 0, w, h);
 
@@ -213,6 +288,8 @@ function drawChart() {
       values.push(chartLevels.exit);
     }
   }
+
+  markers.forEach(marker => values.push(marker.price));
 
   const rawMax = Math.max(...values);
   const rawMin = Math.min(...values);
@@ -247,7 +324,6 @@ function drawChart() {
     const value = max - (range / 5) * i;
 
     ctx.fillStyle = "#a9c0da";
-
     ctx.fillText(
       Math.round(value).toLocaleString("en-IN"),
       left + chartW + 6,
@@ -260,7 +336,7 @@ function drawChart() {
 
     ctx.beginPath();
     ctx.moveTo(gx, top);
-    ctx.lineTo(gx, top + chartH);
+    ctx.lineTo(gx, chartBottom);
     ctx.stroke();
   }
 
@@ -294,7 +370,7 @@ function drawChart() {
     );
   });
 
-  // Persistent levels
+  // Persistent Entry, Target and SL levels
   if (chartLevels) {
     drawLevel(
       ctx, left, chartW, y(chartLevels.entry),
@@ -318,22 +394,29 @@ function drawChart() {
       drawLevel(
         ctx, left, chartW, y(chartLevels.exit),
         "#ff9635",
-        `EARLY EXIT ${money(chartLevels.exit)}`
+        `EXIT ${money(chartLevels.exit)}`
       );
     }
   }
 
-  // Event markers
-  markers.slice(-5).forEach(m => {
+  // Labelled chart events
+  markers.slice(-8).forEach(marker => {
+    const markerIndex =
+      Math.max(0, Math.min(candles.length - 1, marker.index));
+
     const mx =
-      left + Math.max(0, Math.min(54, m.index)) * xStep + xStep / 2;
+      left + markerIndex * xStep + xStep / 2;
 
-    const my = y(m.price);
+    const my = y(marker.price);
 
-    ctx.fillStyle = m.color;
-    ctx.beginPath();
-    ctx.arc(mx, my, 5, 0, Math.PI * 2);
-    ctx.fill();
+    drawEventMarker(
+      ctx,
+      marker,
+      mx,
+      my,
+      top,
+      chartBottom
+    );
   });
 
   // Current price line
@@ -465,11 +548,7 @@ function startDemoSide(type) {
   const color =
     type === "CE" ? "#19e65c" : "#ff3949";
 
-  markers.push({
-    index: candles.length - 1,
-    price,
-    color
-  });
+  addChartMarker(`BUY ${type}`, color, price);
 
   event(
     `DEMO BUY ${type} STARTED`,
@@ -494,20 +573,22 @@ function closeDemo(reason) {
 
   updateSideUI(old);
 
-  const color =
-    reason === "TARGET ACHIEVED"
-      ? "#19e65c"
-      : "#ff3949";
+  let color = "#ff9635";
+  let label = "EARLY EXIT";
 
-  markers.push({
-    index: candles.length - 1,
-    price,
-    color
-  });
+  if (reason === "TARGET ACHIEVED") {
+    color = "#19e65c";
+    label = "TARGET HIT";
+  } else if (reason === "STOP LOSS") {
+    color = "#ff3949";
+    label = "SL HIT";
+  }
 
   if (chartLevels && reason === "EARLY EXIT") {
     chartLevels.exit = price;
   }
+
+  addChartMarker(label, color, price);
 
   const detail =
     `Entry ${money(old.entry)} | Target ${money(old.target)} | SL ${money(old.sl)}` +
