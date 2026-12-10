@@ -36,7 +36,7 @@ let lastSignalState = null;
 
 // Fresh confirmation control
 let waitingForFreshConfirmation = false;
-let neutralSeenAfterClose = false;
+let neutralTicksAfterClose = 0;
 
 let isLiveMode = false;
 let tickTimer = null;
@@ -516,9 +516,9 @@ function closeSide(reason) {
 
   activeSide = null;
 
-  // Require a fresh confirmation after every exit
+  // Require 2 consecutive neutral ticks after every exit
   waitingForFreshConfirmation = true;
-  neutralSeenAfterClose = false;
+  neutralTicksAfterClose = 0;
 
   drawChart();
 }
@@ -887,7 +887,7 @@ function resetDemo() {
   lastSignalState = null;
 
   waitingForFreshConfirmation = false;
-  neutralSeenAfterClose = false;
+  neutralTicksAfterClose = 0;
 
   tickCount = 0;
 
@@ -921,18 +921,19 @@ function tick() {
 
   if (waitingForFreshConfirmation) {
 
-    // Wait until all signal conditions become false
+    // Wait for 2 consecutive neutral ticks
     if (currentSignal === null) {
-      neutralSeenAfterClose = true;
-    }
+      neutralTicksAfterClose++;
+    } else {
 
-    // Allow a new signal only after neutral state
-    else if (neutralSeenAfterClose && !activeSide) {
-      waitingForFreshConfirmation = false;
-      neutralSeenAfterClose = false;
+      // Start only after 2 neutral ticks
+      if (neutralTicksAfterClose >= 2 && !activeSide) {
+        waitingForFreshConfirmation = false;
+        neutralTicksAfterClose = 0;
 
-      lastSignalBar = tickCount;
-      startSide(currentSignal, x);
+        lastSignalBar = tickCount;
+        startSide(currentSignal, x);
+      }
     }
 
   } else {
@@ -984,7 +985,7 @@ function switchToDemo() {
   lastSignalState = null;
 
   waitingForFreshConfirmation = false;
-  neutralSeenAfterClose = false;
+  neutralTicksAfterClose = 0;
 
   initChart();
 
@@ -1034,7 +1035,7 @@ function changeTimeframe(value) {
   lastSignalState = null;
 
   waitingForFreshConfirmation = false;
-  neutralSeenAfterClose = false;
+  neutralTicksAfterClose = 0;
 
   tickCount = 0;
 
@@ -1103,7 +1104,7 @@ $("indexSelect").addEventListener("change", e => {
   lastSignalState = null;
 
   waitingForFreshConfirmation = false;
-  neutralSeenAfterClose = false;
+  neutralTicksAfterClose = 0;
 
   tickCount = 0;
 
