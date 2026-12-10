@@ -385,6 +385,48 @@ function filtered() {
   return eventLog.filter(x => x.type === selected);
 }
 
+function getHistoryStatus(message) {
+  if (message.includes("CONFIRMED")) {
+    return {
+      label: "CONFIRMED",
+      color: "#19e65c"
+    };
+  }
+
+  if (message.includes("TARGET REACHED")) {
+    return {
+      label: "TARGET",
+      color: "#19e65c"
+    };
+  }
+
+  if (message.includes("STOP LOSS")) {
+    return {
+      label: "STOP LOSS",
+      color: "#ff3949"
+    };
+  }
+
+  if (message.includes("EARLY EXIT")) {
+    return {
+      label: "EARLY EXIT",
+      color: "#ff9635"
+    };
+  }
+
+  if (message.includes("reset")) {
+    return {
+      label: "RESET",
+      color: "#159bff"
+    };
+  }
+
+  return {
+    label: "INFO",
+    color: "#159bff"
+  };
+}
+
 function renderHistory() {
   const root = $("eventHistory");
   if (!root) return;
@@ -406,8 +448,21 @@ function renderHistory() {
     d.className = "history-item";
     d.style.borderLeftColor = x.color;
 
+    const status = getHistoryStatus(x.message);
+
     const t = document.createElement("time");
     t.textContent = x.time;
+
+    const badge = document.createElement("span");
+    badge.textContent = status.label;
+    badge.style.display = "inline-block";
+    badge.style.color = status.color;
+    badge.style.border = "1px solid " + status.color;
+    badge.style.borderRadius = "5px";
+    badge.style.padding = "3px 7px";
+    badge.style.fontSize = "11px";
+    badge.style.fontWeight = "bold";
+    badge.style.margin = "5px 0";
 
     const s = document.createElement("span");
     s.textContent = x.message;
@@ -415,7 +470,7 @@ function renderHistory() {
     const detail = document.createElement("small");
     detail.textContent = x.detail;
 
-    d.append(t, s, detail);
+    d.append(t, badge, s, detail);
     root.appendChild(d);
   });
 }
@@ -540,10 +595,10 @@ function startSide(type, ind) {
     type === "BULLISH" ? "#19e65c" : "#ff3949";
 
   marker(
-  type + " CONFIRMED",
-  color,
-  candles[candles.length - 1].close
-);
+    type + " CONFIRMED",
+    color,
+    candles[candles.length - 1].close
+  );
 
   event(
     type + " DEMO CONFIRMED",
