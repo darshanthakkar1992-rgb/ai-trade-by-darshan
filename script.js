@@ -539,7 +539,11 @@ function startSide(type, ind) {
   const color =
     type === "BULLISH" ? "#19e65c" : "#ff3949";
 
-  marker(type + " DEMO", color);
+  marker(
+  type + " CONFIRMED",
+  color,
+  candles[candles.length - 1].close
+);
 
   event(
     type + " DEMO CONFIRMED",
