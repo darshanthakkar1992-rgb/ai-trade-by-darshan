@@ -32,9 +32,11 @@ let eventLog = [];
 
 let tickCount = 0;
 let lastSignalBar = -1;
-
-/* NEW: Track signal confirmation changes */
 let lastSignalState = null;
+
+// Fresh confirmation control
+let waitingForFreshConfirmation = false;
+let neutralSeenAfterClose = false;
 
 let isLiveMode = false;
 let tickTimer = null;
@@ -514,6 +516,10 @@ function closeSide(reason) {
 
   activeSide = null;
 
+  // Require a fresh confirmation after every exit
+  waitingForFreshConfirmation = true;
+  neutralSeenAfterClose = false;
+
   drawChart();
 }
 
@@ -879,6 +885,10 @@ function resetDemo() {
 
   lastSignalBar = -1;
   lastSignalState = null;
+
+  waitingForFreshConfirmation = false;
+  neutralSeenAfterClose = false;
+
   tickCount = 0;
 
   clearSide("ce");
@@ -909,31 +919,39 @@ function tick() {
 
   const currentSignal = signalFor(x);
 
-  /*
-    NEW CONFIRMATION RULE:
+  if (waitingForFreshConfirmation) {
 
-    A signal is allowed only when it changes
-    from NO CONFIRMATION to CE or PE,
-    or changes from CE to PE / PE to CE.
+    // Wait until all signal conditions become false
+    if (currentSignal === null) {
+      neutralSeenAfterClose = true;
+    }
 
-    If the same signal remains active after
-    Target or SL, it will NOT reopen immediately.
-  */
+    // Allow a new signal only after neutral state
+    else if (neutralSeenAfterClose && !activeSide) {
+      waitingForFreshConfirmation = false;
+      neutralSeenAfterClose = false;
 
-  const newConfirmation =
-    currentSignal !== null &&
-    currentSignal !== lastSignalState;
+      lastSignalBar = tickCount;
+      startSide(currentSignal, x);
+    }
+
+  } else {
+
+    const newConfirmation =
+      currentSignal !== null &&
+      currentSignal !== lastSignalState;
+
+    if (
+      !activeSide &&
+      newConfirmation &&
+      lastSignalBar !== tickCount
+    ) {
+      lastSignalBar = tickCount;
+      startSide(currentSignal, x);
+    }
+  }
 
   lastSignalState = currentSignal;
-
-  if (
-    !activeSide &&
-    newConfirmation &&
-    lastSignalBar !== tickCount
-  ) {
-    lastSignalBar = tickCount;
-    startSide(currentSignal, x);
-  }
 
   drawChart();
 }
@@ -964,6 +982,9 @@ function switchToDemo() {
   tickCount = 0;
   lastSignalBar = -1;
   lastSignalState = null;
+
+  waitingForFreshConfirmation = false;
+  neutralSeenAfterClose = false;
 
   initChart();
 
@@ -1011,6 +1032,10 @@ function changeTimeframe(value) {
 
   lastSignalBar = -1;
   lastSignalState = null;
+
+  waitingForFreshConfirmation = false;
+  neutralSeenAfterClose = false;
+
   tickCount = 0;
 
   initChart();
@@ -1076,6 +1101,10 @@ $("indexSelect").addEventListener("change", e => {
 
   lastSignalBar = -1;
   lastSignalState = null;
+
+  waitingForFreshConfirmation = false;
+  neutralSeenAfterClose = false;
+
   tickCount = 0;
 
   initChart();
