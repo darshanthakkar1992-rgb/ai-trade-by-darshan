@@ -1,14 +1,16 @@
 
 "use strict";
 
-const CACHE_NAME = "ai-trade-darshan-v3";
+const CACHE_NAME = "ai-trade-darshan-v4";
 
 const FILES_TO_CACHE = [
   "./",
   "./index.html",
   "./manifest.json",
   "./script.js",
-  "./styles.css"
+  "./styles.css",
+  "./icon-192.png",
+  "./icon-512.png"
 ];
 
 self.addEventListener("install", event => {
@@ -21,13 +23,15 @@ self.addEventListener("install", event => {
 
 self.addEventListener("activate", event => {
   event.waitUntil(
-    caches.keys().then(keys =>
-      Promise.all(
-        keys
-          .filter(key => key !== CACHE_NAME)
-          .map(key => caches.delete(key))
+    caches.keys()
+      .then(keys =>
+        Promise.all(
+          keys
+            .filter(key => key !== CACHE_NAME)
+            .map(key => caches.delete(key))
+        )
       )
-    ).then(() => self.clients.claim())
+      .then(() => self.clients.claim())
   );
 });
 
@@ -44,9 +48,8 @@ self.addEventListener("fetch", event => {
         if (response && response.ok) {
           const copy = response.clone();
 
-          caches.open(CACHE_NAME).then(cache => {
-            cache.put(event.request, copy);
-          });
+          caches.open(CACHE_NAME)
+            .then(cache => cache.put(event.request, copy));
         }
 
         return response;
@@ -61,7 +64,9 @@ self.addEventListener("fetch", event => {
 
           return new Response("Offline - Please reconnect.", {
             status: 503,
-            headers: { "Content-Type": "text/plain" }
+            headers: {
+              "Content-Type": "text/plain"
+            }
           });
         })
       )
