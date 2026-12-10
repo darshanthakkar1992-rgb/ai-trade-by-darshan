@@ -33,6 +33,9 @@ let eventLog = [];
 let tickCount = 0;
 let lastSignalBar = -1;
 
+let lastSignalTime = 0;
+const SIGNAL_COOLDOWN_MS = 15000;
+
 let isLiveMode = false;
 let tickTimer = null;
 
@@ -417,8 +420,17 @@ function marker(label, color, markerPrice = price) {
   drawChart();
 }
 
-function startSide(type, ind) {
+function startSide(type, ind, isAutomatic = false) {
   if (isLiveMode || activeSide) return;
+
+  if (isAutomatic) {
+    const cooldownPassed =
+      Date.now() - lastSignalTime >= SIGNAL_COOLDOWN_MS;
+
+    if (!cooldownPassed) return;
+
+    lastSignalTime = Date.now();
+  }
 
   const d = Math.max(price * 0.0012, 10);
   const entry = price;
@@ -487,8 +499,6 @@ function closeSide(reason) {
     reason === "STOP LOSS" ? "#ff3949" :
     "#ff9635";
 
-  // Keep Entry, Target and SL after closing.
-  // Add Exit level for every type of exit.
   if (chartLevels) {
     chartLevels.exit = price;
     chartLevels.result = reason;
@@ -877,6 +887,7 @@ function resetDemo() {
   eventLog = [];
 
   lastSignalBar = -1;
+  lastSignalTime = 0;
   tickCount = 0;
 
   clearSide("ce");
@@ -908,9 +919,16 @@ function tick() {
   if (!activeSide) {
     const s = signalFor(x);
 
-    if (s && lastSignalBar !== tickCount) {
+    const cooldownPassed =
+      Date.now() - lastSignalTime >= SIGNAL_COOLDOWN_MS;
+
+    if (
+      s &&
+      cooldownPassed &&
+      lastSignalBar !== tickCount
+    ) {
       lastSignalBar = tickCount;
-      startSide(s, x);
+      startSide(s, x, true);
     }
   }
 
@@ -942,6 +960,7 @@ function switchToDemo() {
 
   tickCount = 0;
   lastSignalBar = -1;
+  lastSignalTime = 0;
 
   initChart();
 
@@ -988,6 +1007,7 @@ function changeTimeframe(value) {
   eventLog = [];
 
   lastSignalBar = -1;
+  lastSignalTime = 0;
   tickCount = 0;
 
   initChart();
@@ -1052,6 +1072,7 @@ $("indexSelect").addEventListener("change", e => {
   eventLog = [];
 
   lastSignalBar = -1;
+  lastSignalTime = 0;
   tickCount = 0;
 
   initChart();
