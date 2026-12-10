@@ -5,335 +5,282 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#061326">
-<meta name="description" content="AI TRADE BY DARSHAN - Synthetic Educational Signal Dashboard">
-
+<meta name="description" content="AI TRADE BY DARSHAN - Demo and Live Status Dashboard">
 <title>AI TRADE BY DARSHAN</title>
-
 <link rel="manifest" href="./manifest.json">
 <link rel="stylesheet" href="./styles.css">
-
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="AI TRADE">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-
 <style>
-.signal-card[hidden] {
-  display: none !important;
+.signal-card[hidden]{display:none!important}
+.signal-row{align-items:stretch}
+.mode-panel{
+ display:flex;align-items:center;justify-content:space-between;
+ gap:12px;flex-wrap:wrap;margin:12px 0;padding:15px;
+ background:#081b30;border:1px solid #294563;border-radius:12px;
 }
-
-.signal-row {
-  align-items: stretch;
+.mode-buttons{display:flex;gap:8px}
+.mode-buttons button{
+ padding:10px 16px;border-radius:8px;border:1px solid #34516e;
+ background:#10243b;color:#fff;font-weight:800;cursor:pointer;
 }
-
-.signal-view-control {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-  margin: 0 0 12px;
-  color: #a9c0da;
-  font-size: 13px;
+.mode-buttons button.active{background:#087fba;border-color:#35a9ff}
+.mode-status{font-size:12px;font-weight:800;margin-top:5px}
+.mode-status.demo{color:#19e65c}
+.mode-status.live{color:#ffb52e}
+.live-notice{
+ margin-top:8px;padding:10px;border-radius:8px;
+ background:#302414;color:#ffd58a;font-size:12px;
 }
-
-.signal-view-control select {
-  background: #10243b;
-  color: white;
-  border: 1px solid #294563;
-  border-radius: 7px;
-  padding: 8px 12px;
+.signal-view-control{
+ display:flex;align-items:center;justify-content:flex-end;
+ gap:10px;margin:0 0 12px;color:#a9c0da;font-size:13px;
 }
-
-.install-btn {
-  background: linear-gradient(135deg, #087fba, #0756a0);
-  color: white;
-  border: 1px solid #269bd2;
-  border-radius: 10px;
-  padding: 11px 16px;
-  font-size: 14px;
-  font-weight: 800;
-  cursor: pointer;
-  box-shadow: 0 4px 14px #008cff35;
-  touch-action: manipulation;
+.signal-view-control select{
+ background:#10243b;color:white;border:1px solid #294563;
+ border-radius:7px;padding:8px 12px;
 }
-
-.install-btn:active {
-  transform: scale(.97);
+.install-btn{
+ background:linear-gradient(135deg,#087fba,#0756a0);
+ color:white;border:1px solid #269bd2;border-radius:10px;
+ padding:11px 16px;font-size:14px;font-weight:800;cursor:pointer;
 }
-
-.install-btn[hidden] {
-  display: none !important;
-}
-
-@media(max-width:600px) {
-  .install-btn {
-    width: 100%;
-    padding: 13px;
-  }
-
-  .signal-view-control {
-    justify-content: space-between;
-  }
+.install-btn[hidden]{display:none!important}
+@media(max-width:600px){
+ .mode-panel{align-items:flex-start}
+ .mode-buttons{width:100%}
+ .mode-buttons button{flex:1}
+ .install-btn{width:100%}
+ .signal-view-control{justify-content:space-between}
 }
 </style>
 </head>
-
 <body>
 <div class="app">
 
-  <header class="topbar">
-    <div class="logo">📈</div>
+<header class="topbar">
+ <div class="logo">📈</div>
+ <div class="brand">
+  <h1>AI TRADE BY <span>DARSHAN</span></h1>
+  <p>Smart Analysis • Smart Signals</p>
+ </div>
+ <div class="demo-tag" id="headerMode">🎓 DEMO MODE</div>
+ <button class="settings" id="settingsBtn" title="Settings">⚙</button>
+</header>
 
-    <div class="brand">
-      <h1>AI TRADE BY <span>DARSHAN</span></h1>
-      <p>Smart Analysis • Smart Signals</p>
-    </div>
+<section style="display:flex;justify-content:flex-end;margin:10px 0">
+ <button class="install-btn" id="installBtn" hidden>⬇ INSTALL APP</button>
+</section>
 
-    <div class="demo-tag">🎓 DEMO MODE</div>
+<section class="mode-panel">
+ <div>
+  <strong>TRADING DATA MODE</strong>
+  <div class="mode-status demo" id="modeStatus">DEMO CONNECTED • SYNTHETIC DATA</div>
+  <div class="live-notice" id="liveNotice" hidden>
+   LIVE API NOT CONNECTED. Live signals are disabled.
+   No real market data is being received.
+  </div>
+ </div>
+ <div class="mode-buttons">
+  <button id="demoModeBtn" class="active" type="button">DEMO</button>
+  <button id="liveModeBtn" type="button">LIVE</button>
+ </div>
+</section>
 
-    <button class="settings" id="settingsBtn" title="Settings">⚙</button>
-  </header>
+<section class="top-grid">
+ <div class="panel index-box">
+  <div class="small-label" id="indexName">NIFTY</div>
+  <div class="big-price" id="indexPrice">23,500.00</div>
+  <div class="positive" id="indexChange">▲ +0.00 (+0.00%)</div>
+ </div>
+ <div class="panel trend-box" id="trendBox">
+  <div class="bull-icon">🐂</div>
+  <div>
+   <div class="small-label">Trend Status</div>
+   <div class="trend-value" id="trendValue">BULLISH</div>
+  </div>
+ </div>
+ <div class="panel time-box">
+  <div>
+   <div class="small-label">◷ Timeframe</div>
+   <select id="timeframe">
+    <option value="5">5 Min</option>
+    <option value="15">15 Min</option>
+    <option value="30">30 Min</option>
+    <option value="60">1 Hour</option>
+   </select>
+  </div>
+  <div class="time-divider"></div>
+  <div>
+   <div class="small-label">⟳ Last Update</div>
+   <strong id="lastUpdate">--:--:--</strong>
+  </div>
+ </div>
+</section>
 
-  <section style="display:flex;justify-content:flex-end;margin:10px 0;">
-    <button class="install-btn" id="installBtn" hidden>
-      ⬇ INSTALL APP
-    </button>
-  </section>
+<section class="panel chart-panel">
+ <div class="chart-head">
+  <div>
+   <h2>INDEX CANDLESTICK CHART</h2>
+   <p>Synthetic demo chart • Not live market data</p>
+  </div>
+  <select id="indexSelect">
+   <option>NIFTY</option>
+   <option>BANKNIFTY</option>
+   <option>FINNIFTY</option>
+   <option>MIDCPNIFTY</option>
+   <option>SENSEX</option>
+   <option>BANKEX</option>
+  </select>
+ </div>
+ <div class="chart-wrap"><canvas id="chart"></canvas></div>
+ <div class="chart-legend">
+  <span><i class="dot green"></i> Demo CE</span>
+  <span><i class="dot red"></i> Demo PE</span>
+  <span><i class="dot yellow"></i> Target</span>
+  <span><i class="dot orange"></i> Stop Loss</span>
+ </div>
+</section>
 
-  <section class="top-grid">
+<section class="panel">
+ <div class="signal-view-control">
+  <label for="signalView">Dashboard View</label>
+  <select id="signalView">
+   <option value="BOTH">CE + PE</option>
+   <option value="CE">CE Only</option>
+   <option value="PE">PE Only</option>
+  </select>
+ </div>
+ <section class="signal-row">
+  <article class="panel signal-card ce-card" id="ceCard">
+   <div class="signal-title"><span>▲</span> BUY CE DEMO</div>
+   <div class="status-pill" id="ceStatus">WAITING</div>
+   <div class="signal-line">Entry <b id="ceEntry">--</b></div>
+   <div class="signal-line target-text">Target <b id="ceTarget">--</b></div>
+   <div class="signal-line sl-text">SL <b id="ceSL">--</b></div>
+  </article>
+  <article class="panel early-card">
+   <div class="early-title" id="mainEvent">◉ DEMO MONITORING</div>
+   <div class="early-message" id="mainMessage">Waiting for a demo test</div>
+   <div class="early-detail" id="mainDetail">No active demo scenario</div>
+  </article>
+  <article class="panel signal-card pe-card" id="peCard">
+   <div class="signal-title"><span>▼</span> BUY PE DEMO</div>
+   <div class="status-pill" id="peStatus">WAITING</div>
+   <div class="signal-line">Entry <b id="peEntry">--</b></div>
+   <div class="signal-line target-text">Target <b id="peTarget">--</b></div>
+   <div class="signal-line sl-text">SL <b id="peSL">--</b></div>
+  </article>
+ </section>
+</section>
 
-    <div class="panel index-box">
-      <div class="small-label" id="indexName">NIFTY</div>
-      <div class="big-price" id="indexPrice">23,500.00</div>
-      <div class="positive" id="indexChange">▲ +0.00 (+0.00%)</div>
-    </div>
+<section class="panel overview">
+ <div class="overview-title">▥ MARKET OVERVIEW</div>
+ <div class="overview-grid">
+  <div><small>High</small><strong id="dayHigh">--</strong></div>
+  <div><small>Low</small><strong id="dayLow">--</strong></div>
+  <div><small>Change</small><strong id="dayChange">--</strong></div>
+  <div class="monitoring">
+   <span class="check">✓</span>
+   <div><b id="monitorStatus">Monitoring...</b><small>Demo Simulator Active</small></div>
+  </div>
+  <button class="alerts-btn" id="notifyBtn">🔔<br>Alerts <b id="alertState">OFF</b></button>
+ </div>
+</section>
 
-    <div class="panel trend-box" id="trendBox">
-      <div class="bull-icon">🐂</div>
-      <div>
-        <div class="small-label">Trend Status</div>
-        <div class="trend-value" id="trendValue">BULLISH</div>
-      </div>
-    </div>
+<section class="panel test-panel">
+ <div class="test-heading">
+  <h2>DEMO TEST CONTROLS</h2>
+  <span>Test the dashboard events</span>
+ </div>
+ <div class="test-buttons">
+  <button class="test-ce" id="testCE">▲ TEST CE</button>
+  <button class="test-pe" id="testPE">▼ TEST PE</button>
+  <button class="test-exit" id="testEarly">EARLY EXIT</button>
+  <button class="test-target" id="testTarget">TARGET HIT</button>
+  <button class="test-sl" id="testSL">STOP LOSS</button>
+  <button class="test-reset" id="resetDemo">↻ RESET</button>
+ </div>
+ <p class="test-note">These buttons run imaginary scenarios for checking the interface only.</p>
+</section>
 
-    <div class="panel time-box">
-      <div>
-        <div class="small-label">◷ Timeframe</div>
-        <select id="timeframe">
-          <option value="5">5 Min</option>
-          <option value="15">15 Min</option>
-          <option value="30">30 Min</option>
-          <option value="60">1 Hour</option>
-        </select>
-      </div>
+<section class="panel history-panel">
+ <h2>🔔 LATEST EVENTS</h2>
+ <div id="eventHistory"><p class="muted">No demo events yet.</p></div>
+</section>
 
-      <div class="time-divider"></div>
-
-      <div>
-        <div class="small-label">⟳ Last Update</div>
-        <strong id="lastUpdate">--:--:--</strong>
-      </div>
-    </div>
-
-  </section>
-
-  <section class="panel chart-panel">
-
-    <div class="chart-head">
-      <div>
-        <h2>INDEX CANDLESTICK CHART</h2>
-        <p>Synthetic demo chart • Not live market data</p>
-      </div>
-
-      <select id="indexSelect">
-        <option>NIFTY</option>
-        <option>BANKNIFTY</option>
-        <option>FINNIFTY</option>
-        <option>MIDCPNIFTY</option>
-        <option>SENSEX</option>
-        <option>BANKEX</option>
-      </select>
-    </div>
-
-    <div class="chart-wrap">
-      <canvas id="chart"></canvas>
-    </div>
-
-    <div class="chart-legend">
-      <span><i class="dot green"></i> Demo CE</span>
-      <span><i class="dot red"></i> Demo PE</span>
-      <span><i class="dot yellow"></i> Target</span>
-      <span><i class="dot orange"></i> Stop Loss</span>
-    </div>
-
-  </section>
-
-  <section class="panel">
-
-    <div class="signal-view-control">
-      <label for="signalView">Dashboard View</label>
-
-      <select id="signalView">
-        <option value="BOTH">CE + PE</option>
-        <option value="CE">CE Only</option>
-        <option value="PE">PE Only</option>
-      </select>
-    </div>
-
-    <section class="signal-row">
-
-      <article class="panel signal-card ce-card" id="ceCard">
-        <div class="signal-title"><span>▲</span> BUY CE DEMO</div>
-        <div class="status-pill" id="ceStatus">WAITING</div>
-        <div class="signal-line">Entry <b id="ceEntry">--</b></div>
-        <div class="signal-line target-text">Target <b id="ceTarget">--</b></div>
-        <div class="signal-line sl-text">SL <b id="ceSL">--</b></div>
-      </article>
-
-      <article class="panel early-card">
-        <div class="early-title" id="mainEvent">◉ DEMO MONITORING</div>
-        <div class="early-message" id="mainMessage">Waiting for a demo test</div>
-        <div class="early-detail" id="mainDetail">No active demo scenario</div>
-      </article>
-
-      <article class="panel signal-card pe-card" id="peCard">
-        <div class="signal-title"><span>▼</span> BUY PE DEMO</div>
-        <div class="status-pill" id="peStatus">WAITING</div>
-        <div class="signal-line">Entry <b id="peEntry">--</b></div>
-        <div class="signal-line target-text">Target <b id="peTarget">--</b></div>
-        <div class="signal-line sl-text">SL <b id="peSL">--</b></div>
-      </article>
-
-    </section>
-  </section>
-
-  <section class="panel overview">
-
-    <div class="overview-title">▥ MARKET OVERVIEW</div>
-
-    <div class="overview-grid">
-
-      <div>
-        <small>High</small>
-        <strong id="dayHigh">--</strong>
-      </div>
-
-      <div>
-        <small>Low</small>
-        <strong id="dayLow">--</strong>
-      </div>
-
-      <div>
-        <small>Change</small>
-        <strong id="dayChange">--</strong>
-      </div>
-
-      <div class="monitoring">
-        <span class="check">✓</span>
-        <div>
-          <b id="monitorStatus">Monitoring...</b>
-          <small>Demo Simulator Active</small>
-        </div>
-      </div>
-
-      <button class="alerts-btn" id="notifyBtn">
-        🔔<br>Alerts <b id="alertState">OFF</b>
-      </button>
-
-    </div>
-  </section>
-
-  <section class="panel test-panel">
-
-    <div class="test-heading">
-      <h2>DEMO TEST CONTROLS</h2>
-      <span>Test the dashboard events</span>
-    </div>
-
-    <div class="test-buttons">
-      <button class="test-ce" id="testCE">▲ TEST CE</button>
-      <button class="test-pe" id="testPE">▼ TEST PE</button>
-      <button class="test-exit" id="testEarly">EARLY EXIT</button>
-      <button class="test-target" id="testTarget">TARGET HIT</button>
-      <button class="test-sl" id="testSL">STOP LOSS</button>
-      <button class="test-reset" id="resetDemo">↻ RESET</button>
-    </div>
-
-    <p class="test-note">
-      These buttons run imaginary scenarios for checking the interface only.
-    </p>
-
-  </section>
-
-  <section class="panel history-panel">
-    <h2>🔔 LATEST EVENTS</h2>
-
-    <div id="eventHistory">
-      <p class="muted">No demo events yet.</p>
-    </div>
-  </section>
-
-  <footer>
-    <b>AI TRADE BY DARSHAN</b>
-    <p>This is a Synthetic Educational Simulation. Not Trading Advice.</p>
-    <p>Not connected to NSE, BSE, live market data or any broker.</p>
-  </footer>
-
+<footer>
+ <b>AI TRADE BY DARSHAN</b>
+ <p>This is a Synthetic Educational Simulation. Not Trading Advice.</p>
+ <p>Not connected to NSE, BSE, live market data or any broker.</p>
+</footer>
 </div>
 
 <script src="./script.js"></script>
-
 <script>
-// CE / PE Dashboard Filter
-(function () {
-  const selector = document.getElementById("signalView");
-  const ceCard = document.getElementById("ceCard");
-  const peCard = document.getElementById("peCard");
-
-  function updateSignalView() {
-    const selected = selector.value;
-
-    ceCard.hidden = selected === "PE";
-    peCard.hidden = selected === "CE";
-  }
-
-  selector.addEventListener("change", updateSignalView);
-  updateSignalView();
+(function(){
+ const selector=document.getElementById("signalView");
+ const ceCard=document.getElementById("ceCard");
+ const peCard=document.getElementById("peCard");
+ function updateSignalView(){
+  ceCard.hidden=selector.value==="PE";
+  peCard.hidden=selector.value==="CE";
+ }
+ selector.addEventListener("change",updateSignalView);
+ updateSignalView();
 })();
 
-// PWA Install Button
-let installPrompt = null;
+(function(){
+ const demo=document.getElementById("demoModeBtn");
+ const live=document.getElementById("liveModeBtn");
+ const status=document.getElementById("modeStatus");
+ const notice=document.getElementById("liveNotice");
+ const header=document.getElementById("headerMode");
+ const tests=document.querySelector(".test-panel");
+ function setMode(mode){
+  if(mode==="LIVE"){
+   status.textContent="NOT CONNECTED • API REQUIRED";
+   status.className="mode-status live";
+   notice.hidden=false;
+   header.textContent="🔒 LIVE NOT CONNECTED";
+   live.classList.add("active");
+   demo.classList.remove("active");
+   if(tests) tests.hidden=true;
+  }else{
+   status.textContent="DEMO CONNECTED • SYNTHETIC DATA";
+   status.className="mode-status demo";
+   notice.hidden=true;
+   header.textContent="🎓 DEMO MODE";
+   demo.classList.add("active");
+   live.classList.remove("active");
+   if(tests) tests.hidden=false;
+  }
+ }
+ demo.addEventListener("click",()=>setMode("DEMO"));
+ live.addEventListener("click",()=>setMode("LIVE"));
+ setMode("DEMO");
+})();
 
-const installButton = document.getElementById("installBtn");
-
-window.addEventListener("beforeinstallprompt", event => {
-  event.preventDefault();
-  installPrompt = event;
-  installButton.hidden = false;
+let installPrompt=null;
+const installButton=document.getElementById("installBtn");
+window.addEventListener("beforeinstallprompt",event=>{
+ event.preventDefault();
+ installPrompt=event;
+ installButton.hidden=false;
 });
-
-installButton.addEventListener("click", async () => {
-  if (!installPrompt) return;
-
-  installPrompt.prompt();
-  await installPrompt.userChoice;
-
-  installPrompt = null;
-  installButton.hidden = true;
+installButton.addEventListener("click",async()=>{
+ if(!installPrompt)return;
+ installPrompt.prompt();
+ await installPrompt.userChoice;
+ installPrompt=null;
+ installButton.hidden=true;
 });
-
-window.addEventListener("appinstalled", () => {
-  installButton.hidden = true;
-  installPrompt = null;
+window.addEventListener("appinstalled",()=>{
+ installButton.hidden=true;
+ installPrompt=null;
 });
-
-</script>
-
-<script>
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js").catch(error => console.warn("Service worker unavailable:", error));
-  });
+if("serviceWorker" in navigator){
+ window.addEventListener("load",()=>{
+  navigator.serviceWorker.register("./sw.js").catch(error=>console.warn("Service worker unavailable:",error));
+ });
 }
 </script>
 </body>
