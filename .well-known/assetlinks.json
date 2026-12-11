@@ -1,0 +1,15 @@
+[]
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.darshan.aitrade",
+      "sha256_cert_fingerprints": [
+        "B4:41:D9:AC:DD:68:2C:CC:7D:A4:F0:BD:C5:5C:79:44:AB:03:DA:B1:2D:A9:21:3E:0A:95:D5:BD:A6:8E:B3:3E"
+      ]
+    }
+  }
+]
