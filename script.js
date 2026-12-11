@@ -821,7 +821,9 @@ function drawChart() {
   const w = r.width;
   const h = r.height;
 
-  ctx.clearRect(0, 0, w, h);\n  ctx.fillStyle = "#131722";\n  ctx.fillRect(0, 0, w, h);
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = "#131722";
+  ctx.fillRect(0, 0, w, h);
 
   if (isLiveMode) {
     ctx.fillStyle = "#a9c0da";
@@ -901,6 +903,20 @@ function drawChart() {
       Math.max(2, y(Math.min(c.open, c.close)) - y(Math.max(c.open, c.close)))
     );
   });
+
+  // Position countdown beside the latest (currently forming) candle.
+  const timerEl = $("candleCountdown")?.parentElement;
+  if (timerEl) {
+    const latestX = L + (candles.length - 1) * step + step / 2;
+    const latestY = y(candles[candles.length - 1].close);
+    const timerWidth = timerEl.getBoundingClientRect().width || 150;
+    const left = Math.max(4, Math.min(latestX - timerWidth - 10, w - timerWidth - 4));
+    const top = Math.max(4, Math.min(latestY - 18, h - 38));
+    timerEl.style.setProperty("left", left + "px", "important");
+    timerEl.style.setProperty("top", top + "px", "important");
+    timerEl.style.setProperty("right", "auto", "important");
+    timerEl.style.setProperty("bottom", "auto", "important");
+  }
 
   if (chartLevels) {
     level(ctx, L, cw, y(chartLevels.entry), "#35a9ff", "REFERENCE " + money(chartLevels.entry));
@@ -1250,15 +1266,11 @@ function updateCandleCountdown() {
   const el = $("candleCountdown");
   if (!el) return;
 
-  // Keep the timer physically inside the chart and pin it to the top-right.
+  // Keep timer overlay inside chart; drawChart positions it beside the newest candle.
   const chartWrap = document.querySelector(".chart-wrap");
   if (chartWrap && el.parentElement !== chartWrap) chartWrap.appendChild(el);
   if (chartWrap) chartWrap.style.setProperty("position", "relative", "important");
   el.style.setProperty("position", "absolute", "important");
-  el.style.setProperty("top", "10px", "important");
-  el.style.setProperty("right", "12px", "important");
-  el.style.setProperty("left", "auto", "important");
-  el.style.setProperty("bottom", "auto", "important");
   el.style.setProperty("z-index", "999", "important");
   el.style.setProperty("margin", "0", "important");
 
