@@ -1250,6 +1250,18 @@ function updateCandleCountdown() {
   const el = $("candleCountdown");
   if (!el) return;
 
+  // Keep the timer physically inside the chart and pin it to the top-right.
+  const chartWrap = document.querySelector(".chart-wrap");
+  if (chartWrap && el.parentElement !== chartWrap) chartWrap.appendChild(el);
+  if (chartWrap) chartWrap.style.setProperty("position", "relative", "important");
+  el.style.setProperty("position", "absolute", "important");
+  el.style.setProperty("top", "10px", "important");
+  el.style.setProperty("right", "12px", "important");
+  el.style.setProperty("left", "auto", "important");
+  el.style.setProperty("bottom", "auto", "important");
+  el.style.setProperty("z-index", "999", "important");
+  el.style.setProperty("margin", "0", "important");
+
   if (isLiveMode) {
     el.textContent = "--:--";
     return;
