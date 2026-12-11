@@ -415,3 +415,63 @@ button:focus-visible, select:focus-visible {
     padding: 8px !important;
   }
 }
+
+
+/* ANGEL ONE INSPIRED CHART THEME */
+.chart-panel {
+  background: #0b0e11 !important;
+  border: 1px solid #252a32 !important;
+  border-radius: 8px !important;
+  box-shadow: none !important;
+  color: #d1d4dc;
+}
+.chart-head h2 { color: #e6e8eb; letter-spacing: .25px; }
+.chart-head p { color: #848e9c; }
+.chart-wrap {
+  background: #131722;
+  border: 1px solid #252a32;
+  border-radius: 3px;
+  overflow: hidden;
+}
+.chart-wrap canvas { background: #131722; }
+.candle-countdown {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 8px;
+  padding: 5px 9px;
+  border: 1px solid #343a46;
+  border-radius: 4px;
+  background: #1e222d;
+  color: #aeb6c2;
+  font-size: 10px;
+  letter-spacing: .7px;
+}
+.candle-countdown strong {
+  color: #f0b90b;
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: .5px;
+}
+.chart-actions select {
+  background: #1e222d;
+  border: 1px solid #343a46;
+  border-radius: 4px;
+  color: #e6e8eb;
+}
+.chart-fullscreen-btn {
+  background: #1e222d;
+  border: 1px solid #434b57;
+  border-radius: 4px;
+  color: #e6e8eb;
+}
+.chart-fullscreen-btn:hover { background: #2b313d; }
+.chart-panel.chart-fullscreen {
+  background: #0b0e11 !important;
+  border: 0 !important;
+}
+.chart-panel.chart-fullscreen .chart-wrap {
+  background: #131722;
+  border-color: #252a32;
+}
+.chart-legend { color: #aeb6c2; }
