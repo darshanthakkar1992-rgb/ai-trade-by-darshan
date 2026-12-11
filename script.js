@@ -87,7 +87,7 @@ function setDashboardStatus(source, chart, scenario, scenarioColor) {
 
 function updateScenarioStatus() {
   if (isLiveMode) {
-    setDashboardStatus("NOT CONNECTED", "LIVE CHART UNAVAILABLE", "LIVE DATA UNAVAILABLE", "#ffb52e");
+    setDashboardStatus("ANGEL ONE (PLANNED) • NOT CONNECTED", "LIVE CHART UNAVAILABLE", "LIVE DATA UNAVAILABLE", "#ffb52e");
     return;
   }
 
@@ -749,7 +749,7 @@ function showNoLiveData() {
   disableSide("pe");
   setMarketSymbols("SIDEWAYS");
 
-  setDashboardStatus("NOT CONNECTED", "LIVE CHART UNAVAILABLE", "LIVE DATA UNAVAILABLE", "#ffb52e");
+  setDashboardStatus("ANGEL ONE (PLANNED) • NOT CONNECTED", "LIVE CHART UNAVAILABLE", "LIVE DATA UNAVAILABLE", "#ffb52e");
   drawChart();
 }
 
