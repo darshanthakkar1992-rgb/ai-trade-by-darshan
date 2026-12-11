@@ -222,7 +222,7 @@
     </div>
 
     <div class="live-notice" id="liveNotice" hidden>
-      ANGEL ONE IS THE PLANNED SOURCE. No live market data is connected or being received.
+      UPSTOX ANALYTICS IS THE PLANNED SOURCE. No live market data is connected or being received.
       Educational demo analysis is paused in this mode.
     </div>
   </div>
@@ -253,12 +253,12 @@
 <section class="panel" id="feedDiagnostics" style="margin:12px 0;padding:14px;border:1px solid #294563;border-radius:12px;background:#0b1e33">
   <h2 style="margin:0 0 12px;font-size:15px;color:#d8eaff">LIVE DATA CONNECTION CHECK</h2>
   <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
-    <div><small style="display:block;color:#9eb6ce">PLANNED PROVIDER</small><strong style="color:#fff">Angel One</strong></div>
+    <div><small style="display:block;color:#9eb6ce">PLANNED PROVIDER</small><strong style="color:#fff">Upstox Analytics</strong></div>
     <div><small style="display:block;color:#9eb6ce">CONNECTION</small><strong style="color:#ffb52e">NOT CONNECTED</strong></div>
     <div><small style="display:block;color:#9eb6ce">LIVE DATA RECEIVED</small><strong style="color:#ffb52e">NO</strong></div>
     <div><small style="display:block;color:#9eb6ce">LAST LIVE UPDATE</small><strong style="color:#fff">--</strong></div>
   </div>
-  <p style="margin:12px 0 0;color:#ffd58a;font-size:12px">Demo prices and candles are synthetic examples. They are not Angel One or exchange prices.</p>
+  <p style="margin:12px 0 0;color:#ffd58a;font-size:12px">Demo prices and candles are synthetic examples. They are not Upstox Analytics or exchange prices.</p>
 </section>
 
 <section class="panel" id="indexBoard" style="margin:12px 0;padding:14px;border:1px solid #294563;border-radius:12px;background:#0b1e33">
@@ -589,13 +589,13 @@
 
   function setMode(mode) {
     if (mode === "LIVE") {
-      status.textContent = "ANGEL ONE • NOT CONNECTED";
+      status.textContent = "UPSTOX ANALYTICS • NOT CONNECTED";
       status.className = "mode-status live";
 
       notice.hidden = false;
       header.textContent = "🔒 LIVE NOT CONNECTED";
 
-      dataSource.textContent = "ANGEL ONE (PLANNED) • NOT CONNECTED";
+      dataSource.textContent = "UPSTOX ANALYTICS (PLANNED) • NOT CONNECTED";
       chartStatus.textContent = "LIVE CHART UNAVAILABLE";
 
       live.classList.add("active");
