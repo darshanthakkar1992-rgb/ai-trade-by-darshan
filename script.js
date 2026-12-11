@@ -37,6 +37,7 @@ let timeframeMinutes = 5;
 
 let ticksInCurrentCandle = 0;
 let currentCandle = null;
+let currentCandleStartedAt = null;
 let candleJustClosed = false;
 
 let waitingForFreshConfirmation = false;
@@ -167,6 +168,7 @@ function initChart() {
   startPrice = candles[0].open;
 
   currentCandle = null;
+  currentCandleStartedAt = null;
   ticksInCurrentCandle = 0;
   candleJustClosed = false;
 }
@@ -182,6 +184,7 @@ function addCandle() {
   candleJustClosed = false;
 
   if (!currentCandle) {
+    currentCandleStartedAt = Date.now();
     currentCandle = {
       open: micro.open,
       high: micro.high,
@@ -200,9 +203,10 @@ function addCandle() {
 
   ticksInCurrentCandle++;
 
-  if (ticksInCurrentCandle >= ticksPerCandle) {
+  if (currentCandleStartedAt && Date.now() - currentCandleStartedAt >= timeframeMinutes * 60 * 1000) {
     candleJustClosed = true;
     currentCandle = null;
+    currentCandleStartedAt = null;
     ticksInCurrentCandle = 0;
   }
 
@@ -1240,9 +1244,62 @@ $("notifyBtn")?.addEventListener("click", async () => {
   );
 });
 
+
+/* CANDLE COUNTDOWN — updates every second */
+function updateCandleCountdown() {
+  const el = $("candleCountdown");
+  if (!el) return;
+
+  if (isLiveMode) {
+    el.textContent = "--:--";
+    return;
+  }
+  if (paused) {
+    el.textContent = "PAUSED";
+    return;
+  }
+
+  const durationMs = timeframeMinutes * 60 * 1000;
+  const elapsed = currentCandleStartedAt ? Date.now() - currentCandleStartedAt : 0;
+  const remaining = Math.max(0, durationMs - elapsed);
+  const totalSeconds = Math.ceil(remaining / 1000);
+  const mm = String(Math.floor(totalSeconds / 60)).padStart(2, "0");
+  const ss = String(totalSeconds % 60).padStart(2, "0");
+  el.textContent = mm + ":" + ss;
+}
+
+/* CHART FULL SCREEN */
+(function setupChartFullscreen() {
+  const panel = document.querySelector(".chart-panel");
+  const button = $("chartFullscreenBtn");
+  if (!panel || !button) return;
+
+  function setFullscreen(active) {
+    panel.classList.toggle("chart-fullscreen", active);
+    document.body.classList.toggle("chart-fullscreen-open", active);
+    button.textContent = active ? "✕ EXIT FULL SCREEN" : "⛶ FULL SCREEN";
+    requestAnimationFrame(() => {
+      drawChart();
+      window.dispatchEvent(new Event("resize"));
+    });
+  }
+
+  button.addEventListener("click", () => {
+    setFullscreen(!panel.classList.contains("chart-fullscreen"));
+  });
+
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && panel.classList.contains("chart-fullscreen")) {
+      setFullscreen(false);
+    }
+  });
+})();
+
 /* START APP */
 
 window.addEventListener("resize", drawChart);
+window.setInterval(updateCandleCountdown, 1000);
+updateCandleCountdown();
 
 if ($("timeframe")) {
   timeframeMinutes = Number($("timeframe").value) || 5;
