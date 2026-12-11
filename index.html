@@ -522,33 +522,33 @@
 
 <script>
 
-/* DARSHAN TERMUX SERVER STATUS */
+/* DARSHAN CLOUD SERVER STATUS */
 (function () {
   const status = document.getElementById("darshanServerStatus");
   const detail = document.getElementById("darshanServerDetail");
-  const endpoint = "http://127.0.0.1:3000";
+  const endpoint = "https://ai-trade-by-darshan-server.darshanthakkar1992.workers.dev";
 
   async function checkDarshanServer() {
     try {
       const response = await fetch(endpoint, { cache: "no-store" });
       if (!response.ok) throw new Error("HTTP " + response.status);
       const data = await response.json();
-      if (data && data.status === "SERVER RUNNING") {
+      if (data && data.status === "SERVER RUNNING" && data.server === "CLOUD") {
         status.textContent = "AI TRADE BY DARSHAN SERVER RUNNING";
         status.style.color = "#19e65c";
-        detail.textContent = "Connected to Termux on this phone • Port 3000";
+        detail.textContent = "Connected to Cloud Server • Signal-only mode";
       } else {
         throw new Error("Unexpected server response");
       }
     } catch (error) {
       status.textContent = "SERVER NOT CONNECTED";
       status.style.color = "#ffb52e";
-      detail.textContent = "Open Termux and run: node server.js";
+      detail.textContent = "Cloud Server connection unavailable";
     }
   }
 
   checkDarshanServer();
-  window.setInterval(checkDarshanServer, 5000);
+  window.setInterval(checkDarshanServer, 15000);
 })();
  
 /* SIGNAL VIEW */
