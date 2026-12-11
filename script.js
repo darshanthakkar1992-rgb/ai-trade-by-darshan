@@ -100,7 +100,7 @@ function updateScenarioStatus() {
     setDashboardStatus(
       "SYNTHETIC DATA",
       "CHART RUNNING",
-      activeSide.type === "BULLISH" ? "BUY CE ACTIVE" : "BUY PE ACTIVE",
+      activeSide.type === "BULLISH" ? "BULLISH TREND ACTIVE" : "BEARISH TREND ACTIVE",
       activeSide.type === "BULLISH" ? "#19e65c" : "#ff3949"
     );
     return;
@@ -390,11 +390,11 @@ function filtered() {
 }
 
 function shortMessage(msg) {
-  if (msg.includes("DEMO TARGET REACHED")) return "TARGET HIT";
-  if (msg.includes("DEMO STOP LOSS REACHED")) return "SL HIT";
-  if (msg.includes("DEMO EARLY EXIT")) return "EARLY EXIT";
-  if (msg.includes("BULLISH DEMO CONFIRMED")) return "BUY CE";
-  if (msg.includes("BEARISH DEMO CONFIRMED")) return "BUY PE";
+  if (msg.includes("DEMO UPPER MARKER REACHED")) return "UPPER MARKER REACHED";
+  if (msg.includes("DEMO LOWER MARKER REACHED")) return "LOWER MARKER REACHED";
+  if (msg.includes("DEMO SCENARIO ENDED EARLY")) return "SCENARIO ENDED EARLY";
+  if (msg.includes("BULLISH DEMO CONFIRMED")) return "BULLISH TREND";
+  if (msg.includes("BEARISH DEMO CONFIRMED")) return "BEARISH TREND";
   if (msg.includes("No active demo")) return "NO ACTIVE DEMO";
   if (msg.includes("Dashboard reset")) return "RESET";
   if (msg.includes("DEMO TIMEFRAME CHANGED")) return "TIMEFRAME CHANGED";
@@ -407,11 +407,11 @@ function shortMessage(msg) {
 }
 
 function getHistoryStatus(message) {
-  if (message === "BUY CE") return { label: "BUY CE", color: "#19e65c" };
-  if (message === "BUY PE") return { label: "BUY PE", color: "#ff3949" };
-  if (message === "TARGET HIT") return { label: "TARGET HIT", color: "#19e65c" };
-  if (message === "SL HIT") return { label: "SL HIT", color: "#ff3949" };
-  if (message === "EARLY EXIT") return { label: "EARLY EXIT", color: "#ff9635" };
+  if (message === "BULLISH TREND") return { label: "BULLISH TREND", color: "#19e65c" };
+  if (message === "BEARISH TREND") return { label: "BEARISH TREND", color: "#ff3949" };
+  if (message === "UPPER MARKER REACHED") return { label: "UPPER MARKER REACHED", color: "#19e65c" };
+  if (message === "LOWER MARKER REACHED") return { label: "LOWER MARKER REACHED", color: "#ff3949" };
+  if (message === "SCENARIO ENDED EARLY") return { label: "SCENARIO ENDED EARLY", color: "#ff9635" };
   if (message === "RESET") return { label: "RESET", color: "#159bff" };
 
   return { label: "INFO", color: "#159bff" };
@@ -566,7 +566,7 @@ function startSide(type, ind) {
     entry,
     target: type === "BULLISH" ? entry + d : entry - d,
     sl: type === "BULLISH" ? entry - d * 0.65 : entry + d * 0.65,
-    status: type === "BULLISH" ? "BUY CE" : "BUY PE",
+    status: type === "BULLISH" ? "BULLISH TREND" : "BEARISH TREND",
     adverse: 0
   };
 
@@ -583,7 +583,7 @@ function startSide(type, ind) {
   updateScenarioStatus();
 
   const color = type === "BULLISH" ? "#19e65c" : "#ff3949";
-  const label = type === "BULLISH" ? "BUY CE" : "BUY PE";
+  const label = type === "BULLISH" ? "BULLISH TREND" : "BEARISH TREND";
 
   marker(label, color, candles[candles.length - 1].close);
 
@@ -610,16 +610,16 @@ function closeSide(reason) {
   const s = activeSide;
 
   const shortReason =
-    reason === "DEMO TARGET REACHED" ? "TARGET HIT" :
-    reason === "DEMO STOP LOSS REACHED" ? "SL HIT" :
-    "EARLY EXIT";
+    reason === "DEMO UPPER MARKER REACHED" ? "UPPER MARKER REACHED" :
+    reason === "DEMO LOWER MARKER REACHED" ? "LOWER MARKER REACHED" :
+    "SCENARIO ENDED EARLY";
 
   s.status = shortReason;
   sideUI(s);
 
   const color =
-    shortReason === "TARGET HIT" ? "#19e65c" :
-    shortReason === "SL HIT" ? "#ff3949" :
+    shortReason === "UPPER MARKER REACHED" ? "#19e65c" :
+    shortReason === "LOWER MARKER REACHED" ? "#ff3949" :
     "#ff9635";
 
   if (chartLevels) {
@@ -656,12 +656,12 @@ function checkExit(c, x) {
 
   if (s.type === "BULLISH") {
     if (c.low <= s.sl) {
-      closeSide("DEMO STOP LOSS REACHED");
+      closeSide("DEMO LOWER MARKER REACHED");
       return true;
     }
 
     if (c.high >= s.target) {
-      closeSide("DEMO TARGET REACHED");
+      closeSide("DEMO UPPER MARKER REACHED");
       return true;
     }
 
@@ -672,12 +672,12 @@ function checkExit(c, x) {
     }
   } else {
     if (c.high >= s.sl) {
-      closeSide("DEMO STOP LOSS REACHED");
+      closeSide("DEMO LOWER MARKER REACHED");
       return true;
     }
 
     if (c.low <= s.target) {
-      closeSide("DEMO TARGET REACHED");
+      closeSide("DEMO UPPER MARKER REACHED");
       return true;
     }
 
@@ -689,7 +689,7 @@ function checkExit(c, x) {
   }
 
   if (s.adverse >= 3) {
-    closeSide("DEMO EARLY EXIT");
+    closeSide("DEMO SCENARIO ENDED EARLY");
     return true;
   }
 
@@ -1155,15 +1155,15 @@ $("testPE")?.addEventListener("click", () => {
 });
 
 $("testEarly")?.addEventListener("click", () => {
-  if (!isLiveMode) closeSide("DEMO EARLY EXIT");
+  if (!isLiveMode) closeSide("DEMO SCENARIO ENDED EARLY");
 });
 
 $("testTarget")?.addEventListener("click", () => {
-  if (!isLiveMode) closeSide("DEMO TARGET REACHED");
+  if (!isLiveMode) closeSide("DEMO UPPER MARKER REACHED");
 });
 
 $("testSL")?.addEventListener("click", () => {
-  if (!isLiveMode) closeSide("DEMO STOP LOSS REACHED");
+  if (!isLiveMode) closeSide("DEMO LOWER MARKER REACHED");
 });
 
 $("resetDemo")?.addEventListener("click", resetDemo);
