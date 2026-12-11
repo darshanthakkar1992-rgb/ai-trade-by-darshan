@@ -338,3 +338,80 @@ button:focus-visible, select:focus-visible {
     font-size: 29px;
   }
 }
+
+
+/* CHART FULL SCREEN + CANDLE COUNTDOWN */
+.candle-countdown {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 9px;
+  color: #a9c0da;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: .5px;
+}
+.candle-countdown strong {
+  color: #ffd323;
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.chart-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.chart-fullscreen-btn {
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid #269bd2;
+  border-radius: 8px;
+  background: #0756a0;
+  color: #fff;
+  font-weight: 800;
+  cursor: pointer;
+}
+.chart-panel.chart-fullscreen {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 99999 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  height: 100dvh !important;
+  max-width: none !important;
+  margin: 0 !important;
+  padding: 12px !important;
+  border-radius: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  background: #020b18 !important;
+}
+.chart-fullscreen-open {
+  overflow: hidden !important;
+}
+.chart-panel.chart-fullscreen .chart-head {
+  flex: 0 0 auto;
+}
+.chart-panel.chart-fullscreen .chart-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto !important;
+  margin-top: 8px;
+}
+.chart-panel.chart-fullscreen .chart-legend {
+  flex: 0 0 auto;
+}
+@media(max-width:600px) {
+  .chart-actions {
+    width: 100%;
+  }
+  .chart-actions select,
+  .chart-actions button {
+    flex: 1 1 auto;
+  }
+  .chart-panel.chart-fullscreen {
+    padding: 8px !important;
+  }
+}
