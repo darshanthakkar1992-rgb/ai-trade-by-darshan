@@ -215,7 +215,7 @@
     </div>
 
     <div class="live-notice" id="liveNotice" hidden>
-      LIVE DATA NOT CONNECTED. No live market data is being received.
+      ANGEL ONE IS THE PLANNED SOURCE. No live market data is connected or being received.
       Educational demo analysis is paused in this mode.
     </div>
   </div>
@@ -505,13 +505,13 @@
 
   function setMode(mode) {
     if (mode === "LIVE") {
-      status.textContent = "NOT CONNECTED • NO LIVE DATA";
+      status.textContent = "ANGEL ONE • NOT CONNECTED";
       status.className = "mode-status live";
 
       notice.hidden = false;
       header.textContent = "🔒 LIVE NOT CONNECTED";
 
-      dataSource.textContent = "NOT CONNECTED";
+      dataSource.textContent = "ANGEL ONE (PLANNED) • NOT CONNECTED";
       chartStatus.textContent = "LIVE CHART UNAVAILABLE";
 
       live.classList.add("active");
