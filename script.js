@@ -821,7 +821,7 @@ function drawChart() {
   const w = r.width;
   const h = r.height;
 
-  ctx.clearRect(0, 0, w, h);
+  ctx.clearRect(0, 0, w, h);\n  ctx.fillStyle = "#131722";\n  ctx.fillRect(0, 0, w, h);
 
   if (isLiveMode) {
     ctx.fillStyle = "#a9c0da";
@@ -863,7 +863,7 @@ function drawChart() {
   const y = v => T + (mx - v) / range * ch;
   const step = cw / candles.length;
 
-  ctx.strokeStyle = "#15314e";
+  ctx.strokeStyle = "#252a35";
   ctx.font = "11px Arial";
 
   for (let i = 0; i <= 5; i++) {
@@ -884,7 +884,7 @@ function drawChart() {
 
   candles.forEach((c, i) => {
     const x = L + i * step + step / 2;
-    const col = c.close >= c.open ? "#16d979" : "#ff4656";
+    const col = c.close >= c.open ? "#26a69a" : "#ef5350";
 
     ctx.strokeStyle = col;
     ctx.fillStyle = col;
