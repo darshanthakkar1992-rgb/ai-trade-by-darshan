@@ -1274,24 +1274,44 @@ function updateCandleCountdown() {
   const button = $("chartFullscreenBtn");
   if (!panel || !button) return;
 
-  function setFullscreen(active) {
-    panel.classList.toggle("chart-fullscreen", active);
-    document.body.classList.toggle("chart-fullscreen-open", active);
-    button.textContent = active ? "✕ EXIT FULL SCREEN" : "⛶ FULL SCREEN";
+  function redraw() {
     requestAnimationFrame(() => {
       drawChart();
       window.dispatchEvent(new Event("resize"));
     });
   }
 
-  button.addEventListener("click", () => {
-    setFullscreen(!panel.classList.contains("chart-fullscreen"));
+  function syncFullscreenButton() {
+    const active = document.fullscreenElement === panel;
+    panel.classList.toggle("chart-fullscreen", active);
+    document.body.classList.toggle("chart-fullscreen-open", active);
+    button.textContent = active ? "✕ EXIT FULL SCREEN" : "⛶ FULL SCREEN";
+    redraw();
+  }
+
+  button.addEventListener("click", async () => {
+    try {
+      if (document.fullscreenElement === panel) {
+        await document.exitFullscreen();
+      } else if (panel.requestFullscreen) {
+        await panel.requestFullscreen();
+      } else {
+        panel.classList.toggle("chart-fullscreen");
+        document.body.classList.toggle("chart-fullscreen-open");
+        button.textContent = panel.classList.contains("chart-fullscreen") ? "✕ EXIT FULL SCREEN" : "⛶ FULL SCREEN";
+        redraw();
+      }
+    } catch (error) {
+      panel.classList.toggle("chart-fullscreen");
+      document.body.classList.toggle("chart-fullscreen-open");
+      button.textContent = panel.classList.contains("chart-fullscreen") ? "✕ EXIT FULL SCREEN" : "⛶ FULL SCREEN";
+      redraw();
+    }
   });
 
+  document.addEventListener("fullscreenchange", syncFullscreenButton);
   document.addEventListener("keydown", event => {
-    if (event.key === "Escape" && panel.classList.contains("chart-fullscreen")) {
-      setFullscreen(false);
-    }
+    if (event.key === "Escape" && document.fullscreenElement === panel) document.exitFullscreen();
   });
 })();
 
