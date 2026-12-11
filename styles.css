@@ -475,3 +475,26 @@ button:focus-visible, select:focus-visible {
   border-color: #252a32;
 }
 .chart-legend { color: #aeb6c2; }
+
+
+/* Place candle timer at the chart's upper-right corner */
+.chart-wrap { position: relative; }
+.chart-wrap .candle-countdown {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  z-index: 5;
+  margin: 0;
+  background: rgba(30, 34, 45, .94);
+  border: 1px solid #3b4250;
+  box-shadow: 0 2px 8px rgba(0,0,0,.28);
+}
+@media (max-width: 600px) {
+  .chart-wrap .candle-countdown {
+    top: 7px;
+    right: 7px;
+    padding: 4px 7px;
+    font-size: 9px;
+  }
+  .chart-wrap .candle-countdown strong { font-size: 15px; }
+}
