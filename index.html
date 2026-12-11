@@ -200,6 +200,13 @@
   </button>
 </header>
 
+<section id="darshanServerPanel" style="margin:12px 0;padding:14px;border:1px solid #294563;border-radius:12px;background:#0b1e33;text-align:center">
+  <div style="font-size:12px;color:#9eb6ce;font-weight:800;letter-spacing:1px">AI TRADE BY DARSHAN</div>
+  <div id="darshanServerStatus" style="margin-top:7px;color:#ffb52e;font-weight:900;font-size:16px">CHECKING SERVER...</div>
+  <div id="darshanServerDetail" style="margin-top:5px;color:#a9c0da;font-size:11px">Checking this phone's Termux server at 127.0.0.1:3000</div>
+</section>
+
+
 <section style="display:flex;justify-content:flex-end;margin:10px 0">
   <button class="install-btn" id="installBtn" hidden>
     ⬇ INSTALL APP
@@ -514,6 +521,36 @@
 <script src="./script.js"></script>
 
 <script>
+
+/* DARSHAN TERMUX SERVER STATUS */
+(function () {
+  const status = document.getElementById("darshanServerStatus");
+  const detail = document.getElementById("darshanServerDetail");
+  const endpoint = "http://127.0.0.1:3000";
+
+  async function checkDarshanServer() {
+    try {
+      const response = await fetch(endpoint, { cache: "no-store" });
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      const data = await response.json();
+      if (data && data.status === "SERVER RUNNING") {
+        status.textContent = "AI TRADE BY DARSHAN SERVER RUNNING";
+        status.style.color = "#19e65c";
+        detail.textContent = "Connected to Termux on this phone • Port 3000";
+      } else {
+        throw new Error("Unexpected server response");
+      }
+    } catch (error) {
+      status.textContent = "SERVER NOT CONNECTED";
+      status.style.color = "#ffb52e";
+      detail.textContent = "Open Termux and run: node server.js";
+    }
+  }
+
+  checkDarshanServer();
+  window.setInterval(checkDarshanServer, 5000);
+})();
+ 
 /* SIGNAL VIEW */
 
 (function() {
