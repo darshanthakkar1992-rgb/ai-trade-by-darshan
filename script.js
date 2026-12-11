@@ -822,8 +822,6 @@ function drawChart() {
   const h = r.height;
 
   ctx.clearRect(0, 0, w, h);
-  ctx.fillStyle = "#131722";
-  ctx.fillRect(0, 0, w, h);
 
   if (isLiveMode) {
     ctx.fillStyle = "#a9c0da";
@@ -865,7 +863,7 @@ function drawChart() {
   const y = v => T + (mx - v) / range * ch;
   const step = cw / candles.length;
 
-  ctx.strokeStyle = "#252a35";
+  ctx.strokeStyle = "#15314e";
   ctx.font = "11px Arial";
 
   for (let i = 0; i <= 5; i++) {
@@ -886,7 +884,7 @@ function drawChart() {
 
   candles.forEach((c, i) => {
     const x = L + i * step + step / 2;
-    const col = c.close >= c.open ? "#26a69a" : "#ef5350";
+    const col = c.close >= c.open ? "#16d979" : "#ff4656";
 
     ctx.strokeStyle = col;
     ctx.fillStyle = col;
@@ -903,20 +901,6 @@ function drawChart() {
       Math.max(2, y(Math.min(c.open, c.close)) - y(Math.max(c.open, c.close)))
     );
   });
-
-  // Position countdown beside the latest (currently forming) candle.
-  const timerEl = $("candleCountdown")?.parentElement;
-  if (timerEl) {
-    const latestX = L + (candles.length - 1) * step + step / 2;
-    const latestY = y(candles[candles.length - 1].close);
-    const timerWidth = timerEl.getBoundingClientRect().width || 150;
-    const left = Math.max(4, Math.min(latestX - timerWidth - 10, w - timerWidth - 4));
-    const top = Math.max(4, Math.min(latestY - 18, h - 38));
-    timerEl.style.setProperty("left", left + "px", "important");
-    timerEl.style.setProperty("top", top + "px", "important");
-    timerEl.style.setProperty("right", "auto", "important");
-    timerEl.style.setProperty("bottom", "auto", "important");
-  }
 
   if (chartLevels) {
     level(ctx, L, cw, y(chartLevels.entry), "#35a9ff", "REFERENCE " + money(chartLevels.entry));
@@ -1266,14 +1250,6 @@ function updateCandleCountdown() {
   const el = $("candleCountdown");
   if (!el) return;
 
-  // Keep timer overlay inside chart; drawChart positions it beside the newest candle.
-  const chartWrap = document.querySelector(".chart-wrap");
-  if (chartWrap && el.parentElement !== chartWrap) chartWrap.appendChild(el);
-  if (chartWrap) chartWrap.style.setProperty("position", "relative", "important");
-  el.style.setProperty("position", "absolute", "important");
-  el.style.setProperty("z-index", "999", "important");
-  el.style.setProperty("margin", "0", "important");
-
   if (isLiveMode) {
     el.textContent = "--:--";
     return;
@@ -1298,44 +1274,24 @@ function updateCandleCountdown() {
   const button = $("chartFullscreenBtn");
   if (!panel || !button) return;
 
-  function redraw() {
+  function setFullscreen(active) {
+    panel.classList.toggle("chart-fullscreen", active);
+    document.body.classList.toggle("chart-fullscreen-open", active);
+    button.textContent = active ? "✕ EXIT FULL SCREEN" : "⛶ FULL SCREEN";
     requestAnimationFrame(() => {
       drawChart();
       window.dispatchEvent(new Event("resize"));
     });
   }
 
-  function syncFullscreenButton() {
-    const active = document.fullscreenElement === panel;
-    panel.classList.toggle("chart-fullscreen", active);
-    document.body.classList.toggle("chart-fullscreen-open", active);
-    button.textContent = active ? "✕ EXIT FULL SCREEN" : "⛶ FULL SCREEN";
-    redraw();
-  }
-
-  button.addEventListener("click", async () => {
-    try {
-      if (document.fullscreenElement === panel) {
-        await document.exitFullscreen();
-      } else if (panel.requestFullscreen) {
-        await panel.requestFullscreen();
-      } else {
-        panel.classList.toggle("chart-fullscreen");
-        document.body.classList.toggle("chart-fullscreen-open");
-        button.textContent = panel.classList.contains("chart-fullscreen") ? "✕ EXIT FULL SCREEN" : "⛶ FULL SCREEN";
-        redraw();
-      }
-    } catch (error) {
-      panel.classList.toggle("chart-fullscreen");
-      document.body.classList.toggle("chart-fullscreen-open");
-      button.textContent = panel.classList.contains("chart-fullscreen") ? "✕ EXIT FULL SCREEN" : "⛶ FULL SCREEN";
-      redraw();
-    }
+  button.addEventListener("click", () => {
+    setFullscreen(!panel.classList.contains("chart-fullscreen"));
   });
 
-  document.addEventListener("fullscreenchange", syncFullscreenButton);
   document.addEventListener("keydown", event => {
-    if (event.key === "Escape" && document.fullscreenElement === panel) document.exitFullscreen();
+    if (event.key === "Escape" && panel.classList.contains("chart-fullscreen")) {
+      setFullscreen(false);
+    }
   });
 })();
 
