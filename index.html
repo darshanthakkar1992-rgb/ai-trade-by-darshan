@@ -326,9 +326,11 @@
     <div>
       <h2>INDEX CANDLESTICK CHART</h2>
       <p>Synthetic educational demo chart • Not live data</p>
+      <div class="candle-countdown">CANDLE CLOSES IN <strong id="candleCountdown">05:00</strong></div>
     </div>
 
-    <select id="indexSelect">
+    <div class="chart-actions">
+      <select id="indexSelect">
       <option value="NIFTY">NIFTY</option>
       <option value="BANKNIFTY">BANKNIFTY</option>
       <option value="FINNIFTY">FINNIFTY</option>
@@ -336,6 +338,8 @@
       <option value="SENSEX">SENSEX</option>
       <option value="BANKEX">BANKEX</option>
     </select>
+      <button type="button" id="chartFullscreenBtn" class="chart-fullscreen-btn">⛶ FULL SCREEN</button>
+    </div>
   </div>
 
   <div class="chart-wrap">
