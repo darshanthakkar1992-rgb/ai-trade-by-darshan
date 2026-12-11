@@ -696,9 +696,36 @@ function checkExit(c, x) {
   return false;
 }
 
+/* EDUCATIONAL INDICATOR DISPLAY */
+
+function setIndicatorText(id, value) {
+  const node = $(id);
+  if (node) node.textContent = value;
+}
+
+function updateIndicatorPanel(x) {
+  if (isLiveMode) {
+    ["indEma9","indEma20","indEma50","indRsi","indMacd","indAdx","indVwap","indVolume"].forEach(id => setIndicatorText(id, "--"));
+    setIndicatorText("indDataType", "NO LIVE FEED");
+    return;
+  }
+
+  const fmt = value => value === null || !Number.isFinite(value) ? "--" : money(value);
+  setIndicatorText("indEma9", fmt(x.e9));
+  setIndicatorText("indEma20", fmt(x.e20));
+  setIndicatorText("indEma50", fmt(x.e50));
+  setIndicatorText("indRsi", x.rsi === null ? "--" : x.rsi.toFixed(2));
+  setIndicatorText("indMacd", !x.macd ? "--" : x.macd.hist.toFixed(4));
+  setIndicatorText("indAdx", x.adx === null ? "--" : x.adx.toFixed(2));
+  setIndicatorText("indVwap", fmt(x.vwap));
+  setIndicatorText("indVolume", x.volumeOK ? "ABOVE AVG" : "AT / BELOW AVG");
+  setIndicatorText("indDataType", "SYNTHETIC DEMO");
+}
+
 /* MARKET DISPLAY */
 
 function updateMarket(x) {
+  updateIndicatorPanel(x);
   $("indexName").textContent = indexName;
   $("indexPrice").textContent = money(price);
 
@@ -731,6 +758,7 @@ function updateMarket(x) {
 }
 
 function showNoLiveData() {
+  updateIndicatorPanel({});
   $("indexName").textContent = indexName;
   $("indexPrice").textContent = "--";
   $("indexChange").textContent = "NO LIVE DATA";
