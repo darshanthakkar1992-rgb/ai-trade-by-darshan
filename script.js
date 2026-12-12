@@ -640,6 +640,7 @@ function closeSide(reason) {
     " | Target " + money(s.target) +
     " | SL " + money(s.sl) +
     " | Exit " + money(price) +
+    (shortReason === "SCENARIO ENDED EARLY" && s.earlyExitReason ? " | " + s.earlyExitReason : "") +
     " | " + getTimeframeLabel()
   );
 
@@ -658,6 +659,7 @@ function checkExit(c, x) {
 
   const s = activeSide;
 
+  // Fixed target and stop-loss always take priority over an early exit.
   if (s.type === "BULLISH") {
     if (c.low <= s.sl) {
       closeSide("DEMO LOWER MARKER REACHED");
@@ -667,12 +669,6 @@ function checkExit(c, x) {
     if (c.high >= s.target) {
       closeSide("DEMO UPPER MARKER REACHED");
       return true;
-    }
-
-    if (c.close < c.open && x.macd && x.macd.hist < 0) {
-      s.adverse++;
-    } else {
-      s.adverse = 0;
     }
   } else {
     if (c.high >= s.sl) {
@@ -684,15 +680,34 @@ function checkExit(c, x) {
       closeSide("DEMO UPPER MARKER REACHED");
       return true;
     }
-
-    if (c.close > c.open && x.macd && x.macd.hist > 0) {
-      s.adverse++;
-    } else {
-      s.adverse = 0;
-    }
   }
 
-  if (s.adverse >= 3) {
+  // Count independent signs that the market is reversing against the signal.
+  // Evaluate only after a completed candle (checkExit is called on candle close).
+  const adverseChecks = s.type === "BULLISH"
+    ? [
+        c.close < c.open,                         // bearish candle
+        x.e9 !== null && c.close < x.e9,          // close below EMA 9
+        x.e9 !== null && x.e20 !== null && x.e9 < x.e20, // EMA 9 below EMA 20
+        x.vwap !== null && c.close < x.vwap,      // below VWAP
+        x.rsi !== null && x.rsi < 45,             // weak RSI
+        !!(x.macd && x.macd.hist < 0)             // negative MACD momentum
+      ]
+    : [
+        c.close > c.open,                         // bullish candle
+        x.e9 !== null && c.close > x.e9,          // close above EMA 9
+        x.e9 !== null && x.e20 !== null && x.e9 > x.e20, // EMA 9 above EMA 20
+        x.vwap !== null && c.close > x.vwap,      // above VWAP
+        x.rsi !== null && x.rsi > 55,             // strong RSI against a short
+        !!(x.macd && x.macd.hist > 0)             // positive MACD momentum
+      ];
+
+  const adverseVotes = adverseChecks.filter(Boolean).length;
+  s.adverse = adverseVotes >= 4 ? s.adverse + 1 : 0;
+
+  // Require confirmation on two consecutive completed candles to reduce noise.
+  if (s.adverse >= 2) {
+    s.earlyExitReason = "Market reversal confirmed (" + adverseVotes + "/6 checks)";
     closeSide("DEMO SCENARIO ENDED EARLY");
     return true;
   }
