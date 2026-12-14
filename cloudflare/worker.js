@@ -56,6 +56,60 @@ export default {
       }, 200, headers);
     }
 
+    if (url.pathname === "/api/candles") {
+      if (!env.UPSTOX_ACCESS_TOKEN) {
+        return json({ ok: false, provider: "UPSTOX", error: "TOKEN_NOT_CONFIGURED" }, 503, headers);
+      }
+
+      const instrumentKey = url.searchParams.get("instrument_key");
+      const interval = url.searchParams.get("interval") || "5";
+      if (!instrumentKey || instrumentKey.length > 400 ||
+          !/^[A-Za-z0-9_|,: -]+$/.test(instrumentKey) ||
+          !/^([1-9]|[1-9][0-9]|[12][0-9]{2}|300)$/.test(interval)) {
+        return json({ ok: false, error: "INVALID_CANDLE_PARAMETERS" }, 400, headers);
+      }
+
+      const candleUrl = new URL(
+        "https://api.upstox.com/v3/historical-candle/intraday/" +
+        encodeURIComponent(instrumentKey) + "/minutes/" + interval
+      );
+
+      try {
+        const upstream = await fetch(candleUrl.toString(), {
+          method: "GET",
+          headers: {
+            "Accept": "application/json",
+            "Authorization": "Bearer " + env.UPSTOX_ACCESS_TOKEN
+          }
+        });
+        const body = await upstream.text();
+        let data;
+        try { data = JSON.parse(body); }
+        catch { data = { message: "Unexpected response from Upstox." }; }
+
+        if (!upstream.ok) {
+          return json({
+            ok: false,
+            provider: "UPSTOX",
+            upstreamStatus: upstream.status,
+            error: "UPSTOX_CANDLE_REQUEST_FAILED",
+            details: data
+          }, upstream.status >= 400 && upstream.status < 600 ? upstream.status : 502, headers);
+        }
+
+        return json({
+          ok: true,
+          provider: "UPSTOX",
+          interval: Number(interval),
+          instrumentKey,
+          receivedAt: new Date().toISOString(),
+          data
+        }, 200, headers);
+      } catch {
+        return json({ ok: false, provider: "UPSTOX", error: "UPSTREAM_UNAVAILABLE" }, 502, headers);
+      }
+    }
+
     if (url.pathname !== "/api/ltp") {
       return json({ ok: false, error: "NOT_FOUND" }, 404, headers);
     }
