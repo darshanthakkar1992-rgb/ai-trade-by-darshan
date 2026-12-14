@@ -253,20 +253,20 @@
   <h2 style="margin:0 0 12px;font-size:15px;color:#d8eaff">LIVE DATA CONNECTION</h2>
   <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
     <div><small style="display:block;color:#9eb6ce">PLANNED PROVIDER</small><strong style="color:#fff">Upstox Analytics</strong></div>
-    <div><small style="display:block;color:#9eb6ce">CONNECTION</small><strong style="color:#ffb52e">READY FOR LIVE TEST</strong></div>
-    <div><small style="display:block;color:#9eb6ce">LIVE DATA RECEIVED</small><strong style="color:#ffb52e">WHEN LIVE MODE IS SELECTED</strong></div>
-    <div><small style="display:block;color:#9eb6ce">LAST LIVE UPDATE</small><strong style="color:#fff">--</strong></div>
+    <div><small style="display:block;color:#9eb6ce">CONNECTION</small><strong id="liveConnectionState" style="color:#ffb52e">NOT STARTED</strong></div>
+    <div><small style="display:block;color:#9eb6ce">LIVE DATA RECEIVED</small><strong id="liveDataReceived" style="color:#ffb52e">WAITING FOR LIVE MODE</strong></div>
+    <div><small style="display:block;color:#9eb6ce">LAST LIVE UPDATE</small><strong id="liveLastUpdate" style="color:#fff">--</strong></div>
   </div>
-  <p style="margin:12px 0 0;color:#ffd58a;font-size:12px">Live mode fetches actual Upstox NIFTY 5-minute candles. Other indices are not connected yet. Volume is currently unavailable in the received index candles, so signals remain disabled.</p>
+  <p style="margin:12px 0 0;color:#ffd58a;font-size:12px">Read-only Upstox NIFTY 5-minute historical/intraday candles. Refresh checks the feed periodically; this is not a WebSocket tick stream. Other indices are not connected. Signals remain disabled because index volume is unavailable.</p>
 </section>
 
 <section class="panel" id="indexBoard" style="margin:12px 0;padding:14px;border:1px solid #294563;border-radius:12px;background:#0b1e33">
   <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px">
     <h2 style="margin:0;font-size:15px;color:#d8eaff">INDEX DATA COVERAGE</h2>
-    <span style="font-size:11px;font-weight:800;color:#ffb52e">FEED NOT CONNECTED</span>
+    <span id="indexCoverageStatus" style="font-size:11px;font-weight:800;color:#ffb52e">NIFTY FEED WAITING</span>
   </div>
   <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px">
-    <div style="padding:11px;background:#10243b;border:1px solid #294563;border-radius:9px"><small style="color:#9eb6ce">NIFTY</small><strong style="display:block;color:#fff;font-size:18px">--</strong><small style="color:#ffb52e">No live data</small></div>
+    <div style="padding:11px;background:#10243b;border:1px solid #294563;border-radius:9px"><small style="color:#9eb6ce">NIFTY</small><strong id="coverageNiftyPrice" style="display:block;color:#fff;font-size:18px">--</strong><small id="coverageNiftyState" style="color:#ffb52e">Waiting for Live mode</small></div>
     <div style="padding:11px;background:#10243b;border:1px solid #294563;border-radius:9px"><small style="color:#9eb6ce">BANKNIFTY</small><strong style="display:block;color:#fff;font-size:18px">--</strong><small style="color:#ffb52e">No live data</small></div>
     <div style="padding:11px;background:#10243b;border:1px solid #294563;border-radius:9px"><small style="color:#9eb6ce">FINNIFTY</small><strong style="display:block;color:#fff;font-size:18px">--</strong><small style="color:#ffb52e">No live data</small></div>
     <div style="padding:11px;background:#10243b;border:1px solid #294563;border-radius:9px"><small style="color:#9eb6ce">MIDCPNIFTY</small><strong style="display:block;color:#fff;font-size:18px">--</strong><small style="color:#ffb52e">No live data</small></div>
