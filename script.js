@@ -1149,8 +1149,8 @@ async function refreshLiveCandles() {
     if (!payload.ok || payload.provider !== "UPSTOX" || !Array.isArray(rows)) {
       throw new Error(payload?.error || "Invalid Upstox candle response");
     }
-    if (rows.length < 20) {
-      throw new Error("Upstox returned only " + rows.length + " candles; at least 20 are needed for indicator calculations.");
+    if (rows.length < 1) {
+      throw new Error("Upstox returned no candles for the current trading day. The live chart will appear after the market starts and the first candle is available.");
     }
 
     const nextCandles = rows.slice().reverse().map(row => ({
@@ -1163,7 +1163,7 @@ async function refreshLiveCandles() {
       c.low <= Math.min(c.open, c.close)
     );
 
-    if (nextCandles.length < 20) throw new Error("Only " + nextCandles.length + " valid candles received; at least 20 are needed.");
+    if (nextCandles.length < 1) throw new Error("Upstox returned no valid OHLC candles for the current trading day.");
     candles = nextCandles.slice(-110);
     markers = [];
     price = candles[candles.length - 1].close;
