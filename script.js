@@ -730,9 +730,9 @@ function updateIndicatorPanel(x) {
   setIndicatorText("indEma9", fmt(x.e9));
   setIndicatorText("indEma20", fmt(x.e20));
   setIndicatorText("indEma50", fmt(x.e50));
-  setIndicatorText("indRsi", x.rsi === null ? "--" : x.rsi.toFixed(2));
+  setIndicatorText("indRsi", x.rsi == null ? "--" : x.rsi.toFixed(2));
   setIndicatorText("indMacd", !x.macd ? "--" : x.macd.hist.toFixed(4));
-  setIndicatorText("indAdx", x.adx === null ? "--" : x.adx.toFixed(2));
+  setIndicatorText("indAdx", x.adx == null ? "--" : x.adx.toFixed(2));
   setIndicatorText("indVwap", fmt(x.vwap));
   setIndicatorText("indVolume", x.volumeOK ? "ABOVE AVG" : "AT / BELOW AVG");
   setIndicatorText("indDataType", isLiveMode ? "LIVE UPSTOX" : "SYNTHETIC DEMO");
@@ -1110,6 +1110,8 @@ async function refreshLiveCandles() {
   if (!isLiveMode) return;
   if (indexName !== "NIFTY" || timeframeMinutes !== 5) {
     liveConnected = false;
+    candles = [];
+    price = 0;
     showNoLiveData();
     $("mainEvent").textContent = "LIVE SCOPE LIMITED";
     $("mainMessage").textContent = "NIFTY 5-MIN ONLY";
