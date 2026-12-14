@@ -35,6 +35,8 @@ let isLiveMode = false;
 let tickTimer = null;
 let liveTimer = null;
 let liveConnected = false;
+let liveRefreshInFlight = false;
+let lastLivePollAt = null;
 let timeframeMinutes = 5;
 const LIVE_API = "https://ai-trade-by-darshan-server.darshanthakkar1992.workers.dev";
 
@@ -1115,57 +1117,99 @@ function switchToDemo() {
 }
 
 async function refreshLiveCandles() {
-  if (!isLiveMode) return;
+  if (!isLiveMode || liveRefreshInFlight) return;
   if (indexName !== "NIFTY" || timeframeMinutes !== 5) {
     liveConnected = false;
     candles = [];
     price = 0;
     showNoLiveData();
+    $("liveConnectionState").textContent = "SCOPE NOT AVAILABLE";
+    $("liveDataReceived").textContent = "NO DATA";
+    $("indexCoverageStatus").textContent = "NIFTY 5-MIN ONLY";
+    $("coverageNiftyPrice").textContent = "--";
+    $("coverageNiftyState").textContent = "Select NIFTY • 5 Min";
     $("mainEvent").textContent = "LIVE SCOPE LIMITED";
     $("mainMessage").textContent = "NIFTY 5-MIN ONLY";
     $("mainDetail").textContent = "Other indices and timeframes are not connected yet.";
     return;
   }
 
+  liveRefreshInFlight = true;
+  $("liveConnectionState").textContent = "CONNECTING";
   try {
     const url = LIVE_API + "/api/candles?instrument_key=NSE_INDEX%7CNifty%2050&interval=5";
     const response = await fetch(url, { cache: "no-store" });
     if (!response.ok) throw new Error("HTTP " + response.status);
     const payload = await response.json();
     const rows = payload?.data?.data?.candles;
-    if (!payload.ok || payload.provider !== "UPSTOX" || !Array.isArray(rows) || rows.length < 20) {
-      throw new Error("Invalid candle response");
+    if (!payload.ok || payload.provider !== "UPSTOX" || !Array.isArray(rows) || rows.length < 50) {
+      throw new Error("Invalid or insufficient candle response");
     }
 
-    candles = rows.slice().reverse().map(row => ({
+    const nextCandles = rows.slice().reverse().map(row => ({
       timestamp: row[0],
       open: Number(row[1]), high: Number(row[2]), low: Number(row[3]),
       close: Number(row[4]), volume: Number(row[5]) || 0
-    })).filter(c => [c.open,c.high,c.low,c.close].every(Number.isFinite));
+    })).filter(c =>
+      [c.open, c.high, c.low, c.close].every(Number.isFinite) &&
+      c.high >= Math.max(c.open, c.close) &&
+      c.low <= Math.min(c.open, c.close)
+    );
 
-    if (candles.length < 20) throw new Error("Insufficient valid candles");
+    if (nextCandles.length < 50) throw new Error("Insufficient valid candles");
+    candles = nextCandles.slice(-110);
     markers = [];
     price = candles[candles.length - 1].close;
     startPrice = candles[0].open;
     liveConnected = true;
+    lastLivePollAt = new Date();
 
     updateMarket(indicators());
-    $("indexChange").textContent = "Upstox candle close • volume " + (candles[candles.length - 1].volume || 0);
-    $("trendValue").textContent = price >= candles[Math.max(0, candles.length - 2)].close ? "UP" : "DOWN";
+    const lastCandle = candles[candles.length - 1];
+    const lastCandleTime = new Date(lastCandle.timestamp);
+    const pollTime = lastLivePollAt.toLocaleTimeString();
+    const candleTime = Number.isNaN(lastCandleTime.getTime())
+      ? lastCandle.timestamp
+      : lastCandleTime.toLocaleString();
+
+    $("indexChange").textContent = "Upstox candle close • volume " + lastCandle.volume;
+    $("trendValue").textContent = price > candles[Math.max(0, candles.length - 2)].close ? "UP" :
+      price < candles[Math.max(0, candles.length - 2)].close ? "DOWN" : "SIDEWAYS";
+    $("lastUpdate").textContent = pollTime;
+    $("liveConnectionState").textContent = "CONNECTED • READ ONLY";
+    $("liveConnectionState").style.color = "#19e65c";
+    $("liveDataReceived").textContent = candles.length + " CANDLES RECEIVED";
+    $("liveDataReceived").style.color = "#19e65c";
+    $("liveLastUpdate").textContent = pollTime;
+    $("indexCoverageStatus").textContent = "NIFTY 5-MIN CONNECTED";
+    $("indexCoverageStatus").style.color = "#19e65c";
+    $("coverageNiftyPrice").textContent = money(price);
+    $("coverageNiftyState").textContent = "Upstox • 5-min candles";
+    $("coverageNiftyState").style.color = "#19e65c";
     $("mainEvent").textContent = "UPSTOX DATA RECEIVED";
     $("mainMessage").textContent = "NIFTY 5-MIN CANDLES CONNECTED";
-    $("mainDetail").textContent = candles.length + " actual candles • Last candle: " + candles[candles.length - 1].timestamp + " • No trade signal generated.";
+    $("mainDetail").textContent = candles.length + " actual candles • Last candle: " + candleTime +
+      " • Last successful fetch: " + pollTime + " • No trade signal generated.";
     setDashboardStatus("UPSTOX ANALYTICS", "REAL 5-MIN CANDLES", "SIGNALS DISABLED • VOLUME UNAVAILABLE", "#ffb52e");
     drawChart();
   } catch (error) {
     liveConnected = false;
     candles = [];
     price = 0;
-    setDashboardStatus("UPSTOX CONNECTION ERROR", "LIVE CHART UNAVAILABLE", "NO SIGNAL • CHECK FEED", "#ffb52e");
+    showNoLiveData();
+    $("liveConnectionState").textContent = "CONNECTION ERROR • RETRYING";
+    $("liveConnectionState").style.color = "#ffb52e";
+    $("liveDataReceived").textContent = "NO DATA RECEIVED";
+    $("liveLastUpdate").textContent = lastLivePollAt ? lastLivePollAt.toLocaleTimeString() : "--";
+    $("indexCoverageStatus").textContent = "FEED ERROR";
+    $("coverageNiftyPrice").textContent = "--";
+    $("coverageNiftyState").textContent = "Waiting for feed";
     $("mainEvent").textContent = "LIVE DATA ERROR";
     $("mainMessage").textContent = "UPSTOX CANDLES NOT AVAILABLE";
-    $("mainDetail").textContent = "The app will retry automatically. No demo data is used in Live mode.";
+    $("mainDetail").textContent = "Automatic retry is enabled. Check the server/feed if this continues. No demo data is used in Live mode.";
     drawChart();
+  } finally {
+    liveRefreshInFlight = false;
   }
 }
 
@@ -1178,9 +1222,16 @@ function switchToLive() {
   markers = [];
   eventLog = [];
   liveConnected = false;
+  lastLivePollAt = null;
   candles = [];
   price = 0;
   startPrice = 0;
+  $("liveConnectionState").textContent = "CONNECTING";
+  $("liveDataReceived").textContent = "WAITING FOR LIVE MODE";
+  $("liveLastUpdate").textContent = "--";
+  $("indexCoverageStatus").textContent = "CONNECTING";
+  $("coverageNiftyPrice").textContent = "--";
+  $("coverageNiftyState").textContent = "Connecting to Upstox";
   clearSide("ce");
   clearSide("pe");
   $("headerMode").textContent = "🔒 LIVE DATA";
