@@ -1160,7 +1160,28 @@ async function refreshLiveCandles() {
     candles = nextCandles.slice(-110);
     markers = [];
     price = candles[candles.length - 1].close;
+
+    // Previous close is used for the daily change when Upstox supplies it.
+    // If the quote endpoint is temporarily unavailable, clearly fall back to session open.
+    let comparisonLabel = "vs session open";
     startPrice = candles[0].open;
+    try {
+      const quoteResponse = await fetch(
+        LIVE_API + "/api/ltp?instrument_key=NSE_INDEX%7CNifty%2050",
+        { cache: "no-store" }
+      );
+      if (quoteResponse.ok) {
+        const quotePayload = await quoteResponse.json();
+        const quote = quotePayload?.data?.data?.["NSE_INDEX:Nifty 50"];
+        const previousClose = Number(quote?.cp);
+        if (quotePayload.ok && Number.isFinite(previousClose) && previousClose > 0) {
+          startPrice = previousClose;
+          comparisonLabel = "vs previous close";
+        }
+      }
+    } catch (_) {
+      // Candle data remains usable; the dashboard labels the fallback basis.
+    }
     liveConnected = true;
     lastLivePollAt = new Date();
 
@@ -1172,7 +1193,7 @@ async function refreshLiveCandles() {
       ? lastCandle.timestamp
       : lastCandleTime.toLocaleString();
 
-    $("indexChange").textContent = "Upstox candle close • volume " + lastCandle.volume;
+    $("indexChange").textContent = "Upstox • " + comparisonLabel + " • volume " + lastCandle.volume;
     $("trendValue").textContent = price > candles[Math.max(0, candles.length - 2)].close ? "UP" :
       price < candles[Math.max(0, candles.length - 2)].close ? "DOWN" : "SIDEWAYS";
     $("lastUpdate").textContent = pollTime;
@@ -1207,6 +1228,7 @@ async function refreshLiveCandles() {
     $("mainEvent").textContent = "LIVE DATA ERROR";
     $("mainMessage").textContent = "UPSTOX CANDLES NOT AVAILABLE";
     $("mainDetail").textContent = "Automatic retry is enabled. Check the server/feed if this continues. No demo data is used in Live mode.";
+    setDashboardStatus("UPSTOX CONNECTION ERROR", "LIVE CHART UNAVAILABLE", "NO SIGNAL • CHECK FEED", "#ffb52e");
     drawChart();
   } finally {
     liveRefreshInFlight = false;
