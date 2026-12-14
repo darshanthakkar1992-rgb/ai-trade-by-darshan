@@ -1084,6 +1084,14 @@ function switchToDemo() {
   liveConnected = false;
   isLiveMode = false;
   paused = false;
+  $("headerMode").textContent = "🎓 DEMO MODE";
+  $("modeStatus").textContent = "DEMO CONNECTED • SYNTHETIC DATA";
+  $("modeStatus").className = "mode-status demo";
+  $("liveNotice").hidden = true;
+  $("demoModeBtn").classList.add("active");
+  $("liveModeBtn").classList.remove("active");
+  const tests = document.querySelector(".test-panel");
+  if (tests) tests.hidden = false;
 
   activeSide = null;
   chartLevels = null;
