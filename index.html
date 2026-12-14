@@ -5,7 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#080e1c">
-<meta name="description" content="AI TRADE BY DARSHAN - Synthetic Educational Market Simulator">
+<meta name="description" content="AI TRADE BY DARSHAN - Upstox market data dashboard">
 
 <title>AI TRADE BY DARSHAN</title>
 
@@ -190,7 +190,7 @@
 
   <div class="brand">
     <h1>AI TRADE BY <span>DARSHAN</span></h1>
-    <p>Educational Market Analysis • Demo Simulator</p>
+    <p>Market Data Analysis • Demo and Read-only Live</p>
   </div>
 
   <div class="demo-tag" id="headerMode">🎓 DEMO MODE</div>
@@ -222,8 +222,7 @@
     </div>
 
     <div class="live-notice" id="liveNotice" hidden>
-      UPSTOX ANALYTICS IS THE PLANNED SOURCE. No live market data is connected or being received.
-      Educational demo analysis is paused in this mode.
+      Read-only Upstox 5-minute NIFTY candles. Signal generation remains disabled until all required confirmations and data are validated.
     </div>
   </div>
 
@@ -251,19 +250,19 @@
 </section>
 
 <section class="panel" id="feedDiagnostics" style="margin:12px 0;padding:14px;border:1px solid #294563;border-radius:12px;background:#0b1e33">
-  <h2 style="margin:0 0 12px;font-size:15px;color:#d8eaff">LIVE DATA CONNECTION CHECK</h2>
+  <h2 style="margin:0 0 12px;font-size:15px;color:#d8eaff">LIVE DATA CONNECTION</h2>
   <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
     <div><small style="display:block;color:#9eb6ce">PLANNED PROVIDER</small><strong style="color:#fff">Upstox Analytics</strong></div>
-    <div><small style="display:block;color:#9eb6ce">CONNECTION</small><strong style="color:#ffb52e">NOT CONNECTED</strong></div>
-    <div><small style="display:block;color:#9eb6ce">LIVE DATA RECEIVED</small><strong style="color:#ffb52e">NO</strong></div>
+    <div><small style="display:block;color:#9eb6ce">CONNECTION</small><strong style="color:#ffb52e">READY FOR LIVE TEST</strong></div>
+    <div><small style="display:block;color:#9eb6ce">LIVE DATA RECEIVED</small><strong style="color:#ffb52e">WHEN LIVE MODE IS SELECTED</strong></div>
     <div><small style="display:block;color:#9eb6ce">LAST LIVE UPDATE</small><strong style="color:#fff">--</strong></div>
   </div>
-  <p style="margin:12px 0 0;color:#ffd58a;font-size:12px">Demo prices and candles are synthetic examples. They are not Upstox Analytics or exchange prices.</p>
+  <p style="margin:12px 0 0;color:#ffd58a;font-size:12px">Live mode fetches actual Upstox NIFTY 5-minute candles. Other indices are not connected yet. Volume is currently unavailable in the received index candles, so signals remain disabled.</p>
 </section>
 
 <section class="panel" id="indexBoard" style="margin:12px 0;padding:14px;border:1px solid #294563;border-radius:12px;background:#0b1e33">
   <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px">
-    <h2 style="margin:0;font-size:15px;color:#d8eaff">SIX INDEX LIVE DATA BOARD</h2>
+    <h2 style="margin:0;font-size:15px;color:#d8eaff">INDEX DATA COVERAGE</h2>
     <span style="font-size:11px;font-weight:800;color:#ffb52e">FEED NOT CONNECTED</span>
   </div>
   <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px">
@@ -274,7 +273,7 @@
     <div style="padding:11px;background:#10243b;border:1px solid #294563;border-radius:9px"><small style="color:#9eb6ce">SENSEX</small><strong style="display:block;color:#fff;font-size:18px">--</strong><small style="color:#ffb52e">No live data</small></div>
     <div style="padding:11px;background:#10243b;border:1px solid #294563;border-radius:9px"><small style="color:#9eb6ce">BANKEX</small><strong style="display:block;color:#fff;font-size:18px">--</strong><small style="color:#ffb52e">No live data</small></div>
   </div>
-  <p style="margin:11px 0 0;color:#a9c0da;font-size:11px">Prices will remain blank until an authorized market-data feed is available. No sample values are shown here.</p>
+  <p style="margin:11px 0 0;color:#a9c0da;font-size:11px">NIFTY 50 5-minute candles are connected in Live mode. Other index feeds will be added after their official instrument keys are verified.</p>
 </section>
 
 <section class="top-grid">
@@ -325,7 +324,7 @@
   <div class="chart-head">
     <div>
       <h2>INDEX CANDLESTICK CHART</h2>
-      <p>Synthetic educational demo chart • Not live data</p>
+      <p>Demo chart in Demo mode • Upstox candles in Live mode</p>
       <div class="candle-countdown">CANDLE CLOSES IN <strong id="candleCountdown">05:00</strong></div>
     </div>
 
@@ -357,7 +356,7 @@
 
 <section class="panel" id="indicatorLearningPanel" style="margin:12px 0;padding:14px;border:1px solid #294563;border-radius:12px;background:#0b1e33">
   <h2 style="margin:0 0 6px;font-size:15px;color:#d8eaff">INDICATOR LEARNING PANEL</h2>
-  <p style="margin:0 0 12px;color:#a9c0da;font-size:11px">Educational readings from synthetic demo candles only. These values are not trading instructions.</p>
+  <p style="margin:0 0 12px;color:#a9c0da;font-size:11px">Indicator readings use the selected data mode. Live signals remain disabled until required data is available.</p>
   <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px">
     <div style="padding:10px;background:#10243b;border-radius:8px"><small style="color:#9eb6ce">EMA 9</small><strong id="indEma9" style="display:block;color:#fff">--</strong></div>
     <div style="padding:10px;background:#10243b;border-radius:8px"><small style="color:#9eb6ce">EMA 20</small><strong id="indEma20" style="display:block;color:#fff">--</strong></div>
@@ -444,22 +443,22 @@
 
 <section class="panel overview">
 
-  <div class="overview-title">▥ DEMO MARKET OVERVIEW</div>
+  <div class="overview-title">▥ MARKET OVERVIEW</div>
 
   <div class="overview-grid">
 
     <div>
-      <small>Demo High</small>
+      <small>Session High</small>
       <strong id="dayHigh">--</strong>
     </div>
 
     <div>
-      <small>Demo Low</small>
+      <small>Session Low</small>
       <strong id="dayLow">--</strong>
     </div>
 
     <div>
-      <small>Demo Change</small>
+      <small>Change</small>
       <strong id="dayChange">--</strong>
     </div>
 
@@ -515,9 +514,9 @@
 <footer>
   <b>AI TRADE BY DARSHAN</b>
 
-  <p>Synthetic Educational Simulation. Not Trading Advice.</p>
+  <p>Read-only market data dashboard. Signals are experimental and not trading advice.</p>
 
-  <p>Not connected to NSE, BSE, live market data or any broker.</p>
+  <p>Upstox market data connection • No orders are placed.</p>
 </footer>
 
 </div>
@@ -571,58 +570,6 @@
 
   selector.addEventListener("change", updateSignalView);
   updateSignalView();
-})();
-
-/* MODE DISPLAY */
-
-(function() {
-  const demo = document.getElementById("demoModeBtn");
-  const live = document.getElementById("liveModeBtn");
-
-  const status = document.getElementById("modeStatus");
-  const notice = document.getElementById("liveNotice");
-  const header = document.getElementById("headerMode");
-  const tests = document.querySelector(".test-panel");
-
-  const dataSource = document.getElementById("dataSourceStatus");
-  const chartStatus = document.getElementById("chartStatus");
-
-  function setMode(mode) {
-    if (mode === "LIVE") {
-      status.textContent = "UPSTOX ANALYTICS • NOT CONNECTED";
-      status.className = "mode-status live";
-
-      notice.hidden = false;
-      header.textContent = "🔒 LIVE NOT CONNECTED";
-
-      dataSource.textContent = "UPSTOX ANALYTICS (PLANNED) • NOT CONNECTED";
-      chartStatus.textContent = "LIVE CHART UNAVAILABLE";
-
-      live.classList.add("active");
-      demo.classList.remove("active");
-
-      if (tests) tests.hidden = true;
-    } else {
-      status.textContent = "DEMO CONNECTED • SYNTHETIC DATA";
-      status.className = "mode-status demo";
-
-      notice.hidden = true;
-      header.textContent = "🎓 DEMO MODE";
-
-      dataSource.textContent = "SYNTHETIC DATA";
-      chartStatus.textContent = "CHART RUNNING";
-
-      demo.classList.add("active");
-      live.classList.remove("active");
-
-      if (tests) tests.hidden = false;
-    }
-  }
-
-  demo.addEventListener("click", () => setMode("DEMO"));
-  live.addEventListener("click", () => setMode("LIVE"));
-
-  setMode("DEMO");
 })();
 
 /* APP INSTALL */
