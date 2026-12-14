@@ -1151,6 +1151,8 @@ async function refreshLiveCandles() {
     drawChart();
   } catch (error) {
     liveConnected = false;
+    candles = [];
+    price = 0;
     setDashboardStatus("UPSTOX CONNECTION ERROR", "LIVE CHART UNAVAILABLE", "NO SIGNAL • CHECK FEED", "#ffb52e");
     $("mainEvent").textContent = "LIVE DATA ERROR";
     $("mainMessage").textContent = "UPSTOX CANDLES NOT AVAILABLE";
@@ -1168,6 +1170,9 @@ function switchToLive() {
   markers = [];
   eventLog = [];
   liveConnected = false;
+  candles = [];
+  price = 0;
+  startPrice = 0;
   clearSide("ce");
   clearSide("pe");
   $("headerMode").textContent = "🔒 LIVE DATA";
