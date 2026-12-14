@@ -1139,11 +1139,18 @@ async function refreshLiveCandles() {
   try {
     const url = LIVE_API + "/api/candles?instrument_key=NSE_INDEX%7CNifty%2050&interval=5";
     const response = await fetch(url, { cache: "no-store" });
-    if (!response.ok) throw new Error("HTTP " + response.status);
-    const payload = await response.json();
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const upstreamMessage = payload?.details?.errors?.[0]?.message ||
+        payload?.details?.message || payload?.error || ("HTTP " + response.status);
+      throw new Error("Worker " + response.status + ": " + upstreamMessage);
+    }
     const rows = payload?.data?.data?.candles;
-    if (!payload.ok || payload.provider !== "UPSTOX" || !Array.isArray(rows) || rows.length < 50) {
-      throw new Error("Invalid or insufficient candle response");
+    if (!payload.ok || payload.provider !== "UPSTOX" || !Array.isArray(rows)) {
+      throw new Error(payload?.error || "Invalid Upstox candle response");
+    }
+    if (rows.length < 20) {
+      throw new Error("Upstox returned only " + rows.length + " candles; at least 20 are needed for indicator calculations.");
     }
 
     const nextCandles = rows.slice().reverse().map(row => ({
@@ -1156,7 +1163,7 @@ async function refreshLiveCandles() {
       c.low <= Math.min(c.open, c.close)
     );
 
-    if (nextCandles.length < 50) throw new Error("Insufficient valid candles");
+    if (nextCandles.length < 20) throw new Error("Only " + nextCandles.length + " valid candles received; at least 20 are needed.");
     candles = nextCandles.slice(-110);
     markers = [];
     price = candles[candles.length - 1].close;
@@ -1227,7 +1234,7 @@ async function refreshLiveCandles() {
     $("coverageNiftyState").textContent = "Waiting for feed";
     $("mainEvent").textContent = "LIVE DATA ERROR";
     $("mainMessage").textContent = "UPSTOX CANDLES NOT AVAILABLE";
-    $("mainDetail").textContent = "Automatic retry is enabled. Check the server/feed if this continues. No demo data is used in Live mode.";
+    $("mainDetail").textContent = "Feed error: " + String(error?.message || error).slice(0, 220) + ". Automatic retry is enabled. No demo data is used in Live mode.";
     setDashboardStatus("UPSTOX CONNECTION ERROR", "LIVE CHART UNAVAILABLE", "NO SIGNAL • CHECK FEED", "#ffb52e");
     drawChart();
   } finally {
