@@ -33,7 +33,10 @@ let tickCount = 0;
 
 let isLiveMode = false;
 let tickTimer = null;
+let liveTimer = null;
+let liveConnected = false;
 let timeframeMinutes = 5;
+const LIVE_API = "https://ai-trade-by-darshan-server.darshanthakkar1992.workers.dev";
 
 let ticksInCurrentCandle = 0;
 let currentCandle = null;
@@ -88,7 +91,7 @@ function setDashboardStatus(source, chart, scenario, scenarioColor) {
 
 function updateScenarioStatus() {
   if (isLiveMode) {
-    setDashboardStatus("UPSTOX (PLANNED) • NOT CONNECTED", "LIVE CHART UNAVAILABLE", "LIVE DATA UNAVAILABLE", "#ffb52e");
+    setDashboardStatus(liveConnected ? "UPSTOX ANALYTICS" : "UPSTOX • RECONNECTING", liveConnected ? "REAL 5-MIN CANDLES" : "LIVE DATA UNAVAILABLE", liveConnected ? "SIGNALS DISABLED • VOLUME UNAVAILABLE" : "WAITING FOR LIVE DATA", "#ffb52e");
     return;
   }
 
@@ -723,12 +726,6 @@ function setIndicatorText(id, value) {
 }
 
 function updateIndicatorPanel(x) {
-  if (isLiveMode) {
-    ["indEma9","indEma20","indEma50","indRsi","indMacd","indAdx","indVwap","indVolume"].forEach(id => setIndicatorText(id, "--"));
-    setIndicatorText("indDataType", "NO LIVE FEED");
-    return;
-  }
-
   const fmt = value => value === null || !Number.isFinite(value) ? "--" : money(value);
   setIndicatorText("indEma9", fmt(x.e9));
   setIndicatorText("indEma20", fmt(x.e20));
@@ -738,7 +735,8 @@ function updateIndicatorPanel(x) {
   setIndicatorText("indAdx", x.adx === null ? "--" : x.adx.toFixed(2));
   setIndicatorText("indVwap", fmt(x.vwap));
   setIndicatorText("indVolume", x.volumeOK ? "ABOVE AVG" : "AT / BELOW AVG");
-  setIndicatorText("indDataType", "SYNTHETIC DEMO");
+  setIndicatorText("indDataType", isLiveMode ? "LIVE UPSTOX" : "SYNTHETIC DEMO");
+  if (isLiveMode && candles.every(c => !c.volume)) setIndicatorText("indVolume", "UNAVAILABLE");
 }
 
 /* MARKET DISPLAY */
@@ -771,7 +769,7 @@ function updateMarket(x) {
 
   $("dayChange").textContent = (ch >= 0 ? "+" : "") + money(ch) + " (" + pct.toFixed(2) + "%)";
   $("lastUpdate").textContent = new Date().toLocaleTimeString();
-  $("monitorStatus").textContent = paused ? "Paused" : "Demo monitoring";
+  $("monitorStatus").textContent = isLiveMode ? (liveConnected ? "Upstox candle feed" : "Live feed unavailable") : (paused ? "Paused" : "Demo monitoring");
 
   updateScenarioStatus();
 }
@@ -838,18 +836,11 @@ function drawChart() {
 
   ctx.clearRect(0, 0, w, h);
 
-  if (isLiveMode) {
-    ctx.fillStyle = "#a9c0da";
-    ctx.font = "bold 15px Arial";
-    ctx.textAlign = "center";
-    ctx.fillText("LIVE DATA NOT CONNECTED", w / 2, h / 2 - 8);
-    ctx.font = "12px Arial";
-    ctx.fillText("No live chart is available", w / 2, h / 2 + 16);
-    ctx.textAlign = "left";
-    return;
+  if (!candles.length) {
+    ctx.fillStyle = "#a9c0da"; ctx.font = "bold 14px Arial"; ctx.textAlign = "center";
+    ctx.fillText(isLiveMode ? "WAITING FOR UPSTOX CANDLES" : "NO DEMO CANDLES", w / 2, h / 2);
+    ctx.textAlign = "left"; return;
   }
-
-  if (!candles.length) return;
 
   const L = 8;
   const R = 58;
@@ -975,7 +966,7 @@ function drawChart() {
 
   ctx.fillStyle = "#dcecff";
   ctx.font = "bold 11px Arial";
-  ctx.fillText("SYNTHETIC DEMO • " + getTimeframeLabel() + " • 3 SEC UPDATE", L + 5, h - 7);
+  ctx.fillText((isLiveMode ? "UPSTOX • REAL CANDLES" : "SYNTHETIC DEMO • 3 SEC UPDATE") + " • " + getTimeframeLabel(), L + 5, h - 7);
 }
 
 /* RESET */
@@ -1089,6 +1080,8 @@ function stopDemoTimer() {
 /* MODE SWITCH */
 
 function switchToDemo() {
+  if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
+  liveConnected = false;
   isLiveMode = false;
   paused = false;
 
@@ -1113,15 +1106,81 @@ function switchToDemo() {
   startDemoTimer();
 }
 
+async function refreshLiveCandles() {
+  if (!isLiveMode) return;
+  if (indexName !== "NIFTY" || timeframeMinutes !== 5) {
+    liveConnected = false;
+    showNoLiveData();
+    $("mainEvent").textContent = "LIVE SCOPE LIMITED";
+    $("mainMessage").textContent = "NIFTY 5-MIN ONLY";
+    $("mainDetail").textContent = "Other indices and timeframes are not connected yet.";
+    return;
+  }
+
+  try {
+    const url = LIVE_API + "/api/candles?instrument_key=NSE_INDEX%7CNifty%2050&interval=5";
+    const response = await fetch(url, { cache: "no-store" });
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    const payload = await response.json();
+    const rows = payload?.data?.data?.candles;
+    if (!payload.ok || payload.provider !== "UPSTOX" || !Array.isArray(rows) || rows.length < 20) {
+      throw new Error("Invalid candle response");
+    }
+
+    candles = rows.slice().reverse().map(row => ({
+      timestamp: row[0],
+      open: Number(row[1]), high: Number(row[2]), low: Number(row[3]),
+      close: Number(row[4]), volume: Number(row[5]) || 0
+    })).filter(c => [c.open,c.high,c.low,c.close].every(Number.isFinite));
+
+    if (candles.length < 20) throw new Error("Insufficient valid candles");
+    markers = [];
+    price = candles[candles.length - 1].close;
+    startPrice = candles[0].open;
+    liveConnected = true;
+
+    updateMarket(indicators());
+    $("indexChange").textContent = "Upstox candle close • volume " + (candles[candles.length - 1].volume || 0);
+    $("trendValue").textContent = price >= candles[Math.max(0, candles.length - 2)].close ? "UP" : "DOWN";
+    $("mainEvent").textContent = "UPSTOX DATA RECEIVED";
+    $("mainMessage").textContent = "NIFTY 5-MIN CANDLES CONNECTED";
+    $("mainDetail").textContent = candles.length + " actual candles • Last candle: " + candles[candles.length - 1].timestamp + " • No trade signal generated.";
+    setDashboardStatus("UPSTOX ANALYTICS", "REAL 5-MIN CANDLES", "SIGNALS DISABLED • VOLUME UNAVAILABLE", "#ffb52e");
+    drawChart();
+  } catch (error) {
+    liveConnected = false;
+    setDashboardStatus("UPSTOX CONNECTION ERROR", "LIVE CHART UNAVAILABLE", "NO SIGNAL • CHECK FEED", "#ffb52e");
+    $("mainEvent").textContent = "LIVE DATA ERROR";
+    $("mainMessage").textContent = "UPSTOX CANDLES NOT AVAILABLE";
+    $("mainDetail").textContent = "The app will retry automatically. No demo data is used in Live mode.";
+    drawChart();
+  }
+}
+
 function switchToLive() {
   isLiveMode = true;
   stopDemoTimer();
-
+  if (liveTimer) clearInterval(liveTimer);
   activeSide = null;
   chartLevels = null;
   markers = [];
-
-  showNoLiveData();
+  eventLog = [];
+  liveConnected = false;
+  clearSide("ce");
+  clearSide("pe");
+  $("headerMode").textContent = "🔒 LIVE DATA";
+  $("modeStatus").textContent = "UPSTOX ANALYTICS • CONNECTING";
+  $("modeStatus").className = "mode-status live";
+  $("liveNotice").hidden = false;
+  $("liveNotice").textContent = "Live Upstox candle data is read-only. Signals remain disabled while volume and strategy confirmations are incomplete.";
+  $("demoModeBtn").classList.remove("active");
+  $("liveModeBtn").classList.add("active");
+  const tests = document.querySelector(".test-panel");
+  if (tests) tests.hidden = true;
+  $("dataSourceStatus").textContent = "UPSTOX ANALYTICS • CONNECTING";
+  $("chartStatus").textContent = "CONNECTING";
+  refreshLiveCandles();
+  liveTimer = setInterval(refreshLiveCandles, 60000);
 }
 
 /* TIMEFRAME */
@@ -1132,7 +1191,7 @@ function changeTimeframe(value) {
   if (!timeframeLabels[timeframeMinutes]) timeframeMinutes = 5;
 
   if (isLiveMode) {
-    showNoLiveData();
+    refreshLiveCandles();
     return;
   }
 
@@ -1165,7 +1224,7 @@ function changeIndex(value) {
   indexName = value;
 
   if (isLiveMode) {
-    showNoLiveData();
+    refreshLiveCandles();
     return;
   }
 
