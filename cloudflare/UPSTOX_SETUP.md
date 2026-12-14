@@ -12,6 +12,7 @@ This folder contains the read-only Cloudflare Worker source for the app.
 - `GET /` or `GET /health`: server/provider/token-configuration status (never returns the token).
 - `GET /api/status`: same status payload.
 - `GET /api/ltp?instrument_key=NSE_INDEX%7CNifty%2050`: read-only Upstox LTP V3 proxy.
+- `GET /api/candles?instrument_key=NSE_INDEX%7CNifty%2050&interval=5`: read-only current-day intraday candle proxy (1–300 minute interval).
 - `OPTIONS`: CORS preflight.
 
 The Worker accepts up to 100 comma-separated instrument keys per request. Use exact instrument keys from the current Upstox instrument master; do not guess index keys.
