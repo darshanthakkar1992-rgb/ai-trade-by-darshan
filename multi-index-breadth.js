@@ -99,5 +99,74 @@
     };
   }
 
-  root.MultiIndexBreadth = Object.freeze({ evaluate });
+
+  // Membership-only mode: intentionally unweighted. Never label this as heavyweight confirmation.
+  function evaluateAdvanceDecline(snapshot, now = Date.now()) {
+    if (!snapshot || typeof snapshot !== "object") return invalid("SNAPSHOT_MISSING");
+    const exchange = String(snapshot.exchange || "").toUpperCase();
+    if (!["NSE", "BSE"].includes(exchange) || snapshot.source !== ALLOWED_SOURCES[exchange]) {
+      return invalid("UNVERIFIED_EXCHANGE_SOURCE");
+    }
+    const asOf = Date.parse(snapshot.asOf || "");
+    const receivedAt = Date.parse(snapshot.receivedAt || "");
+    if (!Number.isFinite(asOf) || asOf > now + 86400000 ||
+        now - asOf > MAX_CONSTITUENT_AGE_DAYS * 86400000) {
+      return invalid("CONSTITUENT_FILE_STALE_OR_INVALID");
+    }
+    if (!Number.isFinite(receivedAt) || receivedAt > now + 30000 ||
+        now - receivedAt > MAX_QUOTE_AGE_MS) {
+      return invalid("QUOTE_SNAPSHOT_STALE_OR_INVALID");
+    }
+    const members = snapshot.constituents;
+    const quotes = snapshot.quotes;
+    if (!Array.isArray(members) || !Array.isArray(quotes) || members.length < 5 ||
+        members.length !== quotes.length) return invalid("INCOMPLETE_CONSTITUENT_QUOTES");
+    const memberMap = new Map();
+    for (const member of members) {
+      const symbol = String(member?.symbol || "").trim().toUpperCase();
+      const key = String(member?.instrumentKey || "").trim();
+      if (!symbol || !key || memberMap.has(symbol)) return invalid("INVALID_OR_DUPLICATE_CONSTITUENT");
+      memberMap.set(symbol, key);
+    }
+    const quoteMap = new Map();
+    for (const quote of quotes) {
+      const symbol = String(quote?.symbol || "").trim().toUpperCase();
+      if (!symbol || quoteMap.has(symbol)) return invalid("INVALID_OR_DUPLICATE_QUOTE");
+      quoteMap.set(symbol, quote);
+    }
+    if (quoteMap.size !== memberMap.size ||
+        [...memberMap.keys()].some(symbol => !quoteMap.has(symbol))) {
+      return invalid("CONSTITUENT_MEMBERSHIP_MISMATCH");
+    }
+    let totalChangePct = 0, advancers = 0, decliners = 0, unchanged = 0;
+    for (const [symbol, key] of memberMap) {
+      const quote = quoteMap.get(symbol);
+      if (String(quote.instrumentKey || "") !== key) return invalid("INSTRUMENT_KEY_MISMATCH");
+      const last = Number(quote.lastPrice), previous = Number(quote.previousClose);
+      if (![last, previous].every(Number.isFinite) || last <= 0 || previous <= 0) {
+        return invalid("INVALID_CONSTITUENT_PRICE");
+      }
+      const changePct = ((last - previous) / previous) * 100;
+      totalChangePct += changePct;
+      if (changePct > 0.0001) advancers++;
+      else if (changePct < -0.0001) decliners++;
+      else unchanged++;
+    }
+    const averageChangePct = totalChangePct / memberMap.size;
+    const requiredBreadth = Math.ceil(memberMap.size * 0.6);
+    let status = "MIXED / NO ADVANCE-DECLINE CONFIRMATION";
+    if (averageChangePct >= 0.05 && advancers >= requiredBreadth) status = "BULLISH ADVANCE/DECLINE BREADTH";
+    else if (averageChangePct <= -0.05 && decliners >= requiredBreadth) status = "BEARISH ADVANCE/DECLINE BREADTH";
+    return {
+      valid: true, mode: "UNWEIGHTED_ADVANCE_DECLINE", status,
+      label: "ADVANCE/DECLINE BREADTH • NOT HEAVYWEIGHT CONFIRMATION",
+      index: String(snapshot.index || "").toUpperCase(), exchange,
+      source: snapshot.source, asOf: new Date(asOf).toISOString().slice(0, 10),
+      constituentCount: memberMap.size, averageChangePct,
+      advancers, decliners, unchanged, requiredBreadth,
+      receivedAt: new Date(receivedAt).toISOString()
+    };
+  }
+
+  root.MultiIndexBreadth = Object.freeze({ evaluate, evaluateAdvanceDecline });
 })(typeof window !== "undefined" ? window : globalThis);
