@@ -128,3 +128,34 @@ test("paper target exit closes at the fixed target", () => {
   assert.equal(result.reason, "TARGET");
   assert.equal(result.exitPrice, 85);
 });
+
+
+test("live setup rejects non-chronological or malformed OHLC candles", () => {
+  const now = Date.now();
+  const candles = Array.from({ length: 60 }, (_, i) => ({
+    timestamp: new Date(now - (60 - i) * 5 * 60 * 1000).toISOString(),
+    open: 100, high: 101, low: 99, close: 100
+  }));
+  candles[59] = { ...candles[59], timestamp: candles[58].timestamp };
+  const result = evaluateLiveSetup({ now, candles });
+  assert.equal(result.action, "WAIT");
+  assert.ok(result.reasons.includes("Spot candle OHLC / timestamp sequence is invalid"));
+});
+
+test("live setup rejects an option-chain snapshot without a valid spot reference", () => {
+  const now = Date.now();
+  const candles = Array.from({ length: 60 }, (_, i) => ({
+    timestamp: new Date(now - (60 - i) * 5 * 60 * 1000).toISOString(),
+    open: 100, high: 101, low: 99, close: 100
+  }));
+  const result = evaluateLiveSetup({
+    now, candles,
+    indicators: { e9: 101, e20: 100.8, e50: 100.5, rsi: 58, adx: 24,
+      vwap: 99.8, macd: { hist: 0.2 }, volumeAvailable: true, volumeOK: true },
+    optionChain: { pcr: 1.2, callDelta: -100, putDelta: 300,
+      receivedAt: new Date(now).toISOString(), spot: NaN },
+    heavyweights: { available: true, confirmedSide: "BULLISH" }
+  });
+  assert.equal(result.action, "WAIT");
+  assert.ok(result.reasons.includes("Option-chain OI / PCR snapshot missing or stale"));
+});
