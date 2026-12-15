@@ -182,7 +182,7 @@
       const bull = results.filter(item => item.status === "BULLISH BIAS").length;
       const bear = results.filter(item => item.status === "BEARISH BIAS").length;
       const optionReady = INDEXES.filter(index => { const row = results.find(item => item.index === index); return row && row.optionStatus && !row.optionStatus.includes("NOT READY"); }).length;
-      const candidates = INDEXES.filter(index => { const row = results.find(item => item.index === index && item.interval === 5); return row?.signalStatus === "PRELIMINARY CANDIDATE"; }).length;
+      const candidates = INDEXES.filter(index => { const row = results.find(item => item.index === index && item.interval === 5); return row?.signalStatus?.startsWith("PRELIMINARY • BUY "); }).length;
       const futuresReady = INDEXES.filter(index => { const row = results.find(item => item.index === index); return row && row.futuresStatus && row.futuresStatus.includes("VWAP CONFIRM"); }).length;
       summary.textContent = ready + "/60 feeds validated • " + bull + " bullish bias • " + bear + " bearish bias • " + optionReady + "/6 option-chain feeds • " + futuresReady + "/6 futures VWAP confirmations • " + candidates + "/6 preliminary CE/PE setups";
     }
@@ -247,12 +247,16 @@
             futuresStatus: item.futuresStatus,
             chains: optionData.chains,
             spot: item.close,
-            priceAction: root.MultiIndexPriceAction?.analyze(item.candles, item.status === "BULLISH BIAS" ? "BULLISH" : item.status === "BEARISH BIAS" ? "BEARISH" : null)
+            priceAction: root.MultiIndexPriceAction?.analyze(item.candles, item.status === "BULLISH BIAS" ? "BULLISH" : item.status === "BEARISH BIAS" ? "BEARISH" : null, { interval: 5, maxRiskPct: 1, rewardRisk: 1.5 })
           }) || { action: "WAIT", reason: "OPTION_ENGINE_NOT_LOADED" };
           item.signalStatus = analysis.action === "PRELIMINARY_CANDIDATE"
             ? "PRELIMINARY • BUY " + analysis.optionType : "WAIT • " + analysis.reason;
           item.selectedContract = analysis.contract
-            ? analysis.contract.strikePrice + " " + analysis.contract.optionType + " • " + analysis.contract.expiry
+            ? analysis.contract.strikePrice + " " + analysis.contract.optionType + " • " + analysis.contract.expiry +
+              (analysis.underlyingPlan ? " • Spot E " + analysis.underlyingPlan.entry.toFixed(2) +
+                " / SL " + analysis.underlyingPlan.stopLoss.toFixed(2) +
+                " / T " + analysis.underlyingPlan.target.toFixed(2) +
+                " (" + analysis.underlyingPlan.rewardRisk + "R)" : "")
             : "--";
           item.optionAnalysis = analysis;
         }
