@@ -485,8 +485,23 @@ function updateLiveAnalysis() {
     (!isIndianMarketSession(new Date()) || Date.parse(c.timestamp) < activeBucket)
   );
   const latest = completedCandles[completedCandles.length - 1];
+  const latestAge = latest ? now - Date.parse(latest.timestamp) : Infinity;
+  const completedDataFresh = Number.isFinite(latestAge) && latestAge >= -30000 && latestAge <= 10 * 60 * 1000;
   // All live indicators and paper exits use exchange-confirmed completed candles only.
   const x = indicators(completedCandles);
+
+  // Never present a paper position as actively monitored when completed exchange data is stale.
+  // Keep the position saved, but wait for a fresh completed candle before evaluating any exit.
+  if (activePaperTrade && !completedDataFresh) {
+    $("mainEvent").textContent = "PAPER MONITOR PAUSED • DATA STALE";
+    $("mainMessage").textContent = "OPEN PAPER POSITION • WAITING FOR FRESH DATA";
+    $("mainDetail").textContent = "Entry " + money(activePaperTrade.entry) +
+      " • Target " + money(activePaperTrade.target) +
+      " • SL " + money(activePaperTrade.stopLoss) +
+      " • No exit decision is made until a fresh completed NIFTY 5-minute candle arrives.";
+    setDashboardStatus("UPSTOX ANALYTICS", "LIVE DATA STALE", "PAPER MONITOR PAUSED • NO ORDER", "#ffb52e");
+    return;
+  }
 
   // Monitor an existing paper position once per newly completed exchange candle.
   if (activePaperTrade && latest && latest.timestamp !== activePaperTrade.lastEvaluatedAt) {
