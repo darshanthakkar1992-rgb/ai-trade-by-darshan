@@ -1205,7 +1205,11 @@ function drawChart() {
 
   ctx.fillStyle = "#dcecff";
   ctx.font = "bold 11px Arial";
-  ctx.fillText((isLiveMode ? "UPSTOX • REAL CANDLES" : "SYNTHETIC DEMO • 3 SEC UPDATE") + " • " + getTimeframeLabel(), L + 5, h - 7);
+  const hasProvisional = isLiveMode && candles.some(c => c.provisional);
+  const chartSourceLabel = !isLiveMode
+    ? "SYNTHETIC DEMO • 3 SEC UPDATE"
+    : (hasProvisional ? "UPSTOX OFFICIAL + PROVISIONAL LTP BAR" : "UPSTOX OFFICIAL CANDLES");
+  ctx.fillText(chartSourceLabel + " • " + getTimeframeLabel(), L + 5, h - 7);
 }
 
 /* CHART CANDLE HOVER */
@@ -1399,16 +1403,37 @@ function switchToDemo() {
   startDemoTimer();
 }
 
+function indiaTimeParts(date = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric", month: "2-digit", day: "2-digit",
+    weekday: "short", hour: "2-digit", minute: "2-digit",
+    hourCycle: "h23"
+  }).formatToParts(date);
+  const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  return {
+    year: Number(values.year),
+    month: Number(values.month),
+    day: Number(values.day),
+    weekday: values.weekday,
+    hour: Number(values.hour),
+    minute: Number(values.minute)
+  };
+}
+
 function currentFiveMinuteBucket(date = new Date()) {
-  const bucket = new Date(date);
-  bucket.setMinutes(Math.floor(bucket.getMinutes() / 5) * 5, 0, 0);
-  return bucket;
+  // Build the bucket from IST wall-clock time, then convert to an absolute
+  // timestamp. This remains correct even if the user's computer timezone differs.
+  const parts = indiaTimeParts(date);
+  const minute = Math.floor(parts.minute / 5) * 5;
+  return new Date(Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, minute) - 330 * 60 * 1000);
 }
 
 function isIndianMarketSession(date = new Date()) {
-  const day = date.getDay();
-  const minutes = date.getHours() * 60 + date.getMinutes();
-  return day >= 1 && day <= 5 && minutes >= 9 * 60 + 15 && minutes < 15 * 60 + 30;
+  const parts = indiaTimeParts(date);
+  const day = ["Mon", "Tue", "Wed", "Thu", "Fri"].includes(parts.weekday);
+  const minutes = parts.hour * 60 + parts.minute;
+  return day && minutes >= 9 * 60 + 15 && minutes < 15 * 60 + 30;
 }
 
 
@@ -1668,7 +1693,14 @@ async function refreshOptionChain() {
     }
     $("optionChainUpdated").textContent = new Date(payload.receivedAt || Date.now()).toLocaleTimeString();
   } catch (error) {
+    // Do not leave an old successful snapshot looking current after a failed refresh.
     $("optionChainStatus").textContent = "OPTION CHAIN UNAVAILABLE";
+    $("optionChainPcr").textContent = "--";
+    $("optionChainCallOi").textContent = "--";
+    $("optionChainPutOi").textContent = "--";
+    $("optionChainResistance").textContent = "--";
+    $("optionChainSupport").textContent = "--";
+    $("optionChainRows").replaceChildren();
     $("optionChainUpdated").textContent = String(error?.message || error).slice(0, 90);
   } finally {
     optionChainInFlight = false;
@@ -1811,7 +1843,10 @@ async function refreshLiveCandles() {
     // Keep the locally sampled in-progress candle when the slower OHLC
     // refresh arrives. Otherwise the 60-second history poll can erase the
     // candle being built from the latest Upstox LTP samples.
-    const sampledBars = candles.filter(c => c.localLive && c.timestamp);
+    // Only preserve the currently forming sampled bar. Once a 5-minute bucket
+    // closes, the next official Upstox candle response is the source of truth;
+    // never overwrite completed exchange OHLC with an old sampled LTP value.
+    const sampledBars = candles.filter(c => c.localLive && c.provisional && c.timestamp);
     const candleByTime = new Map(uniqueCandles.map(c => [Date.parse(c.timestamp), c]));
     for (const sampled of sampledBars) {
       const sampledTime = Date.parse(sampled.timestamp);
