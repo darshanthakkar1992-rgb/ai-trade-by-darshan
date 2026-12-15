@@ -11,7 +11,7 @@
   let lastResults = [];
   let lastScanAt = null;
 
-  function biasFromCandles(rawCandles) {
+  function biasFromCandles(rawCandles, interval) {
     const now = Date.now();
     const bars = rawCandles.map(row => ({
       timestamp: row[0],
@@ -20,7 +20,7 @@
       volume: Number(row[5]) || 0
     })).filter(bar => {
       const time = Date.parse(bar.timestamp);
-      return Number.isFinite(time) && time + 60000 <= now &&
+      return Number.isFinite(time) && time + Number(interval) * 60000 <= now &&
         [bar.open, bar.high, bar.low, bar.close].every(value => Number.isFinite(value) && value > 0) &&
         bar.high >= Math.max(bar.open, bar.close) &&
         bar.low <= Math.min(bar.open, bar.close) && bar.high >= bar.low;
@@ -57,7 +57,7 @@
     if (!validation?.valid) {
       return { index, interval, status: "DATA NOT READY", reason: validation?.reason || "VALIDATION_FAILED" };
     }
-    const result = biasFromCandles(payload.data.data.candles);
+    const result = biasFromCandles(payload.data.data.candles, interval);
     return {
       index, interval, status: result.bias, rsi: result.rsi, close: result.close,
       candleCount: result.count, instrumentKey: payload.instrumentKey,
