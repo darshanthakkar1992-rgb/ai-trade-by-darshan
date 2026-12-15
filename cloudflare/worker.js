@@ -538,8 +538,10 @@ export default {
         if (cache) { const cached = await cache.match(cacheKey); if (cached) rows = await cached.json(); }
         if (!rows) {
           const masterHeaders = { "Accept": "application/json, text/plain, */*", "User-Agent": "Mozilla/5.0 (compatible; AITradeByDarshan/1.0)", "Referer": "https://upstox.com/developer/api-documentation/instruments/" };
-          let masterResponse = await fetch("https://assets.upstox.com/market-quote/instruments/exchange/complete.json.gz", { headers: masterHeaders });
-          if (!masterResponse.ok) masterResponse = await fetch("https://assets.upstox.com/market-quote/instruments/exchange/" + target.exchange + ".json.gz", { headers: masterHeaders });
+          // Prefer the smaller exchange-specific master; the complete NSE+BSE file is
+          // substantially larger and can exceed the Worker CPU/memory budget on a cold cache.
+          let masterResponse = await fetch("https://assets.upstox.com/market-quote/instruments/exchange/" + target.exchange + ".json.gz", { headers: masterHeaders });
+          if (!masterResponse.ok) masterResponse = await fetch("https://assets.upstox.com/market-quote/instruments/exchange/complete.json.gz", { headers: masterHeaders });
           if (!masterResponse.ok) throw new Error("INSTRUMENT_MASTER_UNAVAILABLE_HTTP_" + masterResponse.status);
           const parsed = await parseInstrumentMasterResponse(masterResponse);
           rows = Array.isArray(parsed) ? parsed : parsed?.data;
@@ -547,19 +549,30 @@ export default {
           if (cache) await cache.put(cacheKey, new Response(JSON.stringify(rows), { headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=3600" } }));
         }
         const aliases = new Set(target.aliases.map(value => value.toUpperCase().replace(/[^A-Z0-9]/g, "")));
-        const indexMatches = rows.filter(row => String(row?.segment || "").toUpperCase() === target.exchange + "_INDEX" &&
-          [row.trading_symbol, row.name, row.short_name, row.underlying_symbol].some(value => aliases.has(String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, ""))));
-        if (indexMatches.length !== 1) throw new Error(indexMatches.length ? "AMBIGUOUS_INDEX_INSTRUMENT" : "INDEX_INSTRUMENT_NOT_FOUND");
-        const indexKey = indexMatches[0].instrument_key;
+        let indexKey = null;
+        let indexMatchCount = 0;
+        for (const row of rows) {
+          if (String(row?.segment || "").toUpperCase() !== target.exchange + "_INDEX" ||
+              typeof row?.instrument_key !== "string") continue;
+          const matched = [row.trading_symbol, row.name, row.short_name, row.underlying_symbol]
+            .some(value => aliases.has(String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "")));
+          if (matched) { indexKey = row.instrument_key; indexMatchCount++; }
+        }
+        if (indexMatchCount !== 1) throw new Error(indexMatchCount ? "AMBIGUOUS_INDEX_INSTRUMENT" : "INDEX_INSTRUMENT_NOT_FOUND");
         const now = Date.now();
-        const futures = rows.filter(row => String(row?.segment || "").toUpperCase() === target.exchange + "_FO" &&
-          String(row?.instrument_type || "").toUpperCase() === "FUT" &&
-          String(row?.underlying_type || "").toUpperCase() === "INDEX" &&
-          row?.underlying_key === indexKey && typeof row?.instrument_key === "string" &&
-          Number.isFinite(Number(row?.expiry)) && Number(row.expiry) >= now);
-        futures.sort((a, b) => Number(a.expiry) - Number(b.expiry));
-        if (!futures.length) return json({ ok: false, provider: "UPSTOX", index: indexId, error: "INDEX_FUTURE_NOT_AVAILABLE" }, 422, headers);
-        const future = futures[0];
+        let future = null;
+        let futureMatchCount = 0;
+        for (const row of rows) {
+          if (String(row?.segment || "").toUpperCase() !== target.exchange + "_FO" ||
+              String(row?.instrument_type || "").toUpperCase() !== "FUT" ||
+              String(row?.underlying_type || "").toUpperCase() !== "INDEX" ||
+              row?.underlying_key !== indexKey || typeof row?.instrument_key !== "string") continue;
+          const expiry = Number(row?.expiry);
+          if (!Number.isFinite(expiry) || expiry < now) continue;
+          futureMatchCount++;
+          if (!future || expiry < Number(future.expiry)) future = row;
+        }
+        if (!future) return json({ ok: false, provider: "UPSTOX", index: indexId, error: "INDEX_FUTURE_NOT_AVAILABLE", eligibleFutureCount: futureMatchCount }, 422, headers);
         const today = istDateString(new Date());
         const lookbackDays = Number(interval) <= 5 ? 7 : Number(interval) <= 15 ? 14 : 89;
         const fromDate = subtractCalendarDays(today, lookbackDays);
