@@ -43,7 +43,7 @@ const bearish = globalThis.MultiIndexOptionEngine.evaluate({
   spot: 25400,
   chains: [bearishChain]
 });
-assert.equal(bearish.action, "PAPER_CANDIDATE", JSON.stringify(bearish));
+assert.equal(bearish.action, "PRELIMINARY_CANDIDATE", JSON.stringify(bearish));
 assert.equal(bearish.optionType, "PE");
 assert.equal(bearish.contract.optionType, "PE");
 
