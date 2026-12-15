@@ -118,7 +118,7 @@ export default {
       const underlying = url.searchParams.get("underlying") || "NIFTY";
       const instrumentKey = underlying === "NIFTY" ? "NSE_INDEX|Nifty 50" : null;
       const expiry = url.searchParams.get("expiry") || "current_week";
-      const validExpiry = /^(current_week|next_week|far_week|current_month|next_month|far_month|\\d{4}-\\d{2}-\\d{2})$/.test(expiry);
+      const validExpiry = /^(current_week|next_week|far_week|current_month|next_month|far_month|\d{4}-\d{2}-\d{2})$/.test(expiry);
       if (!instrumentKey || !validExpiry) {
         return json({ ok: false, error: "INVALID_OPTION_CHAIN_PARAMETERS", supportedUnderlying: ["NIFTY"] }, 400, headers);
       }
