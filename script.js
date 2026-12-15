@@ -643,6 +643,16 @@ function updateLiveAnalysis() {
     return;
   }
 
+  if (!isIndianMarketSession(new Date(now))) {
+    $("mainEvent").textContent = "MARKET CLOSED • PAPER ENTRIES PAUSED";
+    $("mainMessage").textContent = "WAIT FOR THE NEXT LIVE SESSION";
+    $("mainDetail").textContent = "No new paper position can open outside NSE market hours. Existing positions are reconciled separately against the final completed session candle.";
+    $("ceStatus").textContent = "WAIT • MARKET CLOSED";
+    $("peStatus").textContent = "WAIT • MARKET CLOSED";
+    setDashboardStatus("UPSTOX ANALYTICS", "MARKET CLOSED", "NO NEW PAPER ENTRY • NO ORDER", "#ffb52e");
+    return;
+  }
+
   const result = MarketMath.evaluateLiveSetup({
     now,
     candles: completedCandles,
