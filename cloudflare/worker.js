@@ -200,6 +200,96 @@ export default {
       }
     }
 
+    // Live quotes for the ten highest-weight NIFTY 50 constituents.
+    // Reference weights are from the published constituent sheet dated 09-Dec-2026.
+    if (url.pathname === "/api/heavyweights") {
+      if (!env.UPSTOX_ACCESS_TOKEN) {
+        return json({ ok: false, provider: "UPSTOX", error: "TOKEN_NOT_CONFIGURED" }, 503, headers);
+      }
+      const basket = [
+        { symbol: "HDFCBANK", name: "HDFC Bank", instrumentKey: "NSE_EQ|INE040A01034", weight: 11.07 },
+        { symbol: "ICICIBANK", name: "ICICI Bank", instrumentKey: "NSE_EQ|INE090A01021", weight: 9.95 },
+        { symbol: "RELIANCE", name: "Reliance Industries", instrumentKey: "NSE_EQ|INE002A01018", weight: 7.38 },
+        { symbol: "BHARTIARTL", name: "Bharti Airtel", instrumentKey: "NSE_EQ|INE397D01024", weight: 5.15 },
+        { symbol: "LT", name: "Larsen & Toubro", instrumentKey: "NSE_EQ|INE018A01030", weight: 4.04 },
+        { symbol: "SBIN", name: "State Bank of India", instrumentKey: "NSE_EQ|INE062A01020", weight: 3.90 },
+        { symbol: "INFY", name: "Infosys", instrumentKey: "NSE_EQ|INE009A01021", weight: 3.69 },
+        { symbol: "AXISBANK", name: "Axis Bank", instrumentKey: "NSE_EQ|INE238A01034", weight: 3.40 },
+        { symbol: "KOTAKBANK", name: "Kotak Mahindra Bank", instrumentKey: "NSE_EQ|INE237A01036", weight: 3.18 },
+        { symbol: "M&M", name: "Mahindra & Mahindra", instrumentKey: "NSE_EQ|INE101A01026", weight: 2.51 }
+      ];
+      try {
+        const upstreamUrl = new URL("https://api.upstox.com/v3/market-quote/ltp");
+        upstreamUrl.searchParams.set("instrument_key", basket.map(item => item.instrumentKey).join(","));
+        const upstream = await fetch(upstreamUrl.toString(), {
+          headers: {
+            "Accept": "application/json",
+            "Authorization": "Bearer " + env.UPSTOX_ACCESS_TOKEN
+          }
+        });
+        const body = await upstream.json().catch(() => ({}));
+        if (!upstream.ok || body?.status !== "success" || !body?.data || typeof body.data !== "object") {
+          return json({
+            ok: false,
+            provider: "UPSTOX",
+            error: "UPSTOX_HEAVYWEIGHT_QUOTES_FAILED",
+            upstreamStatus: upstream.status,
+            details: body
+          }, upstream.ok ? 502 : upstream.status, headers);
+        }
+        const quotes = Object.values(body.data);
+        const data = basket.map(item => {
+          const quote = quotes.find(value => value?.instrument_token === item.instrumentKey);
+          const lastPrice = Number(quote?.last_price);
+          const previousClose = Number(quote?.cp);
+          if (!quote || !Number.isFinite(lastPrice) || lastPrice <= 0 ||
+              !Number.isFinite(previousClose) || previousClose <= 0) return null;
+          return {
+            symbol: item.symbol,
+            name: item.name,
+            instrumentKey: item.instrumentKey,
+            weight: item.weight,
+            lastPrice,
+            previousClose,
+            changePct: ((lastPrice - previousClose) / previousClose) * 100
+          };
+        });
+        if (data.some(item => item === null) || data.length !== 10) {
+          return json({
+            ok: false,
+            provider: "UPSTOX",
+            error: "INCOMPLETE_HEAVYWEIGHT_QUOTES",
+            received: data.filter(Boolean).length,
+            required: 10
+          }, 502, headers);
+        }
+        const weightTotal = data.reduce((sum, item) => sum + item.weight, 0);
+        const weightedChangePct = data.reduce((sum, item) => sum + item.weight * item.changePct, 0) / weightTotal;
+        const advancers = data.filter(item => item.changePct > 0).length;
+        const decliners = data.filter(item => item.changePct < 0).length;
+        const confirmedSide = weightedChangePct >= 0.05 && advancers >= 6
+          ? "BULLISH"
+          : weightedChangePct <= -0.05 && decliners >= 6
+            ? "BEARISH" : null;
+        return json({
+          ok: true,
+          provider: "UPSTOX",
+          source: "NIFTY_50_TOP_10_WEIGHTED_CONSTITUENTS",
+          weightsAsOf: "2026-12-09",
+          receivedAt: new Date().toISOString(),
+          summary: { weightedChangePct, advancers, decliners, total: data.length, confirmedSide },
+          data
+        }, 200, headers);
+      } catch (error) {
+        return json({
+          ok: false,
+          provider: "UPSTOX",
+          error: "UPSTREAM_UNAVAILABLE",
+          details: String(error?.message || error).slice(0, 160)
+        }, 502, headers);
+      }
+    }
+
     // Resolve the nearest unexpired NIFTY futures contract and return its real traded-volume candles.
     // Futures are used only as a volume/VWAP confirmation feed; the index remains the signal price reference.
     if (url.pathname === "/api/nifty-future-candles") {
