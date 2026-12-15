@@ -202,6 +202,152 @@ export default {
       }
     }
 
+
+    // Generic live/history candle feed for any uniquely resolved supported index.
+    // Index keys are resolved from the official master; callers cannot inject arbitrary keys.
+    if (url.pathname === "/api/index-candles") {
+      if (!env.UPSTOX_ACCESS_TOKEN) {
+        return json({ ok: false, provider: "UPSTOX", error: "TOKEN_NOT_CONFIGURED" }, 503, headers);
+      }
+      const indexId = String(url.searchParams.get("index") || "").toUpperCase();
+      const interval = String(url.searchParams.get("interval") || "5");
+      const supportedIndexes = {
+        NIFTY: { exchange: "NSE", aliases: ["NIFTY 50", "NIFTY50"] },
+        BANKNIFTY: { exchange: "NSE", aliases: ["NIFTY BANK", "BANKNIFTY"] },
+        FINNIFTY: { exchange: "NSE", aliases: ["NIFTY FIN SERVICE", "NIFTY FINANCIAL SERVICES", "FINNIFTY"] },
+        MIDCPNIFTY: { exchange: "NSE", aliases: ["NIFTY MID SELECT", "NIFTY MIDCAP SELECT", "MIDCPNIFTY"] },
+        SENSEX: { exchange: "BSE", aliases: ["SENSEX", "BSE SENSEX"] },
+        BANKEX: { exchange: "BSE", aliases: ["BANKEX", "BSE BANKEX"] }
+      };
+      if (!supportedIndexes[indexId] || !/^(1|2|3|5|10|15|30|60|120|240)$/.test(interval)) {
+        return json({
+          ok: false, error: "INVALID_INDEX_CANDLE_PARAMETERS",
+          supportedIndexes: Object.keys(supportedIndexes),
+          supportedIntervals: [1, 2, 3, 5, 10, 15, 30, 60, 120, 240]
+        }, 400, headers);
+      }
+      try {
+        const cache = typeof caches !== "undefined" ? caches.default : null;
+        const cacheKey = new Request("https://ai-trade-by-darshan.internal/instrument-master-v1");
+        let masterPayload = null;
+        if (cache) {
+          const cached = await cache.match(cacheKey);
+          if (cached) masterPayload = await cached.json();
+        }
+        if (!masterPayload) {
+          let masterResponse = null;
+          const masterHeaders = {
+            "Accept": "application/json, text/plain, */*",
+            "User-Agent": "Mozilla/5.0 (compatible; AITradeByDarshan/1.0)",
+            "Referer": "https://upstox.com/developer/api-documentation/instruments/"
+          };
+          for (const masterUrl of [
+            "https://assets.upstox.com/market-quote/instruments/exchange/complete.json.gz",
+            "https://assets.upstox.com/market-quote/instruments/exchange/NSE.json.gz"
+          ]) {
+            const candidate = await fetch(masterUrl, { headers: masterHeaders });
+            if (candidate.ok) { masterResponse = candidate; break; }
+          }
+          if (!masterResponse) throw new Error("INSTRUMENT_MASTER_UNAVAILABLE");
+          const parsed = await parseInstrumentMasterResponse(masterResponse);
+          const rows = Array.isArray(parsed) ? parsed : parsed?.data;
+          if (!Array.isArray(rows)) throw new Error("INVALID_INSTRUMENT_MASTER");
+          masterPayload = rows;
+          if (cache) {
+            const cachedResponse = new Response(JSON.stringify(rows), {
+              headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=3600" }
+            });
+            await cache.put(cacheKey, cachedResponse);
+          }
+        }
+        const target = supportedIndexes[indexId];
+        const aliases = new Set(target.aliases.map(value => value.toUpperCase().replace(/[^A-Z0-9]/g, "")));
+        const matches = masterPayload.filter(row => {
+          if (String(row?.segment || "").toUpperCase() !== target.exchange + "_INDEX" ||
+              typeof row?.instrument_key !== "string") return false;
+          return [row.trading_symbol, row.name, row.short_name, row.underlying_symbol]
+            .some(value => aliases.has(String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "")));
+        });
+        if (matches.length !== 1) {
+          return json({
+            ok: false, provider: "UPSTOX",
+            error: matches.length ? "AMBIGUOUS_INDEX_INSTRUMENT" : "INDEX_INSTRUMENT_NOT_FOUND",
+            index: indexId, matchCount: matches.length
+          }, 422, headers);
+        }
+        const instrumentKey = matches[0].instrument_key;
+        const today = istDateString(new Date());
+        const lookbackDays = Number(interval) <= 15 ? 29 : 89;
+        const fromDate = subtractCalendarDays(today, lookbackDays);
+        const encodedKey = encodeURIComponent(instrumentKey);
+        const historicalUrl = "https://api.upstox.com/v3/historical-candle/" +
+          encodedKey + "/minutes/" + interval + "/" + today + "/" + fromDate;
+        const intradayUrl = "https://api.upstox.com/v3/historical-candle/intraday/" +
+          encodedKey + "/minutes/" + interval;
+        const authHeaders = {
+          "Accept": "application/json",
+          "Authorization": "Bearer " + env.UPSTOX_ACCESS_TOKEN
+        };
+        const [historicalResponse, intradayResponse] = await Promise.all([
+          fetch(historicalUrl, { headers: authHeaders }),
+          fetch(intradayUrl, { headers: authHeaders })
+        ]);
+        const [historicalData, intradayData] = await Promise.all([
+          historicalResponse.json().catch(() => ({})),
+          intradayResponse.json().catch(() => ({}))
+        ]);
+        if (!historicalResponse.ok || !intradayResponse.ok ||
+            historicalData?.status !== "success" || intradayData?.status !== "success") {
+          return json({
+            ok: false, provider: "UPSTOX", index: indexId, instrumentKey,
+            error: "INDEX_CANDLE_UPSTREAM_FAILED",
+            historicalStatus: historicalResponse.status,
+            intradayStatus: intradayResponse.status,
+            details: !historicalResponse.ok ? historicalData : intradayData
+          }, 502, headers);
+        }
+        const historicalCandles = historicalData?.data?.candles || [];
+        const intradayCandles = intradayData?.data?.candles || [];
+        const candleMap = new Map();
+        for (const candle of [...historicalCandles, ...intradayCandles]) {
+          if (Array.isArray(candle) && candle.length >= 5 && candle[0]) {
+            candleMap.set(String(candle[0]), candle);
+          }
+        }
+        const candles = Array.from(candleMap.values()).sort(
+          (a, b) => Date.parse(a[0]) - Date.parse(b[0])
+        );
+        let previousTime = -Infinity;
+        for (const candle of candles) {
+          const time = Date.parse(candle[0]);
+          const values = candle.slice(1, 5).map(Number);
+          if (!Number.isFinite(time) || time <= previousTime ||
+              !values.every(value => Number.isFinite(value) && value > 0) ||
+              values[1] < Math.max(values[0], values[3]) ||
+              values[2] > Math.min(values[0], values[3]) ||
+              values[1] < values[2]) {
+            throw new Error("INVALID_INDEX_CANDLE_DATA");
+          }
+          previousTime = time;
+        }
+        return json({
+          ok: true, provider: "UPSTOX", source: "OFFICIAL_INDEX_INSTRUMENT",
+          index: indexId, exchange: target.exchange, instrumentKey,
+          tradingSymbol: matches[0].trading_symbol || matches[0].name || indexId,
+          interval: Number(interval), receivedAt: new Date().toISOString(),
+          historyFrom: fromDate, historyTo: today,
+          candleCount: candles.length,
+          data: { status: "success", data: { candles } }
+        }, 200, headers);
+      } catch (error) {
+        return json({
+          ok: false, provider: "UPSTOX", index: indexId,
+          error: "INDEX_CANDLE_DATA_UNAVAILABLE",
+          details: String(error?.message || error).slice(0, 160)
+        }, 502, headers);
+      }
+    }
+
     // NIFTY option-chain snapshot. Relative expiry keywords roll forward automatically.
     if (url.pathname === "/api/option-chain") {
       if (!env.UPSTOX_ACCESS_TOKEN) {
