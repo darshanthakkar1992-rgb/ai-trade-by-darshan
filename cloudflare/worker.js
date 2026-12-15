@@ -170,14 +170,22 @@ export default {
             ltp: Number(row.call_options?.market_data?.ltp) || 0,
             volume: Number(row.call_options?.market_data?.volume) || 0,
             oi: Number(row.call_options?.market_data?.oi) || 0,
-            previousOi: Number(row.call_options?.market_data?.prev_oi) || 0
+            previousOi: Number(row.call_options?.market_data?.prev_oi) || 0,
+            bidPrice: Number(row.call_options?.market_data?.bid_price) || 0,
+            bidQty: Number(row.call_options?.market_data?.bid_qty) || 0,
+            askPrice: Number(row.call_options?.market_data?.ask_price) || 0,
+            askQty: Number(row.call_options?.market_data?.ask_qty) || 0
           },
           put: {
             instrumentKey: row.put_options?.instrument_key || null,
             ltp: Number(row.put_options?.market_data?.ltp) || 0,
             volume: Number(row.put_options?.market_data?.volume) || 0,
             oi: Number(row.put_options?.market_data?.oi) || 0,
-            previousOi: Number(row.put_options?.market_data?.prev_oi) || 0
+            previousOi: Number(row.put_options?.market_data?.prev_oi) || 0,
+            bidPrice: Number(row.put_options?.market_data?.bid_price) || 0,
+            bidQty: Number(row.put_options?.market_data?.bid_qty) || 0,
+            askPrice: Number(row.put_options?.market_data?.ask_price) || 0,
+            askQty: Number(row.put_options?.market_data?.ask_qty) || 0
           }
         })).filter(row => Number.isFinite(row.strikePrice));
         const totalCallOi = rows.reduce((sum, row) => sum + row.call.oi, 0);
