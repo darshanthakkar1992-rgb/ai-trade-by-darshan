@@ -287,8 +287,7 @@
     }).format(new Date(now));
     const candidates = [];
     for (const row of rows) {
-      // Apply the same quote, liquidity and risk filters on expiry day as on
-      // every other trading day. Only reject contracts that have already expired.
+      // Expiry-day contracts use exactly the same quote and liquidity rules as any other day.
       const expiryDate = typeof row?.expiry === "string" ? row.expiry.slice(0, 10) : "";
       if (!/^\d{4}-\d{2}-\d{2}$/.test(expiryDate) || expiryDate < today) continue;
       const strike = Number(row?.strikePrice);
@@ -305,18 +304,36 @@
       const strikeDistancePct = Math.abs(strike - Number(spot)) / Number(spot) * 100;
       if (!Number.isFinite(spreadPct) || spreadPct > maxSpreadPct ||
           strikeDistancePct > maxStrikeDistancePct) continue;
-      // Prefer a near-ATM strike, then tighter spread and stronger traded volume.
-      const score = strikeDistancePct * 10 + spreadPct * 2 - Math.log10(volume + 1) * 0.15;
-      candidates.push({ instrumentKey, strikePrice: strike, optionType: side === "BULLISH" ? "CE" : "PE",
+      const rawDelta = Number(leg.delta);
+      const deltaAbs = Number.isFinite(rawDelta) ? Math.abs(rawDelta) : null;
+      const theta = Number(leg.theta);
+      const iv = Number(leg.iv);
+      // Prefer an approximately ATM option (|delta| near 0.50). When Greeks
+      // are missing, retain a quote/liquidity-only score and disclose the gap.
+      const deltaPenalty = deltaAbs == null ? 0.12 : Math.abs(deltaAbs - 0.5) * 0.8;
+      const thetaPct = Number.isFinite(theta) ? Math.abs(theta) / ltp * 100 : null;
+      const thetaPenalty = thetaPct == null ? 0.08 : Math.min(thetaPct, 20) * 0.025;
+      const expiryDays = Math.max(0, Math.round((Date.parse(expiryDate + "T00:00:00+05:30") -
+        Date.parse(today + "T00:00:00+05:30")) / 86400000));
+      const score = strikeDistancePct * 10 + spreadPct * 2 +
+        deltaPenalty + thetaPenalty - Math.log10(volume + 1) * 0.15;
+      candidates.push({ instrumentKey, strikePrice: strike,
+        optionType: side === "BULLISH" ? "CE" : "PE",
         ltp, bidPrice: bid, askPrice: ask, bidQty, askQty, volume, oi,
         previousOi: Number(leg.previousOi) || 0, spreadPct, strikeDistancePct, score,
-        expiry: row.expiry || null });
+        expiry: expiryDate, expiryDays, delta: Number.isFinite(rawDelta) ? rawDelta : null,
+        theta: Number.isFinite(theta) ? theta : null,
+        gamma: Number.isFinite(Number(leg.gamma)) ? Number(leg.gamma) : null,
+        vega: Number.isFinite(Number(leg.vega)) ? Number(leg.vega) : null,
+        iv: Number.isFinite(iv) ? iv : null,
+        greeksAvailable: [leg.delta,leg.theta,leg.gamma,leg.vega,leg.iv].every(value => Number.isFinite(Number(value))) });
     }
     candidates.sort((a,b) => a.score - b.score);
     if (!candidates.length) {
       return { available: false, reason: "No unexpired near-ATM option has valid bid/ask, volume and open interest" };
     }
-    return { available: true, contract: candidates[0], candidatesChecked: candidates.length };
+    return { available: true, contract: candidates[0], candidatesChecked: candidates.length,
+      expiriesCompared: [...new Set(candidates.map(item => item.expiry))] };
   }
 
   function evaluateOptionPremiumExit(position, premium, options = {}) {
