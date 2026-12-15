@@ -95,7 +95,7 @@ function setDashboardStatus(source, chart, scenario, scenarioColor) {
 
 function updateScenarioStatus() {
   if (isLiveMode) {
-    setDashboardStatus(liveConnected ? "UPSTOX ANALYTICS" : "UPSTOX • RECONNECTING", liveConnected ? "REAL 5-MIN CANDLES" : "LIVE DATA UNAVAILABLE", liveConnected ? "SIGNALS DISABLED • VOLUME UNAVAILABLE" : "WAITING FOR LIVE DATA", "#ffb52e");
+    setDashboardStatus(liveConnected ? "UPSTOX ANALYTICS" : "UPSTOX • RECONNECTING", liveConnected ? "LIVE SAMPLED 5-MIN CANDLE" : "LIVE DATA UNAVAILABLE", liveConnected ? "SIGNALS DISABLED • VOLUME UNAVAILABLE" : "WAITING FOR LIVE DATA", "#ffb52e");
     return;
   }
 
@@ -1378,7 +1378,7 @@ async function refreshLiveCandles() {
     $("lastUpdate").textContent = pollTime;
     $("liveConnectionState").textContent = "CONNECTED • READ ONLY";
     $("liveConnectionState").style.color = "#19e65c";
-    $("liveDataReceived").textContent = candles.length + " CANDLES RECEIVED";
+    $("liveDataReceived").textContent = candles.length + " CANDLES • LTP SAMPLE UPDATING";
     $("liveDataReceived").style.color = "#19e65c";
     $("liveLastUpdate").textContent = pollTime;
     $("indexCoverageStatus").textContent = "NIFTY 5-MIN CONNECTED";
@@ -1390,7 +1390,7 @@ async function refreshLiveCandles() {
     $("mainMessage").textContent = "NIFTY 5-MIN CANDLES CONNECTED";
     $("mainDetail").textContent = candles.length + " actual candles • Last candle: " + candleTime +
       " • Last successful fetch: " + pollTime + " • No trade signal generated.";
-    setDashboardStatus("UPSTOX ANALYTICS", "REAL 5-MIN CANDLES", "SIGNALS DISABLED • VOLUME UNAVAILABLE", "#ffb52e");
+    setDashboardStatus("UPSTOX ANALYTICS", "LIVE SAMPLED 5-MIN CANDLE", "SIGNALS DISABLED • VOLUME UNAVAILABLE", "#ffb52e");
     drawChart();
   } catch (error) {
     liveConnected = false;
