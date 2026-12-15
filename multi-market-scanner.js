@@ -85,14 +85,21 @@
   }
 
   async function fetchOptionStatus(index) {
-    const results = await Promise.all([
+    const weekly = await Promise.all([
       fetchOptionExpiry(index, "current_week"),
       fetchOptionExpiry(index, "next_week")
     ]);
-    const current = results[0], next = results[1];
-    if (current.ready && next.ready) return "CURRENT + NEXT WEEK READY";
-    if (current.ready) return "CURRENT WEEK ONLY";
-    if (next.ready) return "NEXT WEEK ONLY";
+    const currentWeek = weekly[0], nextWeek = weekly[1];
+    if (currentWeek.ready && nextWeek.ready) return "CURRENT + NEXT WEEK READY";
+    if (currentWeek.ready || nextWeek.ready) return currentWeek.ready ? "CURRENT WEEK ONLY" : "NEXT WEEK ONLY";
+    const monthly = await Promise.all([
+      fetchOptionExpiry(index, "current_month"),
+      fetchOptionExpiry(index, "next_month")
+    ]);
+    const currentMonth = monthly[0], nextMonth = monthly[1];
+    if (currentMonth.ready && nextMonth.ready) return "CURRENT + NEXT MONTH READY";
+    if (currentMonth.ready) return "CURRENT MONTH ONLY";
+    if (nextMonth.ready) return "NEXT MONTH ONLY";
     return "OPTIONS NOT READY";
   }
 
