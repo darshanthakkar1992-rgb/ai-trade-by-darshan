@@ -36,6 +36,12 @@ let tickTimer = null;
 let liveTimer = null;
 let liveQuoteTimer = null;
 let liveQuoteInFlight = false;
+let liveWs = null;
+let liveWsReconnectTimer = null;
+let liveWsConnected = false;
+let liveWsRetryDelay = 3000;
+let optionChainTimer = null;
+let optionChainInFlight = false;
 let liveConnected = false;
 let liveRefreshInFlight = false;
 let lastLivePollAt = null;
@@ -1141,6 +1147,10 @@ function stopDemoTimer() {
 function switchToDemo() {
   if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
   if (liveQuoteTimer) { clearInterval(liveQuoteTimer); liveQuoteTimer = null; }
+  if (optionChainTimer) { clearInterval(optionChainTimer); optionChainTimer = null; }
+  if (liveWsReconnectTimer) { clearTimeout(liveWsReconnectTimer); liveWsReconnectTimer = null; }
+  if (liveWs) { const socket = liveWs; liveWs = null; socket.close(); }
+  liveWsConnected = false;
   liveConnected = false;
   isLiveMode = false;
   paused = false;
@@ -1186,7 +1196,174 @@ function isIndianMarketSession(date = new Date()) {
   return day >= 1 && day <= 5 && minutes >= 9 * 60 + 15 && minutes < 15 * 60 + 30;
 }
 
+
+const UPSTOX_PROTO = "syntax = \"proto3\";\npackage com.upstox.marketdatafeederv3udapi.rpc.proto;\nmessage DoubleValue { double value = 1; }\nmessage LTPC { double ltp = 1; int64 ltt = 2; int64 ltq = 3; double cp = 4; DoubleValue iep = 5; DoubleValue ctsVwap = 6; }\nmessage Quote { int64 bidQ = 1; double bidP = 2; int64 askQ = 3; double askP = 4; }\nmessage MarketLevel { repeated Quote bidAskQuote = 1; }\nmessage OHLC { string interval = 1; double open = 2; double high = 3; double low = 4; double close = 5; int64 vol = 6; int64 ts = 7; }\nmessage MarketOHLC { repeated OHLC ohlc = 1; }\nmessage OptionGreeks { double delta = 1; double theta = 2; double gamma = 3; double vega = 4; double rho = 5; }\nmessage MarketFullFeed { LTPC ltpc = 1; MarketLevel marketLevel = 2; OptionGreeks optionGreeks = 3; MarketOHLC marketOHLC = 4; double atp = 5; int64 vtt = 6; double oi = 7; double iv = 8; double tbq = 9; double tsq = 10; double iep = 11; double rp = 12; int64 ieq = 13; int64 iiqTotal = 14; int64 iiqM = 15; bool casEligible = 16; }\nmessage IndexFullFeed { LTPC ltpc = 1; MarketOHLC marketOHLC = 2; }\nmessage FullFeed { oneof FullFeedUnion { MarketFullFeed marketFF = 1; IndexFullFeed indexFF = 2; } }\nmessage FirstLevelWithGreeks { LTPC ltpc = 1; Quote firstDepth = 2; OptionGreeks optionGreeks = 3; int64 vtt = 4; double oi = 5; double iv = 6; }\nenum RequestMode { ltpc = 0; full_d5 = 1; option_greeks = 2; full_d30 = 3; }\nmessage Feed { oneof FeedUnion { LTPC ltpc = 1; FullFeed fullFeed = 2; FirstLevelWithGreeks firstLevelWithGreeks = 3; } RequestMode requestMode = 4; }\nenum Type { initial_feed = 0; live_feed = 1; market_info = 2; }\nenum MarketStatus { PRE_OPEN_START = 0; PRE_OPEN_END = 1; NORMAL_OPEN = 2; NORMAL_CLOSE = 3; CLOSING_START = 4; CLOSING_END = 5; }\nmessage StatusInfo { string status = 1; int64 updatedTime = 2; }\nmessage MarketInfo { map<string, MarketStatus> segmentStatus = 1; map<string, StatusInfo> casMarketStatus = 2; map<string, StatusInfo> preOpenSessionStatus = 3; map<string, StatusInfo> expiringIndexStatus = 4; }\nmessage FeedResponse { Type type = 1; map<string, Feed> feeds = 2; int64 currentTs = 3; MarketInfo marketInfo = 4; }";
+let upstoxFeedType = null;
+
+function decodeUpstoxFeed(buffer) {
+  if (!window.protobuf) throw new Error("Protobuf decoder library unavailable");
+  if (!upstoxFeedType) {
+    const root = protobuf.parse(UPSTOX_PROTO).root;
+    upstoxFeedType = root.lookupType("com.upstox.marketdatafeederv3udapi.rpc.proto.FeedResponse");
+  }
+  const message = upstoxFeedType.decode(new Uint8Array(buffer));
+  return upstoxFeedType.toObject(message, { longs: Number, enums: String, defaults: false, oneofs: true });
+}
+
+function updateFromWebSocketTick(ltp, timestamp) {
+  if (!Number.isFinite(ltp) || ltp <= 0 || !isLiveMode) return;
+  const now = Number(timestamp) > 0 ? new Date(Number(timestamp)) : new Date();
+  price = ltp;
+  lastLivePollAt = new Date();
+  liveConnected = true;
+  liveWsConnected = true;
+  const bucket = currentFiveMinuteBucket(now);
+  const bucketTime = bucket.toISOString();
+  let bar = candles.find(c => Date.parse(c.timestamp) === bucket.getTime());
+  const latest = candles[candles.length - 1];
+  if (!bar && (!latest || Date.parse(latest.timestamp) < bucket.getTime())) {
+    bar = { timestamp: bucketTime, open: ltp, high: ltp, low: ltp, close: ltp, volume: 0, provisional: true };
+    candles.push(bar);
+  }
+  if (bar) {
+    bar.high = Math.max(bar.high, ltp);
+    bar.low = Math.min(bar.low, ltp);
+    bar.close = ltp;
+    bar.provisional = true;
+  }
+  candles = candles.slice(-110);
+  updateMarket(indicators());
+  const timeText = now.toLocaleTimeString();
+  $("indexPrice").textContent = money(ltp);
+  $("coverageNiftyPrice").textContent = money(ltp);
+  $("lastUpdate").textContent = timeText;
+  $("liveLastUpdate").textContent = timeText;
+  $("indexChange").textContent = "UPSTOX WEBSOCKET • LIVE TICKS • INDEX VOLUME UNAVAILABLE";
+  $("liveConnectionState").textContent = "CONNECTED • WEBSOCKET V3";
+  $("liveDataReceived").textContent = candles.length + " CANDLES • LIVE TICK";
+  $("coverageNiftyState").textContent = "WebSocket V3 • live tick";
+  $("mainDetail").textContent = "Upstox WebSocket tick " + money(ltp) + " • " + timeText + ". Provisional 5-minute bar; official OHLC refreshes separately. Index volume is not supplied.";
+  drawChart();
+}
+
+async function connectUpstoxWebSocket() {
+  if (!isLiveMode || (liveWs && (liveWs.readyState === WebSocket.OPEN || liveWs.readyState === WebSocket.CONNECTING))) return;
+  try {
+    $("liveConnectionState").textContent = "AUTHORIZING WEBSOCKET";
+    const response = await fetch(LIVE_API + "/api/market-feed/authorize", { cache: "no-store" });
+    const auth = await response.json().catch(() => ({}));
+    if (!response.ok || !auth.ok || typeof auth.authorizedRedirectUri !== "string") {
+      throw new Error(auth.error || "WebSocket authorization failed");
+    }
+    const socket = new WebSocket(auth.authorizedRedirectUri);
+    socket.binaryType = "arraybuffer";
+    liveWs = socket;
+    socket.onopen = () => {
+      if (socket !== liveWs) return;
+      liveWsConnected = true;
+      liveWsRetryDelay = 3000;
+      const subscription = {
+        guid: "ai-trade-darshan-" + Date.now(),
+        method: "sub",
+        data: { mode: "full", instrumentKeys: ["NSE_INDEX|Nifty 50"] }
+      };
+      socket.send(new TextEncoder().encode(JSON.stringify(subscription)));
+      $("liveConnectionState").textContent = "WEBSOCKET CONNECTED • SUBSCRIBING";
+    };
+    socket.onmessage = async event => {
+      try {
+        const buffer = event.data instanceof Blob ? await event.data.arrayBuffer() : event.data;
+        const decoded = decodeUpstoxFeed(buffer);
+        const feed = decoded.feeds?.["NSE_INDEX|Nifty 50"];
+        const full = feed?.fullFeed;
+        const payload = full?.indexFF || full?.marketFF || feed?.firstLevelWithGreeks || feed;
+        const ltpc = payload?.ltpc;
+        if (ltpc && Number(ltpc.ltp) > 0) updateFromWebSocketTick(Number(ltpc.ltp), ltpc.ltt);
+      } catch (error) {
+        $("liveConnectionState").textContent = "WEBSOCKET DECODE ERROR";
+        $("mainDetail").textContent = "Upstox feed decode error: " + String(error?.message || error).slice(0, 140);
+      }
+    };
+    socket.onerror = () => {
+      liveWsConnected = false;
+      $("liveConnectionState").textContent = "WEBSOCKET ERROR • RETRYING";
+    };
+    socket.onclose = () => {
+      if (socket !== liveWs) return;
+      liveWsConnected = false;
+      liveWs = null;
+      if (!isLiveMode) return;
+      $("liveConnectionState").textContent = "WEBSOCKET DISCONNECTED • RETRYING";
+      if (liveWsReconnectTimer) clearTimeout(liveWsReconnectTimer);
+      liveWsReconnectTimer = setTimeout(() => {
+        liveWsReconnectTimer = null;
+        connectUpstoxWebSocket();
+      }, liveWsRetryDelay);
+      liveWsRetryDelay = Math.min(liveWsRetryDelay * 2, 30000);
+    };
+  } catch (error) {
+    liveWsConnected = false;
+    $("liveConnectionState").textContent = "WEBSOCKET AUTH ERROR • RETRYING";
+    if (liveWsReconnectTimer) clearTimeout(liveWsReconnectTimer);
+    liveWsReconnectTimer = setTimeout(() => {
+      liveWsReconnectTimer = null;
+      connectUpstoxWebSocket();
+    }, liveWsRetryDelay);
+    liveWsRetryDelay = Math.min(liveWsRetryDelay * 2, 30000);
+  }
+}
+
+async function refreshOptionChain() {
+  if (!isLiveMode || optionChainInFlight) return;
+  optionChainInFlight = true;
+  try {
+    const response = await fetch(LIVE_API + "/api/option-chain?underlying=NIFTY&expiry=current_week", { cache: "no-store" });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || !payload.ok || !Array.isArray(payload.data)) {
+      throw new Error(payload.error || "Option chain unavailable");
+    }
+    const rows = payload.data;
+    const spot = Number(rows[0]?.underlyingSpotPrice) || price;
+    const near = [...rows].sort((a,b) => Math.abs(a.strikePrice-spot)-Math.abs(b.strikePrice-spot)).slice(0,11).sort((a,b)=>a.strikePrice-b.strikePrice);
+    const callOi = Number(payload.totals?.callOi) || 0;
+    const putOi = Number(payload.totals?.putOi) || 0;
+    const pcr = Number(payload.totals?.pcr);
+    $("optionChainStatus").textContent = "LIVE SNAPSHOT • " + (payload.expiry || "CURRENT WEEK");
+    $("optionChainPcr").textContent = Number.isFinite(pcr) ? pcr.toFixed(2) : "--";
+    $("optionChainCallOi").textContent = callOi.toLocaleString("en-IN");
+    $("optionChainPutOi").textContent = putOi.toLocaleString("en-IN");
+    const maxCall = [...rows].sort((a,b)=>b.call.oi-a.call.oi)[0];
+    const maxPut = [...rows].sort((a,b)=>b.put.oi-a.put.oi)[0];
+    $("optionChainResistance").textContent = maxCall ? String(maxCall.strikePrice) : "--";
+    $("optionChainSupport").textContent = maxPut ? String(maxPut.strikePrice) : "--";
+    const body = $("optionChainRows");
+    body.replaceChildren();
+    for (const row of near) {
+      const tr = document.createElement("tr");
+      for (const value of [
+        row.call.oi.toLocaleString("en-IN"),
+        row.call.previousOi ? (row.call.oi-row.call.previousOi).toLocaleString("en-IN") : "--",
+        row.strikePrice.toLocaleString("en-IN"),
+        row.put.oi.toLocaleString("en-IN"),
+        row.put.previousOi ? (row.put.oi-row.put.previousOi).toLocaleString("en-IN") : "--"
+      ]) {
+        const td = document.createElement("td");
+        td.textContent = value;
+        tr.appendChild(td);
+      }
+      body.appendChild(tr);
+    }
+    $("optionChainUpdated").textContent = new Date(payload.receivedAt || Date.now()).toLocaleTimeString();
+  } catch (error) {
+    $("optionChainStatus").textContent = "OPTION CHAIN UNAVAILABLE";
+    $("optionChainUpdated").textContent = String(error?.message || error).slice(0, 90);
+  } finally {
+    optionChainInFlight = false;
+  }
+}
+
 async function refreshLiveQuote() {
+  if (liveWsConnected) return;
   if (!isLiveMode || liveQuoteInFlight || indexName !== "NIFTY" || timeframeMinutes !== 5) return;
   liveQuoteInFlight = true;
   try {
@@ -1450,7 +1627,11 @@ function switchToLive() {
   $("chartStatus").textContent = "CONNECTING";
   refreshLiveCandles();
   refreshLiveQuote();
+  connectUpstoxWebSocket();
+  refreshOptionChain();
   liveTimer = setInterval(refreshLiveCandles, 60000);
+  if (optionChainTimer) clearInterval(optionChainTimer);
+  optionChainTimer = setInterval(refreshOptionChain, 30000);
   if (liveQuoteTimer) clearInterval(liveQuoteTimer);
   liveQuoteTimer = setInterval(refreshLiveQuote, 5000);
 }
