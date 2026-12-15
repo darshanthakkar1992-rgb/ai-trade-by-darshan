@@ -2,6 +2,12 @@
 
 const assert = require("node:assert/strict");
 require("../market-math.js");
+globalThis.MarketMath = {
+  ema: (_values, period) => period === 20 ? 101 : 100,
+  rsi: () => 60,
+  macd: () => ({ hist: 1 }),
+  adx: () => 20
+};
 require("../multi-market-scanner.js");
 
 function makeCandles(lastAgeMinutes = 5) {
