@@ -225,7 +225,7 @@ test("option contract selector prefers tighter spread and near-ATM liquid contra
   assert.ok(result.contract.spreadPct < 3);
 });
 
-test("option contract selector rejects expiry-day and expired contracts", () => {
+test("option contract selector allows expiry-day contracts but rejects expired contracts", () => {
   const { selectOptionContract } = require("../market-math.js");
   const now = Date.parse("2026-12-15T10:00:00+05:30");
   const quote = {
@@ -238,7 +238,8 @@ test("option contract selector rejects expiry-day and expired contracts", () => 
   const expired = [{
     expiry: "2026-12-14", strikePrice: 25900, call: quote
   }];
-  assert.equal(selectOptionContract(sameDay, "BULLISH", 25900, { now }).available, false);
+  assert.equal(selectOptionContract(sameDay, "BULLISH", 25900, { now }).available, true);
+  assert.equal(selectOptionContract(sameDay, "BULLISH", 25900, { now }).contract.optionType, "CE");
   assert.equal(selectOptionContract(expired, "BULLISH", 25900, { now }).available, false);
 });
 
