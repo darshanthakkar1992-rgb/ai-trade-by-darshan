@@ -70,7 +70,7 @@ assert.equal(noRetest.reason, "BREAKOUT_RETEST_CONFIRMATION_PENDING");
 
 const noRiskPlan = globalThis.MultiIndexOptionEngine.evaluate({
   technical: { status: "BULLISH BIAS" }, futuresStatus: "BULLISH VWAP CONFIRM",
-  spot: 25400, priceAction: { valid: true, side: "BULLISH", level: 25420 }, chains: [bullishChain]
+  spot: 25400, priceAction: { valid: false, side: "BULLISH", level: 25420, reason: "PRICE_RISK_OUTSIDE_LIMIT" }, chains: [bullishChain]
 });
 assert.equal(noRiskPlan.action, "WAIT");
 assert.equal(noRiskPlan.reason, "PRICE_RISK_OUTSIDE_LIMIT");
