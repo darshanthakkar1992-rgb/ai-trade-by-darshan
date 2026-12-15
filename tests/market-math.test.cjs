@@ -204,8 +204,9 @@ test("option contract selector rejects missing or illiquid bid-ask quotes", () =
     put: { instrumentKey: "NSE_FO|PE1", ltp: 90, bidPrice: 0, askPrice: 0,
       bidQty: 0, askQty: 0, volume: 5000, oi: 100000, previousOi: 90000 }
   }];
-  assert.equal(selectOptionContract(rows, "BULLISH", 25910).contract.optionType, "CE");
-  assert.equal(selectOptionContract(rows, "BEARISH", 25910).available, false);
+  const now = Date.parse("2026-12-15T10:00:00+05:30");
+  assert.equal(selectOptionContract(rows, "BULLISH", 25910, { now }).contract.optionType, "CE");
+  assert.equal(selectOptionContract(rows, "BEARISH", 25910, { now }).available, false);
 });
 
 test("option contract selector prefers tighter spread and near-ATM liquid contracts", () => {
@@ -216,7 +217,9 @@ test("option contract selector prefers tighter spread and near-ATM liquid contra
     { expiry: "2026-12-17", strikePrice: 25950, call: { instrumentKey: "B", ltp: 80, bidPrice: 79, askPrice: 81,
       bidQty: 100, askQty: 100, volume: 20000, oi: 200000 }, put: {} }
   ];
-  const result = selectOptionContract(rows, "BULLISH", 25948);
+  const result = selectOptionContract(rows, "BULLISH", 25948, {
+    now: Date.parse("2026-12-15T10:00:00+05:30")
+  });
   assert.equal(result.available, true);
   assert.equal(result.contract.instrumentKey, "B");
   assert.ok(result.contract.spreadPct < 3);
