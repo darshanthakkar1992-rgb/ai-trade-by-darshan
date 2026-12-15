@@ -65,6 +65,37 @@
     };
   }
 
+  async function fetchOptionExpiry(index, expiry) {
+    const query = new URLSearchParams({ index, expiry });
+    const response = await fetch(API + "/api/index-option-chain?" + query.toString(), { cache: "no-store" });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || payload?.ok !== true || payload.provider !== "UPSTOX" ||
+        payload.index !== index || !Array.isArray(payload.data) || payload.data.length < 5) {
+      return { expiry, ready: false, reason: payload.error || "OPTION_CHAIN_UNAVAILABLE" };
+    }
+    const spot = Number(payload.underlyingSpotPrice);
+    const validRows = payload.data.every(row => Number.isFinite(Number(row.strikePrice)) &&
+      Number(row.strikePrice) > 0 && Number(row.underlyingSpotPrice) > 0);
+    const receivedAt = Date.parse(payload.receivedAt || "");
+    if (!validRows || !Number.isFinite(spot) || spot <= 0 ||
+        !Number.isFinite(receivedAt) || Date.now() - receivedAt > 120000 || receivedAt - Date.now() > 30000) {
+      return { expiry, ready: false, reason: "OPTION_CHAIN_DATA_INVALID_OR_STALE" };
+    }
+    return { expiry, ready: true, spot, rowCount: payload.data.length, receivedAt: payload.receivedAt };
+  }
+
+  async function fetchOptionStatus(index) {
+    const results = await Promise.all([
+      fetchOptionExpiry(index, "current_week"),
+      fetchOptionExpiry(index, "next_week")
+    ]);
+    const current = results[0], next = results[1];
+    if (current.ready && next.ready) return "CURRENT + NEXT WEEK READY";
+    if (current.ready) return "CURRENT WEEK ONLY";
+    if (next.ready) return "NEXT WEEK ONLY";
+    return "OPTIONS NOT READY";
+  }
+
   async function runPool(tasks, concurrency) {
     const output = new Array(tasks.length);
     let cursor = 0;
@@ -91,7 +122,8 @@
       const ready = results.filter(item => item.status !== "DATA NOT READY").length;
       const bull = results.filter(item => item.status === "BULLISH BIAS").length;
       const bear = results.filter(item => item.status === "BEARISH BIAS").length;
-      summary.textContent = ready + "/60 feeds validated • " + bull + " bullish bias • " + bear + " bearish bias";
+      const optionReady = INDEXES.filter(index => { const row = results.find(item => item.index === index); return row && row.optionStatus && row.optionStatus !== "OPTIONS NOT READY"; }).length;
+      summary.textContent = ready + "/60 feeds validated • " + bull + " bullish bias • " + bear + " bearish bias • " + optionReady + "/6 option-chain feeds ready";
     }
     if (!body) return;
     body.replaceChildren();
@@ -101,7 +133,8 @@
         item.index, item.interval + "m", item.status,
         item.rsi == null ? "--" : item.rsi.toFixed(1),
         item.close == null ? "--" : Number(item.close).toLocaleString("en-IN", { maximumFractionDigits: 2 }),
-        item.candleCount == null ? (item.reason || "WAIT") : item.candleCount + " candles"
+        item.candleCount == null ? (item.reason || "WAIT") : item.candleCount + " candles",
+        item.optionStatus || "CHECKING"
       ];
       for (const value of values) {
         const td = document.createElement("td");
@@ -121,6 +154,9 @@
     try {
       const tasks = INDEXES.flatMap(index => TIMEFRAMES.map(interval => () => fetchOne(index, interval)));
       const results = await runPool(tasks, CONCURRENCY);
+      const optionStatuses = await runPool(INDEXES.map(index => async () => ({ index, status: await fetchOptionStatus(index) })), 3);
+      const optionMap = new Map(optionStatuses.map(item => [item.index, item.status]));
+      for (const item of results) item.optionStatus = optionMap.get(item.index) || "OPTIONS NOT READY";
       lastResults = results;
       lastScanAt = new Date();
       render(results, lastScanAt);
