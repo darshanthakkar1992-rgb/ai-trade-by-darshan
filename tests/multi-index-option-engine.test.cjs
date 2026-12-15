@@ -35,6 +35,10 @@ const bearishBreadth = {
   valid: true, status: "BEARISH BREADTH CONFIRM", index: "NIFTY", exchange: "NSE",
   source: "NSE_OFFICIAL_CONSTITUENT_FILE", receivedAt: new Date().toISOString()
 };
+// Keep the deterministic fixture clock aligned with its quote timestamp.
+const fixtureNow = Date.parse(bullishBreadth.receivedAt);
+const realDateNow = Date.now;
+Date.now = () => fixtureNow;
 const bullish = globalThis.MultiIndexOptionEngine.evaluate({
   technical: { status: "BULLISH BIAS", index: "NIFTY" },
   breadth: bullishBreadth,
@@ -120,4 +124,5 @@ const missingOi = { ...bullishChain, data: bullishChain.data.map((row, i) =>
   i < 5 ? { ...row, call: { ...row.call, previousOi: 0 } } : row) };
 assert.equal(globalThis.MultiIndexOptionEngine.summarizeChain(missingOi).reason, "CHANGE_IN_OI_DATA_NOT_READY");
 
+Date.now = realDateNow;
 console.log("Multi-index option engine tests passed.");
