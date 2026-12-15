@@ -63,7 +63,7 @@ test("live setup produces a paper candidate only when every confirmation agrees"
     timestamp: new Date(now - (60 - i) * 5 * 60 * 1000).toISOString(),
     open: 100, high: 100, low: 99.5, close: 99.8
   }));
-  candles[57] = { ...candles[57], low: 99.7 };
+  candles[57] = { ...candles[57], low: 99.8 };
   candles[58] = { ...candles[58], open: 100, high: 101, low: 100, close: 100.5 };
   candles[59] = { ...candles[59], open: 100.2, high: 101, low: 100, close: 100.8 };
   const result = evaluateLiveSetup({
