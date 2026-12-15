@@ -2002,7 +2002,7 @@ async function refreshLiveQuote() {
     $("lastUpdate").textContent = quoteTime;
     $("liveLastUpdate").textContent = quoteTime;
     $("indexChange").textContent = "UPSTOX LIVE LTP • 5-SEC SAMPLED CANDLE • VOLUME UNAVAILABLE";
-    $("mainDetail").textContent = "Live quote " + money(ltp) + " • current 5-minute candle updated from 5-second LTP samples • " + quoteTime + ". Sampled OHLC is provisional; exchange OHLC refreshes separately. Signals remain disabled.";
+    $("mainDetail").textContent = "Live quote " + money(ltp) + " • current 5-minute candle updated from 5-second LTP samples • " + quoteTime + ". Sampled OHLC is provisional; exchange OHLC refreshes separately. No orders are placed.";
     $("liveConnectionState").textContent = "CONNECTED • LTP POLLING";
     $("liveDataReceived").textContent = candles.length + " CANDLES • LTP UPDATED";
     $("coverageNiftyState").textContent = "LTP polling • provisional 5-min bar";
@@ -2167,8 +2167,10 @@ async function refreshLiveCandles() {
     $("mainMessage").textContent = "NIFTY 5-MIN CANDLES CONNECTED";
     $("mainDetail").textContent = candles.length + " actual NIFTY Spot candles • Last candle: " + candleTime +
       " • Last successful fetch: " + pollTime + " • Futures volume is checked separately • No trade signal generated.";
-    setDashboardStatus("UPSTOX ANALYTICS", "LIVE 5-MIN SPOT + FUTURES", "SIGNALS DISABLED • VALIDATING DATA", "#ffb52e");
+    setDashboardStatus("UPSTOX ANALYTICS", "LIVE 5-MIN SPOT + FUTURES", "PAPER SIGNAL VALIDATION", "#ffb52e");
     drawChart();
+    // Keep the final analysis visible after the feed-refresh status text.
+    updateLiveAnalysis();
   } catch (error) {
     liveConnected = false;
     candles = [];
