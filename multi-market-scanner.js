@@ -171,11 +171,18 @@
     const status = document.getElementById("multiIndexScanStatus");
     if (status) status.textContent = "SCANNING 6 INDEXES × 10 TIMEFRAMES...";
     try {
-      const tasks = INDEXES.flatMap(index => TIMEFRAMES.map(interval => () => fetchOne(index, interval)));
+      const tasks = INDEXES.flatMap(index => TIMEFRAMES.map(interval => () =>
+        fetchOne(index, interval).catch(error => ({
+          index, interval, status: "DATA NOT READY",
+          reason: String(error?.message || error).slice(0, 100)
+        }))
+      ));
       const results = await runPool(tasks, CONCURRENCY);
       const optionStatuses = await runPool(INDEXES.map(index => async () => {
         const fiveMinute = results.find(item => item.index === index && item.interval === 5);
-        return { index, status: await fetchOptionStatus(index, fiveMinute?.close) };
+        const validSpot = fiveMinute && ["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(fiveMinute.status)
+          ? fiveMinute.close : null;
+        return { index, status: await fetchOptionStatus(index, validSpot) };
       }), 3);
       const optionMap = new Map(optionStatuses.map(item => [item.index, item.status]));
       for (const item of results) item.optionStatus = optionMap.get(item.index) || "OPTIONS NOT READY";
