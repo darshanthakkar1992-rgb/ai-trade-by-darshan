@@ -434,3 +434,9 @@ button:focus-visible, select:focus-visible {
 .candle-detail-grid .metric-down{color:#ff6470}
 .candle-detail-grid .metric-neutral{color:#dcecff}
 @media(max-width:700px){.candle-detail-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.candle-detail-grid>div:first-child{grid-column:1/-1}}
+
+/* One-line candle strip direction follows close vs previous candle close */
+.chart-ohlc.ohlc-bullish{color:#19e65c;border-color:#168b45}
+.chart-ohlc.ohlc-bearish{color:#ff6470;border-color:#b83d4a}
+.chart-ohlc.ohlc-neutral{color:#dcecff;border-color:#294563}
+.chart-ohlc .ohlc-change{font-weight:900}
