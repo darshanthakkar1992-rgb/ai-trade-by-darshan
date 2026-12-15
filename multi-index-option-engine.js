@@ -64,6 +64,10 @@
         directional.some(item => Math.abs(item.spot - spot) / spot > 0.005)) {
       return { action: "WAIT", reason: "SPOT_REFERENCE_MISMATCH" };
     }
+    const priceAction = input.priceAction;
+    if (!priceAction?.valid || priceAction.side !== side) {
+      return { action: "WAIT", reason: priceAction?.reason || "PRICE_ACTION_RETEST_NOT_CONFIRMED" };
+    }
     const selection = root.MarketMath?.selectOptionContract(rows, side, spot, {
       maxSpreadPct: 3,
       maxStrikeDistancePct: 1.25
@@ -87,6 +91,7 @@
         put: directional.reduce((sum, item) => sum + item.putOiChange, 0)
       },
       expiriesCompared: [...new Set(directional.map(item => item.expiry))],
+      priceActionLevel: priceAction.level,
       reason: contract.greeksAvailable
         ? "PRELIMINARY ONLY • KEY-LEVEL RETEST AND INDEX BREADTH CONFIRMATION STILL REQUIRED"
         : "PRELIMINARY ONLY • GREEKS, KEY-LEVEL RETEST AND INDEX BREADTH CONFIRMATION STILL REQUIRED"
