@@ -1354,6 +1354,8 @@ function stopDemoTimer() {
 /* MODE SWITCH */
 
 function switchToDemo() {
+  activePaperTrade = null;
+  lastPaperEntryCandleTime = null;
   if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
   if (liveQuoteTimer) { clearInterval(liveQuoteTimer); liveQuoteTimer = null; }
   if (optionChainTimer) { clearInterval(optionChainTimer); optionChainTimer = null; }
@@ -2065,6 +2067,8 @@ async function refreshLiveCandles() {
 }
 
 function switchToLive() {
+  activePaperTrade = null;
+  lastPaperEntryCandleTime = null;
   isLiveMode = true;
   indexName = "NIFTY";
   timeframeMinutes = 5;
