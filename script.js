@@ -1200,18 +1200,29 @@ async function refreshLiveCandles() {
       throw new Error("Upstox returned no candles for the current trading day. The live chart will appear after the market starts and the first candle is available.");
     }
 
-    const nextCandles = rows.slice().reverse().map(row => ({
+    // Worker returns candles in chronological order, but sort defensively here too.
+    // Do NOT reverse this array: reversing then taking the final 110 bars selected old data.
+    const nextCandles = rows.map(row => ({
       timestamp: row[0],
       open: Number(row[1]), high: Number(row[2]), low: Number(row[3]),
       close: Number(row[4]), volume: Number(row[5]) || 0
     })).filter(c =>
+      typeof c.timestamp === "string" &&
+      Number.isFinite(Date.parse(c.timestamp)) &&
       [c.open, c.high, c.low, c.close].every(Number.isFinite) &&
       c.high >= Math.max(c.open, c.close) &&
       c.low <= Math.min(c.open, c.close)
-    );
+    ).sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
 
-    if (nextCandles.length < 1) throw new Error("Upstox returned no valid OHLC candles for the current trading day.");
-    candles = nextCandles.slice(-110);
+    const uniqueCandles = [];
+    const seenCandleTimes = new Set();
+    for (const candle of nextCandles) {
+      if (seenCandleTimes.has(candle.timestamp)) continue;
+      seenCandleTimes.add(candle.timestamp);
+      uniqueCandles.push(candle);
+    }
+    if (uniqueCandles.length < 1) throw new Error("Upstox returned no valid OHLC candles.");
+    candles = uniqueCandles.slice(-110);
     markers = [];
     price = candles[candles.length - 1].close;
 
