@@ -265,7 +265,7 @@ export default {
         FINNIFTY: { exchange: "NSE", url: "https://nsearchives.nseindia.com/content/indices/ind_niftyfinancelist.csv", file: true },
         MIDCPNIFTY: { exchange: "NSE", url: "https://nsearchives.nseindia.com/content/indices/ind_niftymidcapselectlist.csv", file: true },
         SENSEX: { exchange: "BSE", url: "https://www.bseindices.com/constituents/code/16", file: false },
-        BANKEX: { exchange: "BSE", url: "https://www.bseindices.com/constituents/code/17", file: false }
+        BANKEX: { exchange: "BSE", url: null, file: false, unverified: true }
       };
       const source = sources[indexId];
       if (!source) return json({ ok: false, error: "UNSUPPORTED_BREADTH_INDEX" }, 400, headers);
