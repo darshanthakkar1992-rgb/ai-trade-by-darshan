@@ -297,7 +297,7 @@ export default {
         }
         const instrumentKey = matches[0].instrument_key;
         const today = istDateString(new Date());
-        const lookbackDays = Number(interval) <= 15 ? 29 : 89;
+        const lookbackDays = Number(interval) <= 5 ? 7 : Number(interval) <= 15 ? 14 : 89;
         const fromDate = subtractCalendarDays(today, lookbackDays);
         const encodedKey = encodeURIComponent(instrumentKey);
         const historicalUrl = "https://api.upstox.com/v3/historical-candle/" +
@@ -416,7 +416,7 @@ export default {
         if (!futures.length) return json({ ok: false, provider: "UPSTOX", index: indexId, error: "INDEX_FUTURE_NOT_AVAILABLE" }, 422, headers);
         const future = futures[0];
         const today = istDateString(new Date());
-        const lookbackDays = Number(interval) <= 15 ? 29 : 89;
+        const lookbackDays = Number(interval) <= 5 ? 7 : Number(interval) <= 15 ? 14 : 89;
         const fromDate = subtractCalendarDays(today, lookbackDays);
         const encodedKey = encodeURIComponent(future.instrument_key);
         const authHeaders = { "Accept": "application/json", "Authorization": "Bearer " + env.UPSTOX_ACCESS_TOKEN };
