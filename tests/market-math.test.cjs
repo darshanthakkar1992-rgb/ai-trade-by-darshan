@@ -179,3 +179,17 @@ test("live setup rejects stale heavyweight confirmation snapshots", () => {
   assert.equal(result.action, "WAIT");
   assert.ok(result.reasons.includes("NIFTY heavyweight-stock quote feed is missing or stale"));
 });
+
+
+test("paper position closes at the final completed candle when the market session ends", () => {
+  const { evaluatePaperExit } = require("../market-math.js");
+  const result = evaluatePaperExit(
+    { side: "BULLISH", entry: 100, target: 115, stopLoss: 90, adverseBars: 0 },
+    { open: 104, high: 108, low: 102, close: 106 },
+    {},
+    { marketClosed: true }
+  );
+  assert.equal(result.action, "EXIT");
+  assert.equal(result.reason, "MARKET_CLOSE");
+  assert.equal(result.exitPrice, 106);
+});
