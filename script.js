@@ -55,6 +55,8 @@ let activePaperTrade = null;
 let lastPaperEntryCandleTime = null;
 
 const PAPER_STATE_KEY = "ai-trade-by-darshan-paper-position-v1";
+const PAPER_HISTORY_KEY = "ai-trade-by-darshan-paper-history-v1";
+let paperTradeHistory = [];
 
 function persistPaperState() {
   try {
@@ -71,8 +73,55 @@ function persistPaperState() {
   }
 }
 
+function recordPaperTrade(position, exit) {
+  const bullish = position.side === "BULLISH";
+  const points = bullish ? Number(exit.exitPrice) - Number(position.entry) : Number(position.entry) - Number(exit.exitPrice);
+  const record = { side: position.side, entry: Number(position.entry), exitPrice: Number(exit.exitPrice),
+    target: Number(position.target), stopLoss: Number(position.stopLoss), reason: exit.reason, points,
+    entryTime: position.entryTime, exitTime: new Date().toISOString() };
+  paperTradeHistory.push(record);
+  paperTradeHistory = paperTradeHistory.slice(-500);
+  try { localStorage.setItem(PAPER_HISTORY_KEY, JSON.stringify(paperTradeHistory)); } catch (_) {}
+  renderPaperJournal();
+}
+
+function renderPaperJournal() {
+  const total = paperTradeHistory.length;
+  const wins = paperTradeHistory.filter(item => item.points > 0).length;
+  const losses = paperTradeHistory.filter(item => item.points < 0).length;
+  const netPoints = paperTradeHistory.reduce((sum, item) => sum + item.points, 0);
+  const setText = (id, value) => { const node = $(id); if (node) node.textContent = value; };
+  setText("paperTradeCount", String(total));
+  setText("paperWinRate", total ? (wins / total * 100).toFixed(1) + "%" : "--");
+  setText("paperNetPoints", total ? (netPoints > 0 ? "+" : "") + netPoints.toFixed(2) : "--");
+  setText("paperWinLoss", total ? wins + " W • " + losses + " L" : "--");
+  const body = $("paperJournalRows");
+  if (!body) return;
+  body.replaceChildren();
+  if (!total) {
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 5; cell.textContent = "No completed paper trades recorded yet.";
+    cell.style.textAlign = "center"; cell.style.padding = "12px"; row.appendChild(cell); body.appendChild(row);
+    return;
+  }
+  for (const item of [...paperTradeHistory].reverse().slice(0, 20)) {
+    const row = document.createElement("tr");
+    const values = [new Date(item.exitTime).toLocaleString(), item.side, money(item.entry) + " → " + money(item.exitPrice), item.reason, (item.points > 0 ? "+" : "") + item.points.toFixed(2) + " pts"];
+    for (const value of values) {
+      const cell = document.createElement("td"); cell.textContent = value;
+      cell.style.padding = "7px 5px"; cell.style.borderTop = "1px solid #294563"; row.appendChild(cell);
+    }
+    body.appendChild(row);
+  }
+}
+
 function restorePaperState() {
   try {
+    const historyRaw = localStorage.getItem(PAPER_HISTORY_KEY);
+    const history = historyRaw ? JSON.parse(historyRaw) : [];
+    paperTradeHistory = Array.isArray(history) ? history.filter(item => item && ["BULLISH", "BEARISH"].includes(item.side) && Number.isFinite(Number(item.entry)) && Number.isFinite(Number(item.exitPrice)) && Number.isFinite(Number(item.points)) && typeof item.exitTime === "string").slice(-500) : [];
+    renderPaperJournal();
     const raw = localStorage.getItem(PAPER_STATE_KEY);
     if (!raw) return;
     const saved = JSON.parse(raw);
@@ -510,6 +559,7 @@ function updateLiveAnalysis() {
     activePaperTrade.adverseBars = exit.adverseBars;
     if (exit.action === "EXIT") {
       const closedTrade = activePaperTrade;
+      recordPaperTrade(closedTrade, exit);
       activePaperTrade = null;
       lastPaperEntryCandleTime = latest.timestamp;
       persistPaperState();
