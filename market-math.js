@@ -287,10 +287,10 @@
     }).format(new Date(now));
     const candidates = [];
     for (const row of rows) {
-      // Avoid expiry-day and expired contracts: paper quotes near expiry can be
-      // unusually unstable and the contract may stop trading before monitoring.
+      // Apply the same quote, liquidity and risk filters on expiry day as on
+      // every other trading day. Only reject contracts that have already expired.
       const expiryDate = typeof row?.expiry === "string" ? row.expiry.slice(0, 10) : "";
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(expiryDate) || expiryDate <= today) continue;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(expiryDate) || expiryDate < today) continue;
       const strike = Number(row?.strikePrice);
       const leg = side === "BULLISH" ? row?.call : row?.put;
       const ltp = Number(leg?.ltp), bid = Number(leg?.bidPrice), ask = Number(leg?.askPrice);
@@ -314,7 +314,7 @@
     }
     candidates.sort((a,b) => a.score - b.score);
     if (!candidates.length) {
-      return { available: false, reason: "No future-dated near-ATM option has valid bid/ask, volume and open interest" };
+      return { available: false, reason: "No unexpired near-ATM option has valid bid/ask, volume and open interest" };
     }
     return { available: true, contract: candidates[0], candidatesChecked: candidates.length };
   }
