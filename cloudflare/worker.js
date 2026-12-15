@@ -170,9 +170,9 @@ export default {
         if (!rows) throw new Error("INSTRUMENT_MASTER_UNAVAILABLE_HTTP_" + masterStatus);
         const targets = [
           { id: "NIFTY", exchange: "NSE", aliases: ["Nifty 50", "NIFTY 50"] },
-          { id: "BANKNIFTY", exchange: "NSE", aliases: ["Nifty Bank", "NIFTY BANK"] },
-          { id: "FINNIFTY", exchange: "NSE", aliases: ["Nifty Financial Services", "NIFTY FIN SERVICE"] },
-          { id: "MIDCPNIFTY", exchange: "NSE", aliases: ["Nifty Midcap Select", "NIFTY MID SELECT"] },
+          { id: "BANKNIFTY", exchange: "NSE", aliases: ["Nifty Bank", "NIFTY BANK", "BANKNIFTY"] },
+          { id: "FINNIFTY", exchange: "NSE", aliases: ["Nifty Financial Services", "NIFTY FIN SERVICE", "FINNIFTY"] },
+          { id: "MIDCPNIFTY", exchange: "NSE", aliases: ["Nifty Midcap Select", "NIFTY MID SELECT", "MIDCPNIFTY"] },
           { id: "SENSEX", exchange: "BSE", aliases: ["SENSEX", "BSE SENSEX"] },
           { id: "BANKEX", exchange: "BSE", aliases: ["BANKEX", "BSE BANKEX"] }
         ];
