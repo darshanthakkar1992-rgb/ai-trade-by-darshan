@@ -251,3 +251,18 @@ test("option premium exit uses premium levels and underlying reversal", () => {
   assert.equal(evaluateOptionPremiumExit(position, 95, { underlyingReversal: true }).reason, "EARLY_EXIT");
   assert.equal(evaluateOptionPremiumExit(position, 95).action, "HOLD");
 });
+
+
+test("option selector compares expiries and prefers lower relative theta when other quality is similar", () => {
+  const { selectOptionContract } = require("../market-math.js");
+  const base = { ltp: 100, bidPrice: 99, askPrice: 101, bidQty: 100, askQty: 100, volume: 50000, oi: 200000, delta: 0.5, gamma: 0.01, vega: 0.2, iv: 15 };
+  const rows = [
+    { expiry: "2026-12-15", strikePrice: 25900, call: { ...base, instrumentKey: "CURRENT", theta: -8 } },
+    { expiry: "2026-12-22", strikePrice: 25900, call: { ...base, instrumentKey: "NEXT", theta: -2 } }
+  ];
+  const result = selectOptionContract(rows, "BULLISH", 25900, { now: Date.parse("2026-12-15T10:00:00+05:30") });
+  assert.equal(result.available, true);
+  assert.equal(result.contract.instrumentKey, "NEXT");
+  assert.deepEqual(result.expiriesCompared.sort(), ["2026-12-15", "2026-12-22"]);
+  assert.equal(result.contract.greeksAvailable, true);
+});
