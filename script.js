@@ -813,8 +813,16 @@ function updateMarket(x) {
 
   setMarketSymbols(trend);
 
-  $("dayHigh").textContent = money(Math.max(...candles.map(c => c.high)));
-  $("dayLow").textContent = money(Math.min(...candles.map(c => c.low)));
+  const latestCandle = candles[candles.length - 1];
+  const latestSessionDate = latestCandle?.timestamp
+    ? String(latestCandle.timestamp).slice(0, 10)
+    : null;
+  const sessionCandles = latestSessionDate
+    ? candles.filter(c => String(c.timestamp || "").slice(0, 10) === latestSessionDate)
+    : candles;
+  const highLowCandles = sessionCandles.length ? sessionCandles : candles;
+  $("dayHigh").textContent = money(Math.max(...highLowCandles.map(c => c.high)));
+  $("dayLow").textContent = money(Math.min(...highLowCandles.map(c => c.low)));
 
   $("dayChange").textContent = (ch >= 0 ? "+" : "") + money(ch) + " (" + pct.toFixed(2) + "%)";
   $("lastUpdate").textContent = new Date().toLocaleTimeString();
