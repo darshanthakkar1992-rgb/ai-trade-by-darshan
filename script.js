@@ -784,9 +784,8 @@ function updateIndicatorPanel(x) {
   setIndicatorText("indMacd", !x.macd ? "--" : x.macd.hist.toFixed(4));
   setIndicatorText("indAdx", x.adx == null ? "--" : x.adx.toFixed(2));
   setIndicatorText("indVwap", fmt(x.vwap));
-  setIndicatorText("indVolume", x.volumeOK ? "ABOVE AVG" : "AT / BELOW AVG");
+  setIndicatorText("indVolume", !x.volumeAvailable ? "UNAVAILABLE" : (x.volumeOK ? "ABOVE AVG" : "AT / BELOW AVG"));
   setIndicatorText("indDataType", isLiveMode ? "LIVE UPSTOX" : "SYNTHETIC DEMO");
-  if (isLiveMode && candles.every(c => !c.volume)) setIndicatorText("indVolume", "UNAVAILABLE");
 }
 
 /* MARKET DISPLAY */
