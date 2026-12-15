@@ -241,22 +241,36 @@ function ema(a, n) {
   return v;
 }
 
+// Wilder RSI: seed with the first n price changes, then use Wilder smoothing.
 function rsi(a, n = 14) {
   if (a.length <= n) return null;
 
-  let g = 0;
-  let l = 0;
+  let avgGain = 0;
+  let avgLoss = 0;
 
-  for (let i = a.length - n; i < a.length; i++) {
-    const d = a[i] - a[i - 1];
-    if (d > 0) g += d;
-    else l -= d;
+  for (let i = 1; i <= n; i++) {
+    const change = a[i] - a[i - 1];
+    if (change > 0) avgGain += change;
+    else avgLoss -= change;
   }
 
-  if (g === 0 && l === 0) return 50;
-  if (l === 0) return 100;
+  avgGain /= n;
+  avgLoss /= n;
 
-  return 100 - 100 / (1 + g / l);
+  for (let i = n + 1; i < a.length; i++) {
+    const change = a[i] - a[i - 1];
+    const gain = Math.max(change, 0);
+    const loss = Math.max(-change, 0);
+    avgGain = ((avgGain * (n - 1)) + gain) / n;
+    avgLoss = ((avgLoss * (n - 1)) + loss) / n;
+  }
+
+  if (avgGain === 0 && avgLoss === 0) return 50;
+  if (avgLoss === 0) return 100;
+  if (avgGain === 0) return 0;
+
+  const rs = avgGain / avgLoss;
+  return 100 - (100 / (1 + rs));
 }
 
 function macd(a) {
@@ -280,68 +294,102 @@ function macd(a) {
   return {
     line,
     signal: sig,
-    hist: sig === null ? 0 : line - sig
+    hist: sig === null ? null : line - sig
   };
 }
 
-function adx() {
-  if (candles.length < 28) return null;
+// Wilder ADX using smoothed TR, +DM and -DM. Requires enough candles
+// to form 14 DX values and a 14-period ADX seed.
+function adx(period = 14) {
+  if (candles.length < period * 2 + 1) return null;
 
-  const dx = [];
+  const trueRanges = [];
+  const plusDMs = [];
+  const minusDMs = [];
 
-  for (let end = 14; end < candles.length; end++) {
-    let plus = 0;
-    let minus = 0;
-    let tr = 0;
+  for (let i = 1; i < candles.length; i++) {
+    const current = candles[i];
+    const previous = candles[i - 1];
+    const upMove = current.high - previous.high;
+    const downMove = previous.low - current.low;
 
-    const a = candles.slice(end - 14, end + 1);
-
-    for (let i = 1; i < a.length; i++) {
-      const up = a[i].high - a[i - 1].high;
-      const down = a[i - 1].low - a[i].low;
-
-      plus += up > down && up > 0 ? up : 0;
-      minus += down > up && down > 0 ? down : 0;
-
-      tr += Math.max(
-        a[i].high - a[i].low,
-        Math.abs(a[i].high - a[i - 1].close),
-        Math.abs(a[i].low - a[i - 1].close)
-      );
-    }
-
-    const pdi = tr ? 100 * plus / tr : 0;
-    const mdi = tr ? 100 * minus / tr : 0;
-
-    dx.push(100 * Math.abs(pdi - mdi) / Math.max(pdi + mdi, 0.0001));
+    trueRanges.push(Math.max(
+      current.high - current.low,
+      Math.abs(current.high - previous.close),
+      Math.abs(current.low - previous.close)
+    ));
+    plusDMs.push(upMove > downMove && upMove > 0 ? upMove : 0);
+    minusDMs.push(downMove > upMove && downMove > 0 ? downMove : 0);
   }
 
-  const recent = dx.slice(-14);
-  return recent.reduce((a, b) => a + b, 0) / recent.length;
+  let smoothedTR = trueRanges.slice(0, period).reduce((a, b) => a + b, 0);
+  let smoothedPlus = plusDMs.slice(0, period).reduce((a, b) => a + b, 0);
+  let smoothedMinus = minusDMs.slice(0, period).reduce((a, b) => a + b, 0);
+  const dxValues = [];
+
+  for (let i = period - 1; i < trueRanges.length; i++) {
+    if (i >= period) {
+      smoothedTR = smoothedTR - (smoothedTR / period) + trueRanges[i];
+      smoothedPlus = smoothedPlus - (smoothedPlus / period) + plusDMs[i];
+      smoothedMinus = smoothedMinus - (smoothedMinus / period) + minusDMs[i];
+    }
+
+    const plusDI = smoothedTR ? 100 * smoothedPlus / smoothedTR : 0;
+    const minusDI = smoothedTR ? 100 * smoothedMinus / smoothedTR : 0;
+    const denominator = plusDI + minusDI;
+    dxValues.push(denominator ? 100 * Math.abs(plusDI - minusDI) / denominator : 0);
+  }
+
+  if (dxValues.length < period) return null;
+
+  let adxValue = dxValues.slice(0, period).reduce((a, b) => a + b, 0) / period;
+  for (let i = period; i < dxValues.length; i++) {
+    adxValue = ((adxValue * (period - 1)) + dxValues[i]) / period;
+  }
+
+  return adxValue;
 }
 
 function indicators() {
-  const c = candles.map(x => x.close);
-  const v = candles.map(x => x.volume);
+  const closes = candles.map(x => x.close);
+  const volumes = candles.map(x => Number(x.volume) || 0);
+  const recentVolumes = volumes.slice(-20);
+  const validVolumeCount = recentVolumes.filter(v => v > 0).length;
+  const volumeAvailable = validVolumeCount === recentVolumes.length && recentVolumes.length === 20;
+  const averageVolume = volumeAvailable
+    ? recentVolumes.reduce((a, b) => a + b, 0) / recentVolumes.length
+    : null;
 
-  const vol = v.slice(-20).reduce((a, b) => a + b, 0) / Math.min(20, v.length);
+  // Intraday VWAP resets at the latest candle's trading-session date.
+  // If Upstox provides no usable volume, VWAP correctly remains unavailable.
+  const latestCandle = candles[candles.length - 1];
+  const sessionDate = latestCandle?.timestamp
+    ? String(latestCandle.timestamp).slice(0, 10)
+    : null;
+  const sessionCandles = sessionDate
+    ? candles.filter(c => String(c.timestamp || "").slice(0, 10) === sessionDate)
+    : candles;
 
-  const typ = candles.reduce(
-    (s, x) => s + (x.high + x.low + x.close) / 3 * x.volume,
-    0
-  );
-
-  const sumv = v.reduce((a, b) => a + b, 0);
+  let sessionPV = 0;
+  let sessionVolume = 0;
+  for (const candle of sessionCandles) {
+    const volume = Number(candle.volume) || 0;
+    if (volume <= 0) continue;
+    const typicalPrice = (candle.high + candle.low + candle.close) / 3;
+    sessionPV += typicalPrice * volume;
+    sessionVolume += volume;
+  }
 
   return {
-    e9: ema(c, 9),
-    e20: ema(c, 20),
-    e50: ema(c, 50),
-    rsi: rsi(c),
-    macd: macd(c),
-    adx: adx(),
-    vwap: sumv ? typ / sumv : null,
-    volumeOK: v[v.length - 1] > vol
+    e9: ema(closes, 9),
+    e20: ema(closes, 20),
+    e50: ema(closes, 50),
+    rsi: rsi(closes),
+    macd: macd(closes),
+    adx: adx(14),
+    vwap: sessionVolume > 0 ? sessionPV / sessionVolume : null,
+    volumeAvailable,
+    volumeOK: volumeAvailable && volumes[volumes.length - 1] > averageVolume
   };
 }
 
