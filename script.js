@@ -926,7 +926,7 @@ function updateIndicatorPanel(x) {
   setIndicatorText("indAdx", x.adx == null ? "--" : x.adx.toFixed(2));
   setIndicatorText("indVwap", fmt(x.vwap));
   setIndicatorText("indVolume", !x.volumeAvailable ? "UNAVAILABLE" : (x.volumeOK ? "ABOVE AVG" : "AT / BELOW AVG"));
-  setIndicatorText("indDataType", isLiveMode ? "SPOT + FUTURES" : "SYNTHETIC DEMO");
+  setIndicatorText("indDataType", !isLiveMode ? "SYNTHETIC DEMO" : (x.vwap !== null && x.volumeAvailable ? "SPOT + FUTURES" : "SPOT ONLY • FUTURES CHECK"));
   const futuresStatus = x.futuresStatus || (futureFeedConnected ? "WAITING FOR SPOT ALIGNMENT" : "WAITING FOR FUTURES DATA");
   setIndicatorText("futureFeedStatus", !isLiveMode ? "DEMO SYNTHETIC VOLUME" : (futureFeedConnected ? "CONNECTED • " + futuresStatus : (futureFeedError ? "ERROR • " + futureFeedError : "WAITING")));
   setIndicatorText("futureFeedInstrument", futureTradingSymbol ? futureTradingSymbol + " • " + (futureInstrumentKey || "") : (futureInstrumentKey || "--"));
@@ -1464,6 +1464,10 @@ function updateFromWebSocketTick(ltp, timestamp) {
   if (!Number.isFinite(ltp) || ltp <= 0 || !isLiveMode) return;
   const now = Number(timestamp) > 0 ? new Date(Number(timestamp)) : new Date();
   if (Number.isNaN(now.getTime())) return;
+  const tickAge = Date.now() - now.getTime();
+  // Reject delayed/out-of-order ticks so an old market update cannot move the
+  // current candle backwards or refresh the live-feed watchdog falsely.
+  if (isIndianMarketSession(new Date()) && (tickAge > 30000 || tickAge < -30000)) return;
   lastWsTickAt = Date.now();
   price = ltp;
   lastLivePollAt = new Date();
@@ -1608,6 +1612,10 @@ async function refreshNiftyFutureCandles() {
     if (!response.ok || !payload.ok || payload.provider !== "UPSTOX" || !Array.isArray(rows)) {
       throw new Error(payload?.details || payload?.error || "Invalid NIFTY Futures response");
     }
+    const responseTime = Date.parse(payload.receivedAt || "");
+    if (!Number.isFinite(responseTime) || Date.now() - responseTime > 120000 || responseTime - Date.now() > 30000) {
+      throw new Error("NIFTY Futures response timestamp is missing or stale");
+    }
 
     const parsed = rows.map(row => ({
       timestamp: row[0],
@@ -1635,6 +1643,13 @@ async function refreshNiftyFutureCandles() {
     }
     if (unique.length < 21 || !unique.some(row => row.volume > 0)) {
       throw new Error("Not enough valid Futures candles with traded volume");
+    }
+    if (isIndianMarketSession(new Date())) {
+      const latestFutureTime = Date.parse(unique[unique.length - 1].timestamp);
+      const futureAge = Date.now() - latestFutureTime;
+      if (futureAge < -300000 || futureAge > 600000) {
+        throw new Error("Latest NIFTY Futures candle is outside the 10-minute live freshness window");
+      }
     }
 
     futureCandles = unique.slice(-500);
@@ -1759,6 +1774,10 @@ async function refreshLiveQuote() {
     if (!response.ok) throw new Error("LTP HTTP " + response.status);
     const payload = await response.json();
     const quote = payload?.data?.data?.["NSE_INDEX:Nifty 50"];
+    const quoteReceivedAt = Date.parse(payload.receivedAt || "");
+    if (!Number.isFinite(quoteReceivedAt) || Date.now() - quoteReceivedAt > 120000 || quoteReceivedAt - Date.now() > 30000) {
+      throw new Error("Upstox LTP response timestamp is missing or stale");
+    }
     const ltp = Number(quote?.last_price);
     if (!payload.ok || payload.provider !== "UPSTOX" || !Number.isFinite(ltp) || ltp <= 0) {
       throw new Error("Invalid Upstox LTP response");
@@ -1854,6 +1873,10 @@ async function refreshLiveCandles() {
     if (!payload.ok || payload.provider !== "UPSTOX" || !Array.isArray(rows)) {
       throw new Error(payload?.error || "Invalid Upstox candle response");
     }
+    const responseTime = Date.parse(payload.receivedAt || "");
+    if (!Number.isFinite(responseTime) || Date.now() - responseTime > 120000 || responseTime - Date.now() > 30000) {
+      throw new Error("Upstox candle response timestamp is missing or stale");
+    }
     if (rows.length < 1) {
       throw new Error("Upstox returned no candles for the current trading day. The live chart will appear after the market starts and the first candle is available.");
     }
@@ -1880,6 +1903,14 @@ async function refreshLiveCandles() {
       uniqueCandles.push(candle);
     }
     if (uniqueCandles.length < 1) throw new Error("Upstox returned no valid OHLC candles.");
+    const latestOfficialTime = Date.parse(uniqueCandles[uniqueCandles.length - 1].timestamp);
+    const nowForFreshness = new Date();
+    if (isIndianMarketSession(nowForFreshness)) {
+      const candleAge = nowForFreshness.getTime() - latestOfficialTime;
+      if (candleAge < -300000 || candleAge > 600000) {
+        throw new Error("Latest official NIFTY candle is outside the 10-minute live freshness window");
+      }
+    }
     // Keep the locally sampled in-progress candle when the slower OHLC
     // refresh arrives. Otherwise the 60-second history poll can erase the
     // candle being built from the latest Upstox LTP samples.
