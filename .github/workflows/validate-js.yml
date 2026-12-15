@@ -6,6 +6,8 @@ on:
     paths:
       - "script.js"
       - "cloudflare/worker.js"
+      - "market-math.js"
+      - "tests/market-math.test.cjs"
       - ".github/workflows/validate-js.yml"
   pull_request:
     branches: [main]
@@ -24,3 +26,7 @@ jobs:
         run: node --check script.js
       - name: Check Cloudflare Worker JavaScript
         run: node --check cloudflare/worker.js
+      - name: Check market math JavaScript
+        run: node --check market-math.js
+      - name: Run indicator unit tests
+        run: node --test tests/market-math.test.cjs
