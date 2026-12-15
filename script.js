@@ -1665,15 +1665,45 @@ async function refreshOptionChain() {
   try {
     const response = await fetch(LIVE_API + "/api/option-chain?underlying=NIFTY&expiry=current_week", { cache: "no-store" });
     const payload = await response.json().catch(() => ({}));
-    if (!response.ok || !payload.ok || !Array.isArray(payload.data)) {
-      throw new Error(payload.error || "Option chain unavailable");
+    if (!response.ok || !payload.ok || payload.provider !== "UPSTOX" ||
+        payload.underlying !== "NIFTY" || !Array.isArray(payload.data) || payload.data.length < 5) {
+      throw new Error(payload.error || "Invalid NIFTY option-chain response");
     }
-    const rows = payload.data;
-    const spot = Number(rows[0]?.underlyingSpotPrice) || price;
+    const receivedAtMs = Date.parse(payload.receivedAt || "");
+    if (!Number.isFinite(receivedAtMs) || Date.now() - receivedAtMs > 120000 || receivedAtMs - Date.now() > 30000) {
+      throw new Error("Option-chain snapshot timestamp is missing or stale");
+    }
+    const rows = payload.data.map(row => ({
+      ...row,
+      strikePrice: Number(row.strikePrice),
+      underlyingSpotPrice: Number(row.underlyingSpotPrice),
+      call: {
+        ...row.call,
+        oi: Number(row.call?.oi),
+        previousOi: Number(row.call?.previousOi),
+        ltp: Number(row.call?.ltp),
+        volume: Number(row.call?.volume)
+      },
+      put: {
+        ...row.put,
+        oi: Number(row.put?.oi),
+        previousOi: Number(row.put?.previousOi),
+        ltp: Number(row.put?.ltp),
+        volume: Number(row.put?.volume)
+      }
+    }));
+    if (rows.some(row =>
+      !Number.isFinite(row.strikePrice) || row.strikePrice <= 0 ||
+      !Number.isFinite(row.underlyingSpotPrice) || row.underlyingSpotPrice <= 0 ||
+      ![row.call.oi, row.call.previousOi, row.call.ltp, row.call.volume,
+        row.put.oi, row.put.previousOi, row.put.ltp, row.put.volume].every(value => Number.isFinite(value) && value >= 0)
+    )) throw new Error("Option-chain contains invalid strike / OI / market values");
+    const spot = rows[0].underlyingSpotPrice;
     const near = [...rows].sort((a,b) => Math.abs(a.strikePrice-spot)-Math.abs(b.strikePrice-spot)).slice(0,11).sort((a,b)=>a.strikePrice-b.strikePrice);
-    const callOi = Number(payload.totals?.callOi) || 0;
-    const putOi = Number(payload.totals?.putOi) || 0;
-    const pcr = Number(payload.totals?.pcr);
+    // Recalculate totals from validated strike rows rather than trusting a separate summary.
+    const callOi = rows.reduce((sum, row) => sum + row.call.oi, 0);
+    const putOi = rows.reduce((sum, row) => sum + row.put.oi, 0);
+    const pcr = callOi > 0 ? putOi / callOi : null;
     $("optionChainStatus").textContent = "LIVE SNAPSHOT • " + (payload.expiry || "CURRENT WEEK");
     $("optionChainPcr").textContent = Number.isFinite(pcr) ? pcr.toFixed(2) : "--";
     $("optionChainCallOi").textContent = callOi.toLocaleString("en-IN");
