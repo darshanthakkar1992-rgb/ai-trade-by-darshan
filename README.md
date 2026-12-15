@@ -21,8 +21,11 @@ Read-only NIFTY market-data dashboard using Upstox Analytics through a Cloudflar
 - EMA, Wilder RSI, MACD and Wilder ADX calculations are isolated in `market-math.js` and covered by automated Node unit tests.
 
 ## Signal and execution safety
-- BUY/SELL signal generation remains disabled until the full agreed strategy and real-market confirmation are validated, including price action/key levels, option-chain OI/PCR, VWAP/volume, 20 EMA, RSI, heavyweight confirmation, fake breakout/breakdown filters, retest/confirmation candle, risk limits and early-exit logic.
-- No broker orders are placed. `ordersEnabled` remains false.
+- Experimental paper candidates are evaluated only when completed NIFTY Spot candles, Futures-derived volume/VWAP estimate, option-chain OI/PCR and all ten heavyweight quotes pass freshness and consistency gates, with trend, breakout/retest, confirmation and risk filters aligned.
+- The strategy is still under validation; paper results are not evidence of profitability and must be reviewed over time. The dashboard can return WAIT / NO ENTRY whenever confirmations are missing or conflict.
+- Paper exits are evaluated on completed 5-minute candles. Same-candle target/stop ambiguity is resolved conservatively in favor of stop-loss; early exit requires repeated reversal confirmation.
+- Closed paper trades are recorded in a local browser journal with underlying NIFTY index-point results, win rate and counts. This journal is not synced across devices and does not model option premium, brokerage, taxes, slippage or account-level returns.
+- No broker orders are placed. The Cloudflare Worker is read-only and returns `ordersEnabled: false`.
 - Demo mode is synthetic educational data and must never be interpreted as live market data or a trading recommendation.
 
 ## Endpoints
