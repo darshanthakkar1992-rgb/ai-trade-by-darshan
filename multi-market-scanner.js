@@ -181,7 +181,7 @@
       const ready = results.filter(item => item.status === "BULLISH BIAS" || item.status === "BEARISH BIAS" || item.status === "SIDEWAYS / MIXED").length;
       const bull = results.filter(item => item.status === "BULLISH BIAS").length;
       const bear = results.filter(item => item.status === "BEARISH BIAS").length;
-      const optionReady = INDEXES.filter(index => { const row = results.find(item => item.index === index); return row && row.optionStatus && !row.optionStatus.includes("NOT READY"); }).length;\n      const candidates = INDEXES.filter(index => { const row = results.find(item => item.index === index); return row?.signalStatus === "PAPER CANDIDATE"; }).length;
+      const optionReady = INDEXES.filter(index => { const row = results.find(item => item.index === index); return row && row.optionStatus && !row.optionStatus.includes("NOT READY"); }).length;\n      const candidates = INDEXES.filter(index => { const row = results.find(item => item.index === index && item.interval === 5); return row?.signalStatus === "PAPER CANDIDATE"; }).length;
       const futuresReady = INDEXES.filter(index => { const row = results.find(item => item.index === index); return row && row.futuresStatus && row.futuresStatus.includes("VWAP CONFIRM"); }).length;
       summary.textContent = ready + "/60 feeds validated • " + bull + " bullish bias • " + bear + " bearish bias • " + optionReady + "/6 option-chain feeds • " + futuresReady + "/6 futures VWAP confirmations • " + candidates + "/6 validated CE/PE candidates";
     }
@@ -195,7 +195,9 @@
         item.close == null ? "--" : Number(item.close).toLocaleString("en-IN", { maximumFractionDigits: 2 }),
         item.candleCount == null ? (item.reason || "WAIT") : item.candleCount + " candles",
         item.optionStatus || "CHECKING",
-        item.futuresStatus || "CHECKING"
+        item.futuresStatus || "CHECKING",
+        item.signalStatus || "WAIT",
+        item.selectedContract || "--"
       ];
       for (const value of values) {
         const td = document.createElement("td");
@@ -224,7 +226,7 @@
         const fiveMinute = results.find(item => item.index === index && item.interval === 5);
         const validSpot = fiveMinute && ["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(fiveMinute.status)
           ? fiveMinute.close : null;
-        return { index, status: await fetchOptionStatus(index, validSpot) };
+        return { index, ...(await fetchOptionStatus(index, validSpot)) };
       }), 3);
       const optionMap = new Map(optionStatuses.map(item => [item.index, item]));
       const futuresStatuses = await runPool(INDEXES.map(index => async () => {
@@ -235,8 +237,23 @@
       }), 3);
       const futuresMap = new Map(futuresStatuses.map(item => [item.index, item.status]));
       for (const item of results) {
-        item.optionStatus = optionMap.get(item.index) || "OPTIONS NOT READY";
+        const optionData = optionMap.get(item.index) || { status: "OPTIONS NOT READY", chains: [] };
+        item.optionStatus = optionData.status;
         item.futuresStatus = futuresMap.get(item.index) || "FUTURES DATA NOT READY";
+        if (item.interval === 5) {
+          const analysis = root.MultiIndexOptionEngine?.evaluate({
+            technical: item,
+            futuresStatus: item.futuresStatus,
+            chains: optionData.chains,
+            spot: item.close
+          }) || { action: "WAIT", reason: "OPTION_ENGINE_NOT_LOADED" };
+          item.signalStatus = analysis.action === "PAPER_CANDIDATE"
+            ? "PAPER CANDIDATE • BUY " + analysis.optionType : "WAIT • " + analysis.reason;
+          item.selectedContract = analysis.contract
+            ? analysis.contract.strikePrice + " " + analysis.contract.optionType + " • " + analysis.contract.expiry
+            : "--";
+          item.optionAnalysis = analysis;
+        }
       }
       lastResults = results;
       lastScanAt = new Date();
