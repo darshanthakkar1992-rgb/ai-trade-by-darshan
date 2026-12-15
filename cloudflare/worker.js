@@ -194,12 +194,38 @@ export default {
         return json({ ok: false, error: "INVALID_CANDLE_INTERVAL", supported: "1-15 minutes" }, 400, headers);
       }
       try {
-        const masterResponse = await fetch("https://assets.upstox.com/market-quote/instruments/exchange/complete.json.gz", {
-          headers: { "Accept": "application/json" },
-          cf: { cacheTtl: 300, cacheEverything: true }
-        });
-        if (!masterResponse.ok) throw new Error("INSTRUMENT_MASTER_HTTP_" + masterResponse.status);
-        const masterPayload = await masterResponse.json();
+        // Try the complete BOD master first, then the NSE-only BOD file.
+        // Some CDN edges deny Cloudflare Worker default fetch headers; use a normal browser-like request.
+        const masterHeaders = {
+          "Accept": "application/json, text/plain, */*",
+          "User-Agent": "Mozilla/5.0 (compatible; AITradeByDarshan/1.0)",
+          "Referer": "https://upstox.com/developer/api-documentation/instruments/"
+        };
+        let masterPayload = null;
+        let masterStatus = 0;
+        let masterError = "";
+        for (const masterUrl of [
+          "https://assets.upstox.com/market-quote/instruments/exchange/complete.json.gz",
+          "https://assets.upstox.com/market-quote/instruments/exchange/NSE.json.gz"
+        ]) {
+          try {
+            const masterResponse = await fetch(masterUrl, { headers: masterHeaders });
+            masterStatus = masterResponse.status;
+            if (!masterResponse.ok) {
+              masterError = (await masterResponse.text()).slice(0, 160);
+              continue;
+            }
+            masterPayload = await masterResponse.json();
+            if (Array.isArray(masterPayload) || Array.isArray(masterPayload?.data)) break;
+            masterPayload = null;
+            masterError = "UNEXPECTED_INSTRUMENT_MASTER_FORMAT";
+          } catch (error) {
+            masterError = String(error?.message || error).slice(0, 160);
+          }
+        }
+        if (!masterPayload) {
+          throw new Error("INSTRUMENT_MASTER_UNAVAILABLE_HTTP_" + masterStatus + (masterError ? "_" + masterError : ""));
+        }
         const instruments = Array.isArray(masterPayload) ? masterPayload :
           Array.isArray(masterPayload?.data) ? masterPayload.data : [];
         const now = Date.now();
