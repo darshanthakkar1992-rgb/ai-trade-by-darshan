@@ -31,7 +31,11 @@ const bullishBreadth = {
   valid: true, status: "BULLISH BREADTH CONFIRM", index: "NIFTY", exchange: "NSE",
   source: "NSE_OFFICIAL_CONSTITUENT_FILE", receivedAt: new Date().toISOString()
 };
-const unweightedBreadth = {\n  valid: true, mode: "UNWEIGHTED_ADVANCE_DECLINE", status: "BULLISH ADVANCE/DECLINE BREADTH",\n  index: "NIFTY", exchange: "NSE", source: "NSE_OFFICIAL_CONSTITUENT_FILE", receivedAt: new Date().toISOString()\n};\nconst bearishBreadth = {
+const unweightedBreadth = {
+  valid: true, mode: "UNWEIGHTED_ADVANCE_DECLINE", status: "BULLISH ADVANCE/DECLINE BREADTH",
+  index: "NIFTY", exchange: "NSE", source: "NSE_OFFICIAL_CONSTITUENT_FILE", receivedAt: new Date().toISOString()
+};
+const bearishBreadth = {
   valid: true, status: "BEARISH BREADTH CONFIRM", index: "NIFTY", exchange: "NSE",
   source: "NSE_OFFICIAL_CONSTITUENT_FILE", receivedAt: new Date().toISOString()
 };
