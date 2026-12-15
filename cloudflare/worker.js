@@ -140,23 +140,34 @@ export default {
           "User-Agent": "Mozilla/5.0 (compatible; AITradeByDarshan/1.0)",
           "Referer": "https://upstox.com/developer/api-documentation/instruments/"
         };
-        let masterPayload = null;
+        let rows = null;
         let masterStatus = 0;
         for (const masterUrl of [
-          "https://assets.upstox.com/market-quote/instruments/exchange/complete.json.gz",
-          "https://assets.upstox.com/market-quote/instruments/exchange/NSE.json.gz"
+          "https://assets.upstox.com/market-quote/instruments/exchange/complete.json.gz"
         ]) {
           const response = await fetch(masterUrl, { headers: masterHeaders });
           masterStatus = response.status;
           if (!response.ok) continue;
           const parsed = await parseInstrumentMasterResponse(response);
-          if (Array.isArray(parsed) || Array.isArray(parsed?.data)) {
-            masterPayload = parsed;
-            break;
-          }
+          const parsedRows = Array.isArray(parsed) ? parsed : parsed?.data;
+          if (Array.isArray(parsedRows)) rows = parsedRows;
         }
-        if (!masterPayload) throw new Error("INSTRUMENT_MASTER_UNAVAILABLE_HTTP_" + masterStatus);
-        const rows = Array.isArray(masterPayload) ? masterPayload : masterPayload.data;
+        if (!rows) {
+          const exchangeRows = [];
+          for (const exchange of ["NSE", "BSE"]) {
+            const response = await fetch(
+              "https://assets.upstox.com/market-quote/instruments/exchange/" + exchange + ".json.gz",
+              { headers: masterHeaders }
+            );
+            masterStatus = response.status;
+            if (!response.ok) continue;
+            const parsed = await parseInstrumentMasterResponse(response);
+            const parsedRows = Array.isArray(parsed) ? parsed : parsed?.data;
+            if (Array.isArray(parsedRows)) exchangeRows.push(...parsedRows);
+          }
+          if (exchangeRows.length) rows = exchangeRows;
+        }
+        if (!rows) throw new Error("INSTRUMENT_MASTER_UNAVAILABLE_HTTP_" + masterStatus);
         const targets = [
           { id: "NIFTY", exchange: "NSE", aliases: ["Nifty 50", "NIFTY 50"] },
           { id: "BANKNIFTY", exchange: "NSE", aliases: ["Nifty Bank", "NIFTY BANK"] },
@@ -227,31 +238,41 @@ export default {
         }, 400, headers);
       }
       try {
+        const target = supportedIndexes[indexId];
         const cache = typeof caches !== "undefined" ? caches.default : null;
-        const cacheKey = new Request("https://ai-trade-by-darshan.internal/instrument-master-v1");
+        const cacheKey = new Request("https://ai-trade-by-darshan.internal/instrument-master-v2");
         let masterPayload = null;
         if (cache) {
           const cached = await cache.match(cacheKey);
           if (cached) masterPayload = await cached.json();
         }
         if (!masterPayload) {
-          let masterResponse = null;
           const masterHeaders = {
             "Accept": "application/json, text/plain, */*",
             "User-Agent": "Mozilla/5.0 (compatible; AITradeByDarshan/1.0)",
             "Referer": "https://upstox.com/developer/api-documentation/instruments/"
           };
-          for (const masterUrl of [
+          let rows = null;
+          const complete = await fetch(
             "https://assets.upstox.com/market-quote/instruments/exchange/complete.json.gz",
-            "https://assets.upstox.com/market-quote/instruments/exchange/NSE.json.gz"
-          ]) {
-            const candidate = await fetch(masterUrl, { headers: masterHeaders });
-            if (candidate.ok) { masterResponse = candidate; break; }
+            { headers: masterHeaders }
+          );
+          if (complete.ok) {
+            const parsed = await parseInstrumentMasterResponse(complete);
+            const parsedRows = Array.isArray(parsed) ? parsed : parsed?.data;
+            if (Array.isArray(parsedRows)) rows = parsedRows;
           }
-          if (!masterResponse) throw new Error("INSTRUMENT_MASTER_UNAVAILABLE");
-          const parsed = await parseInstrumentMasterResponse(masterResponse);
-          const rows = Array.isArray(parsed) ? parsed : parsed?.data;
-          if (!Array.isArray(rows)) throw new Error("INVALID_INSTRUMENT_MASTER");
+          if (!rows) {
+            const exchangeResponse = await fetch(
+              "https://assets.upstox.com/market-quote/instruments/exchange/" + target.exchange + ".json.gz",
+              { headers: masterHeaders }
+            );
+            if (!exchangeResponse.ok) throw new Error("INSTRUMENT_MASTER_UNAVAILABLE_HTTP_" + exchangeResponse.status);
+            const parsed = await parseInstrumentMasterResponse(exchangeResponse);
+            const parsedRows = Array.isArray(parsed) ? parsed : parsed?.data;
+            if (!Array.isArray(parsedRows)) throw new Error("INVALID_INSTRUMENT_MASTER");
+            rows = parsedRows;
+          }
           masterPayload = rows;
           if (cache) {
             const cachedResponse = new Response(JSON.stringify(rows), {
@@ -260,7 +281,6 @@ export default {
             await cache.put(cacheKey, cachedResponse);
           }
         }
-        const target = supportedIndexes[indexId];
         const aliases = new Set(target.aliases.map(value => value.toUpperCase().replace(/[^A-Z0-9]/g, "")));
         const matches = masterPayload.filter(row => {
           if (String(row?.segment || "").toUpperCase() !== target.exchange + "_INDEX" ||
