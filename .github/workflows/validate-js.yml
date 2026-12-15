@@ -1,0 +1,26 @@
+name: Validate JavaScript
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "script.js"
+      - "cloudflare/worker.js"
+      - ".github/workflows/validate-js.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "script.js"
+      - "cloudflare/worker.js"
+      - ".github/workflows/validate-js.yml"
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Check dashboard JavaScript
+        run: node --check script.js
+      - name: Check Cloudflare Worker JavaScript
+        run: node --check cloudflare/worker.js
