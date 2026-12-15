@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { ema, rsi, macd, adx, evaluateLiveSetup } = require("../market-math.js");
+const { ema, rsi, macd, adx, evaluateLiveSetup, heavyweightConfirmation } = require("../market-math.js");
 
 test("EMA uses SMA seed and exponential smoothing", () => {
   assert.equal(ema([1, 2, 3, 4, 5], 3), 4);
@@ -78,4 +78,16 @@ test("live setup produces a paper candidate only when every confirmation agrees"
   assert.equal(result.side, "BULLISH");
   assert.ok(result.target > result.entry);
   assert.ok(result.stopLoss < result.entry);
+});
+
+
+test("heavyweight confirmation requires 10 quotes and weighted breadth agreement", () => {
+  const bullish = Array.from({ length: 10 }, (_, i) => ({
+    weight: 5 + i, changePct: i < 8 ? 0.2 : -0.05
+  }));
+  const result = heavyweightConfirmation(bullish);
+  assert.equal(result.available, true);
+  assert.equal(result.confirmedSide, "BULLISH");
+  assert.equal(result.advancers, 8);
+  assert.equal(heavyweightConfirmation(bullish.slice(0, 9)).available, false);
 });
