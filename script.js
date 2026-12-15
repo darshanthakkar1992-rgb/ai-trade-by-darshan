@@ -1395,7 +1395,8 @@ async function refreshLiveCandles() {
 function switchToLive() {
   isLiveMode = true;
   stopDemoTimer();
-  if (liveTimer) clearInterval(liveTimer);
+  if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
+  if (liveQuoteTimer) { clearInterval(liveQuoteTimer); liveQuoteTimer = null; }
   activeSide = null;
   chartLevels = null;
   markers = [];
