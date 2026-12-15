@@ -95,6 +95,33 @@
     return value;
   }
 
+  function heavyweightConfirmation(quotes) {
+    if (!Array.isArray(quotes) || quotes.length !== 10) {
+      return { available: false, confirmedSide: null, reason: "Need all 10 heavyweight quotes" };
+    }
+    if (quotes.some(q => !Number.isFinite(q.weight) || q.weight <= 0 ||
+        !Number.isFinite(q.changePct) || Math.abs(q.changePct) > 25)) {
+      return { available: false, confirmedSide: null, reason: "Invalid heavyweight quote data" };
+    }
+    const weightTotal = quotes.reduce((sum, q) => sum + q.weight, 0);
+    const weightedChangePct = quotes.reduce((sum, q) => sum + q.weight * q.changePct, 0) / weightTotal;
+    const advancers = quotes.filter(q => q.changePct > 0).length;
+    const decliners = quotes.filter(q => q.changePct < 0).length;
+    const confirmedSide = weightedChangePct >= 0.05 && advancers >= 6
+      ? "BULLISH"
+      : weightedChangePct <= -0.05 && decliners >= 6
+        ? "BEARISH" : null;
+    return {
+      available: true,
+      confirmedSide,
+      weightedChangePct,
+      advancers,
+      decliners,
+      total: quotes.length,
+      reason: confirmedSide || "Heavyweight breadth is mixed"
+    };
+  }
+
   // Conservative 5-minute signal gate. Missing confirmations always produce WAIT.
   function evaluateLiveSetup(input = {}) {
     const reasons = [];
@@ -174,5 +201,5 @@
     return { action: "PAPER_CANDIDATE", side, reasons: [], entry, target, stopLoss };
   }
 
-  return { ema, rsi, macd, adx, evaluateLiveSetup };
+  return { ema, rsi, macd, adx, evaluateLiveSetup, heavyweightConfirmation };
 });
