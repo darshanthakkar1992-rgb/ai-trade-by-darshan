@@ -5,7 +5,7 @@
     const rows = Array.isArray(chain?.data) ? chain.data : [];
     if (rows.length < 5) return { valid: false, reason: "OPTION_CHAIN_TOO_SMALL" };
     const expiry = String(chain.expiry || rows[0]?.expiry || "");
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(expiry) ||
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(expiry) ||
         rows.some(row => String(row.expiry || "") !== expiry)) {
       return { valid: false, reason: "OPTION_EXPIRY_MISMATCH" };
     }
