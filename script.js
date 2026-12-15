@@ -47,6 +47,9 @@ let wsWatchdogTimer = null;
 let optionChainTimer = null;
 let optionChainInFlight = false;
 let optionChainSnapshot = null;
+let heavyweightTimer = null;
+let heavyweightInFlight = false;
+let heavyweightSnapshot = null;
 let futureCandleTimer = null;
 let futureCandleInFlight = false;
 let futureCandles = [];
@@ -430,7 +433,7 @@ function updateLiveAnalysis() {
     optionChain: optionChainSnapshot,
     // Heavyweight constituent feed is deliberately marked unavailable until
     // its own authenticated quotes, freshness checks and breadth rules exist.
-    heavyweights: { available: false, confirmedSide: null }
+    heavyweights: heavyweightSnapshot || { available: false, confirmedSide: null }
   });
   const side = result.side;
   $("mainEvent").textContent = "LIVE ANALYSIS • " + (result.action === "PAPER_CANDIDATE" ? "PAPER CANDIDATE" : "WAIT");
@@ -1286,6 +1289,9 @@ function switchToDemo() {
   if (futureCandleTimer) { clearInterval(futureCandleTimer); futureCandleTimer = null; }
   futureCandles = [];
   optionChainSnapshot = null;
+  heavyweightSnapshot = null;
+  setIndicatorText("heavyweightStatus", "CONNECTING");
+  setIndicatorText("heavyweightBreadth", "--");
   futureFeedConnected = false;
   futureFeedError = null;
   futureInstrumentKey = null;
@@ -1588,6 +1594,48 @@ async function refreshNiftyFutureCandles() {
     updateMarket(indicators());
   } finally {
     futureCandleInFlight = false;
+  }
+}
+
+async function refreshHeavyweights() {
+  if (!isLiveMode || heavyweightInFlight) return;
+  heavyweightInFlight = true;
+  try {
+    const response = await fetch(LIVE_API + "/api/heavyweights", { cache: "no-store" });
+    const payload = await response.json().catch(() => ({}));
+    const receivedAt = Date.parse(payload.receivedAt || "");
+    if (!response.ok || !payload.ok || payload.provider !== "UPSTOX" ||
+        payload.source !== "NIFTY_50_TOP_10_WEIGHTED_CONSTITUENTS" ||
+        payload.weightsAsOf !== "2026-12-09" || !Array.isArray(payload.data) || payload.data.length !== 10 ||
+        !Number.isFinite(receivedAt) || Date.now() - receivedAt > 60000 || receivedAt - Date.now() > 30000) {
+      throw new Error(payload.error || "Invalid or stale heavyweight quote snapshot");
+    }
+    const quotes = payload.data.map(item => ({
+      symbol: String(item.symbol || ""),
+      weight: Number(item.weight),
+      lastPrice: Number(item.lastPrice),
+      previousClose: Number(item.previousClose),
+      changePct: Number(item.changePct)
+    }));
+    if (quotes.some(q => !q.symbol || ![q.weight, q.lastPrice, q.previousClose, q.changePct].every(Number.isFinite) ||
+        q.weight <= 0 || q.lastPrice <= 0 || q.previousClose <= 0 ||
+        Math.abs(q.changePct - ((q.lastPrice - q.previousClose) / q.previousClose * 100)) > 0.03)) {
+      throw new Error("Heavyweight quote values failed validation");
+    }
+    const summary = MarketMath.heavyweightConfirmation(quotes);
+    if (!summary.available) throw new Error(summary.reason || "Heavyweight confirmation unavailable");
+    heavyweightSnapshot = { ...summary, available: true, receivedAt: payload.receivedAt, quotes };
+    const status = summary.confirmedSide || "MIXED / NO CONFIRMATION";
+    setIndicatorText("heavyweightStatus", status);
+    setIndicatorText("heavyweightBreadth", summary.advancers + " UP • " + summary.decliners + " DOWN • " + summary.weightedChangePct.toFixed(3) + "% weighted");
+    updateLiveAnalysis();
+  } catch (error) {
+    heavyweightSnapshot = null;
+    setIndicatorText("heavyweightStatus", "UNAVAILABLE");
+    setIndicatorText("heavyweightBreadth", String(error?.message || error).slice(0, 100));
+    updateLiveAnalysis();
+  } finally {
+    heavyweightInFlight = false;
   }
 }
 
@@ -1994,6 +2042,9 @@ function switchToLive() {
   refreshLiveQuote();
   connectUpstoxWebSocket();
   refreshOptionChain();
+  refreshHeavyweights();
+  if (heavyweightTimer) clearInterval(heavyweightTimer);
+  heavyweightTimer = setInterval(refreshHeavyweights, 30000);
   liveTimer = setInterval(refreshLiveCandles, 60000);
   if (futureCandleTimer) clearInterval(futureCandleTimer);
   futureCandleTimer = setInterval(refreshNiftyFutureCandles, 60000);
