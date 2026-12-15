@@ -65,7 +65,7 @@
     };
   }
 
-  async function fetchOptionExpiry(index, expiry) {
+  async function fetchOptionExpiry(index, expiry, expectedSpot) {
     const query = new URLSearchParams({ index, expiry });
     const response = await fetch(API + "/api/index-option-chain?" + query.toString(), { cache: "no-store" });
     const payload = await response.json().catch(() => ({}));
@@ -78,23 +78,25 @@
       Number(row.strikePrice) > 0 && Number(row.underlyingSpotPrice) > 0);
     const receivedAt = Date.parse(payload.receivedAt || "");
     if (!validRows || !Number.isFinite(spot) || spot <= 0 ||
+        !Number.isFinite(expectedSpot) || expectedSpot <= 0 ||
+        Math.abs(spot - expectedSpot) / expectedSpot > 0.005 ||
         !Number.isFinite(receivedAt) || Date.now() - receivedAt > 120000 || receivedAt - Date.now() > 30000) {
       return { expiry, ready: false, reason: "OPTION_CHAIN_DATA_INVALID_OR_STALE" };
     }
     return { expiry, ready: true, spot, rowCount: payload.data.length, receivedAt: payload.receivedAt };
   }
 
-  async function fetchOptionStatus(index) {
+  async function fetchOptionStatus(index, expectedSpot) {
     const weekly = await Promise.all([
-      fetchOptionExpiry(index, "current_week"),
-      fetchOptionExpiry(index, "next_week")
+      fetchOptionExpiry(index, "current_week", expectedSpot),
+      fetchOptionExpiry(index, "next_week", expectedSpot)
     ]);
     const currentWeek = weekly[0], nextWeek = weekly[1];
     if (currentWeek.ready && nextWeek.ready) return "CURRENT + NEXT WEEK READY";
     if (currentWeek.ready || nextWeek.ready) return currentWeek.ready ? "CURRENT WEEK ONLY" : "NEXT WEEK ONLY";
     const monthly = await Promise.all([
-      fetchOptionExpiry(index, "current_month"),
-      fetchOptionExpiry(index, "next_month")
+      fetchOptionExpiry(index, "current_month", expectedSpot),
+      fetchOptionExpiry(index, "next_month", expectedSpot)
     ]);
     const currentMonth = monthly[0], nextMonth = monthly[1];
     if (currentMonth.ready && nextMonth.ready) return "CURRENT + NEXT MONTH READY";
@@ -161,7 +163,10 @@
     try {
       const tasks = INDEXES.flatMap(index => TIMEFRAMES.map(interval => () => fetchOne(index, interval)));
       const results = await runPool(tasks, CONCURRENCY);
-      const optionStatuses = await runPool(INDEXES.map(index => async () => ({ index, status: await fetchOptionStatus(index) })), 3);
+      const optionStatuses = await runPool(INDEXES.map(index => async () => {
+        const fiveMinute = results.find(item => item.index === index && item.interval === 5);
+        return { index, status: await fetchOptionStatus(index, fiveMinute?.close) };
+      }), 3);
       const optionMap = new Map(optionStatuses.map(item => [item.index, item.status]));
       for (const item of results) item.optionStatus = optionMap.get(item.index) || "OPTIONS NOT READY";
       lastResults = results;
