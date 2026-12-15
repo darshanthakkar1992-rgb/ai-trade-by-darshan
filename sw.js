@@ -1,7 +1,7 @@
 
 "use strict";
 
-const CACHE_NAME = "ai-trade-darshan-v60";
+const CACHE_NAME = "ai-trade-darshan-v61";
 
 const FILES_TO_CACHE = [
   "./",
@@ -11,6 +11,7 @@ const FILES_TO_CACHE = [
   "./market-math.js",
   "./multi-market-config.js",
   "./multi-market-scanner.js",
+  "./multi-index-option-engine.js",
   "./styles.css",
   "./icon-192.png",
   "./icon-512.png"
