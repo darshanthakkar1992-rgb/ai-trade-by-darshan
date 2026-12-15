@@ -283,6 +283,24 @@
     <div style="padding:11px;background:#10243b;border:1px solid #294563;border-radius:9px"><small style="color:#9eb6ce">BANKEX</small><strong style="display:block;color:#fff;font-size:18px">--</strong><small style="color:#ffb52e">No live data</small></div>
   </div>
   <p style="margin:11px 0 0;color:#a9c0da;font-size:11px">NIFTY 50 5-minute candles are connected in Live mode. Other index feeds will be added after their official instrument keys are verified.</p>
+
+</section>
+
+<section class="panel" id="multiIndexScannerPanel" style="margin:12px 0;padding:14px;border:1px solid #294563;border-radius:12px;background:#0b1e33">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+    <h2 style="margin:0;font-size:15px;color:#d8eaff">MULTI-INDEX • MULTI-TIMEFRAME SCANNER</h2>
+    <strong id="multiIndexScanStatus" style="font-size:11px;color:#ffb52e">WAITING FOR LIVE MODE</strong>
+  </div>
+  <p id="multiIndexScanSummary" style="margin:9px 0;color:#a9c0da;font-size:11px">6 indexes × 10 timeframes • Data monitoring only until full strategy and options validation are connected.</p>
+  <div style="overflow:auto;max-height:420px">
+    <table style="width:100%;border-collapse:collapse;font-size:11px;color:#d8eaff;text-align:left">
+      <thead style="position:sticky;top:0;background:#10243b;color:#9eb6ce">
+        <tr><th style="padding:8px">INDEX</th><th>TIMEFRAME</th><th>TECHNICAL BIAS</th><th>RSI</th><th>LAST CLOSE</th><th>DATA CHECK</th></tr>
+      </thead>
+      <tbody id="multiIndexScanRows"><tr><td colspan="6" style="padding:12px;text-align:center">Scanner starts in Live mode after Worker endpoint deployment.</td></tr></tbody>
+    </table>
+  </div>
+  <p style="margin:10px 0 0;color:#ffd58a;font-size:10px">BULLISH / BEARISH BIAS is a technical trend observation, not a CE/PE BUY signal. No trade is suggested until option-chain, liquidity, VWAP, breadth and complete entry filters pass.</p>
 </section>
 
 <section class="top-grid">
@@ -593,6 +611,7 @@
 <script src="https://cdn.jsdelivr.net/npm/protobufjs@7.4.0/dist/protobuf.min.js"></script>
 <script src="./market-math.js"></script>
 <script src="./multi-market-config.js"></script>
+<script src="./multi-market-scanner.js"></script>
 <script src="./script.js"></script>
 
 <script>
