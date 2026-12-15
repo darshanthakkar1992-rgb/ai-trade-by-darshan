@@ -51,6 +51,18 @@
     if (futures !== (side === "BULLISH" ? "BULLISH VWAP CONFIRM" : "BEARISH VWAP CONFIRM")) {
       return { action: "WAIT", reason: "FUTURES_CONFIRMATION_MISSING_OR_CONFLICTING" };
     }
+    const breadth = input.breadth;
+    const expectedBreadth = side === "BULLISH" ? "BULLISH BREADTH CONFIRM" : "BEARISH BREADTH CONFIRM";
+    const breadthReceivedAt = Date.parse(breadth?.receivedAt || "");
+    const allowedBreadthSources = breadth?.exchange === "NSE"
+      ? breadth?.source === "NSE_OFFICIAL_CONSTITUENT_FILE"
+      : breadth?.exchange === "BSE" && breadth?.source === "BSE_OFFICIAL_CONSTITUENT_FILE";
+    if (!breadth?.valid || breadth.status !== expectedBreadth || !allowedBreadthSources ||
+        !Number.isFinite(breadthReceivedAt) || Date.now() - breadthReceivedAt > 60000 ||
+        breadthReceivedAt - Date.now() > 30000 ||
+        (technical.index && String(breadth.index || "").toUpperCase() !== String(technical.index).toUpperCase())) {
+      return { action: "WAIT", reason: "OFFICIAL_CONSTITUENT_BREADTH_MISSING_STALE_OR_CONFLICTING" };
+    }
     const chains = Array.isArray(input.chains) ? input.chains : [];
     const summaries = chains.map(summarizeChain).filter(item => item.valid);
     if (!summaries.length) return { action: "WAIT", reason: "VALID_OPTION_CHAIN_NOT_READY" };
