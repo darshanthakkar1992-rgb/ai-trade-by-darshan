@@ -50,6 +50,7 @@ let optionChainSnapshot = null;
 let heavyweightTimer = null;
 let heavyweightInFlight = false;
 let heavyweightSnapshot = null;
+let liveAnalysisResult = null;
 let futureCandleTimer = null;
 let futureCandleInFlight = false;
 let futureCandles = [];
@@ -138,7 +139,11 @@ function setDashboardStatus(source, chart, scenario, scenarioColor) {
 
 function updateScenarioStatus() {
   if (isLiveMode) {
-    setDashboardStatus(liveConnected ? "UPSTOX ANALYTICS" : "UPSTOX • RECONNECTING", liveConnected ? "LIVE 5-MIN SPOT + FUTURES" : "LIVE DATA UNAVAILABLE", liveConnected ? (futureFeedConnected ? "SIGNALS DISABLED • DATA VALIDATION" : "SIGNALS DISABLED • FUTURES WAITING") : "WAITING FOR LIVE DATA", "#ffb52e");
+    if (liveAnalysisResult?.action === "PAPER_CANDIDATE") {
+      setDashboardStatus("UPSTOX ANALYTICS", "LIVE 5-MIN SPOT + FUTURES", "PAPER CANDIDATE • NO ORDER", "#ffb52e");
+    } else {
+      setDashboardStatus(liveConnected ? "UPSTOX ANALYTICS" : "UPSTOX • RECONNECTING", liveConnected ? "LIVE 5-MIN SPOT + FUTURES" : "LIVE DATA UNAVAILABLE", liveConnected ? "NO ENTRY • WAITING FOR CONFIRMATIONS" : "WAITING FOR LIVE DATA", "#ffb52e");
+    }
     return;
   }
 
@@ -435,6 +440,7 @@ function updateLiveAnalysis() {
     // its own authenticated quotes, freshness checks and breadth rules exist.
     heavyweights: heavyweightSnapshot || { available: false, confirmedSide: null }
   });
+  liveAnalysisResult = result;
   const side = result.side;
   $("mainEvent").textContent = "LIVE ANALYSIS • " + (result.action === "PAPER_CANDIDATE" ? "PAPER CANDIDATE" : "WAIT");
   $("mainMessage").textContent = result.action === "PAPER_CANDIDATE"
@@ -443,7 +449,18 @@ function updateLiveAnalysis() {
   $("mainDetail").textContent = result.action === "PAPER_CANDIDATE"
     ? "Entry " + money(result.entry) + " • Target " + money(result.target) + " • SL " + money(result.stopLoss) + " • Paper candidate only; no orders."
     : result.reasons.join(" • ");
-  if (result.action !== "PAPER_CANDIDATE") {
+  if (result.action === "PAPER_CANDIDATE") {
+    const bull = side === "BULLISH";
+    $("ceStatus").textContent = bull ? "PAPER BUY SETUP" : "WAIT";
+    $("peStatus").textContent = bull ? "WAIT" : "PAPER SELL SETUP";
+    const activePrefix = bull ? "ce" : "pe";
+    const inactivePrefix = bull ? "pe" : "ce";
+    $(activePrefix + "Entry").textContent = money(result.entry);
+    $(activePrefix + "Target").textContent = money(result.target);
+    $(activePrefix + "SL").textContent = money(result.stopLoss);
+    $(inactivePrefix + "Entry").textContent = $(inactivePrefix + "Target").textContent = $(inactivePrefix + "SL").textContent = "--";
+    setDashboardStatus("UPSTOX ANALYTICS", "LIVE 5-MIN SPOT + FUTURES", "PAPER CANDIDATE • NO ORDER", "#ffb52e");
+  } else {
     $("ceStatus").textContent = "WAIT • VALIDATION";
     $("peStatus").textContent = "WAIT • VALIDATION";
     $("ceEntry").textContent = $("ceTarget").textContent = $("ceSL").textContent = "--";
