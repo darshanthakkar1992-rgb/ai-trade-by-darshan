@@ -18,6 +18,9 @@ on:
       - "script.js"
       - "cloudflare/worker.js"
       - "market-math.js"
+      - "multi-market-config.js"
+      - "multi-market-scanner.js"
+      - "tests/multi-market-config.test.cjs"
       - "tests/market-math.test.cjs"
       - ".github/workflows/validate-js.yml"
 
