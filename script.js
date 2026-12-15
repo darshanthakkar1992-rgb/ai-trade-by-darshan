@@ -1212,25 +1212,29 @@ async function refreshLiveQuote() {
     if (isIndianMarketSession(now)) {
       const bucket = currentFiveMinuteBucket(now);
       const bucketTime = bucket.toISOString();
-      const last = candles[candles.length - 1];
-      if (!last || Date.parse(last.timestamp) <= bucket.getTime()) {
-        if (last && last.timestamp === bucketTime) {
-          last.high = Math.max(last.high, ltp);
-          last.low = Math.min(last.low, ltp);
-          last.close = ltp;
-        } else {
-          candles.push({
-            timestamp: bucketTime,
-            open: ltp,
-            high: ltp,
-            low: ltp,
-            close: ltp,
-            volume: 0,
-            provisional: true
-          });
-        }
-        candles = candles.slice(-110);
+      let liveBar = candles.find(c => c.timestamp === bucketTime);
+      const latest = candles[candles.length - 1];
+
+      if (!liveBar && (!latest || Date.parse(latest.timestamp) < bucket.getTime())) {
+        liveBar = {
+          timestamp: bucketTime,
+          open: ltp,
+          high: ltp,
+          low: ltp,
+          close: ltp,
+          volume: 0,
+          provisional: true
+        };
+        candles.push(liveBar);
       }
+
+      if (liveBar) {
+        liveBar.high = Math.max(liveBar.high, ltp);
+        liveBar.low = Math.min(liveBar.low, ltp);
+        liveBar.close = ltp;
+        liveBar.provisional = true;
+      }
+      candles = candles.slice(-110);
     }
 
     const previousClose = Number(quote?.cp);
@@ -1241,8 +1245,8 @@ async function refreshLiveQuote() {
     $("coverageNiftyPrice").textContent = money(ltp);
     $("lastUpdate").textContent = quoteTime;
     $("liveLastUpdate").textContent = quoteTime;
-    $("indexChange").textContent = "UPSTOX LIVE LTP • SAMPLE-BUILT CANDLE • VOLUME UNAVAILABLE";
-    $("mainDetail").textContent = "Live quote " + money(ltp) + " • sampled 5-minute candle • last quote: " + quoteTime + ". Official OHLC is refreshed separately; signals remain disabled.";
+    $("indexChange").textContent = "UPSTOX LIVE LTP • 5-SEC SAMPLED CANDLE • VOLUME UNAVAILABLE";
+    $("mainDetail").textContent = "Live quote " + money(ltp) + " • current 5-minute candle updated from 5-second LTP samples • " + quoteTime + ". Sampled OHLC is provisional; exchange OHLC refreshes separately. Signals remain disabled.";
     $("liveConnectionState").textContent = "CONNECTED • LTP POLLING";
     $("liveDataReceived").textContent = candles.length + " CANDLES • LTP UPDATED";
     $("coverageNiftyState").textContent = "LTP polling • provisional 5-min bar";
@@ -1314,7 +1318,25 @@ async function refreshLiveCandles() {
       uniqueCandles.push(candle);
     }
     if (uniqueCandles.length < 1) throw new Error("Upstox returned no valid OHLC candles.");
-    candles = uniqueCandles.slice(-110);
+    // Keep the locally sampled in-progress candle when the slower OHLC
+    // refresh arrives. Otherwise the 60-second history poll can erase the
+    // candle being built from the latest Upstox LTP samples.
+    const sampledBars = candles.filter(c => c.provisional && c.timestamp);
+    const candleByTime = new Map(uniqueCandles.map(c => [c.timestamp, c]));
+    for (const sampled of sampledBars) {
+      const official = candleByTime.get(sampled.timestamp);
+      if (official) {
+        official.high = Math.max(official.high, sampled.high);
+        official.low = Math.min(official.low, sampled.low);
+        official.close = sampled.close;
+        official.provisional = true;
+      } else {
+        candleByTime.set(sampled.timestamp, { ...sampled });
+      }
+    }
+    candles = Array.from(candleByTime.values())
+      .sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp))
+      .slice(-110);
     markers = [];
     price = candles[candles.length - 1].close;
 
@@ -1574,7 +1596,16 @@ function updateCandleCountdown() {
   if (!el) return;
 
   if (isLiveMode) {
-    el.textContent = "--:--";
+    const now = new Date();
+    if (!isIndianMarketSession(now)) {
+      el.textContent = "MARKET CLOSED";
+      return;
+    }
+    const elapsed = (now.getMinutes() % 5) * 60 + now.getSeconds();
+    const remaining = 300 - elapsed;
+    const mm = String(Math.floor(remaining / 60)).padStart(2, "0");
+    const ss = String(remaining % 60).padStart(2, "0");
+    el.textContent = mm + ":" + ss + " • LIVE SAMPLE";
     return;
   }
   if (paused) {
