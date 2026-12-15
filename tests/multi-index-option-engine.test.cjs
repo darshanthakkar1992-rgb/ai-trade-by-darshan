@@ -75,6 +75,21 @@ const noRiskPlan = globalThis.MultiIndexOptionEngine.evaluate({
 assert.equal(noRiskPlan.action, "WAIT");
 assert.equal(noRiskPlan.reason, "PRICE_RISK_OUTSIDE_LIMIT");
 
+const excessiveRisk = globalThis.MultiIndexOptionEngine.evaluate({
+  technical: { status: "BULLISH BIAS" }, futuresStatus: "BULLISH VWAP CONFIRM", spot: 25400,
+  priceAction: { valid: true, side: "BULLISH", level: 25420, entry: 25450, stopLoss: 25000,
+    target: 26125, riskPct: 1.77, rewardRisk: 1.5 }, chains: [bullishChain]
+});
+assert.equal(excessiveRisk.action, "WAIT");
+assert.equal(excessiveRisk.reason, "PRICE_RISK_LIMIT_EXCEEDED_OR_PLAN_INVALID");
+
+const weakReward = globalThis.MultiIndexOptionEngine.evaluate({
+  technical: { status: "BULLISH BIAS" }, futuresStatus: "BULLISH VWAP CONFIRM", spot: 25400,
+  priceAction: { valid: true, side: "BULLISH", level: 25420, entry: 25450, stopLoss: 25350,
+    target: 25500, riskPct: 0.39, rewardRisk: 0.5 }, chains: [bullishChain]
+});
+assert.equal(weakReward.action, "WAIT");
+
 const mismatch = { ...bullishChain, expectedSpot: 26000 };
 assert.equal(globalThis.MultiIndexOptionEngine.summarizeChain(mismatch).valid, false);
 
