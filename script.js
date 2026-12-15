@@ -1431,6 +1431,9 @@ function switchToDemo() {
   if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
   if (liveQuoteTimer) { clearInterval(liveQuoteTimer); liveQuoteTimer = null; }
   if (optionChainTimer) { clearInterval(optionChainTimer); optionChainTimer = null; }
+  if (heavyweightTimer) { clearInterval(heavyweightTimer); heavyweightTimer = null; }
+  if (futureCandleTimer) { clearInterval(futureCandleTimer); futureCandleTimer = null; }
+  if (wsWatchdogTimer) { clearInterval(wsWatchdogTimer); wsWatchdogTimer = null; }
   if (futureCandleTimer) { clearInterval(futureCandleTimer); futureCandleTimer = null; }
   futureCandles = [];
   optionChainSnapshot = null;
