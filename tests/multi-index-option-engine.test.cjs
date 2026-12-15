@@ -31,24 +31,27 @@ const bullish = globalThis.MultiIndexOptionEngine.evaluate({
   technical: { status: "BULLISH BIAS" },
   futuresStatus: "BULLISH VWAP CONFIRM",
   spot: 25400,
-  priceAction: { valid: true, side: "BULLISH", level: 25420 },
+  priceAction: { valid: true, side: "BULLISH", level: 25420, entry: 25450, stopLoss: 25350, target: 25600, riskPct: 0.39, rewardRisk: 1.5 },
   chains: [bullishChain]
 });
 assert.equal(bullish.action, "PRELIMINARY_CANDIDATE", JSON.stringify(bullish));
 assert.equal(bullish.optionType, "CE");
 assert.equal(bullish.contract.optionType, "CE");
+assert.equal(bullish.underlyingPlan.rewardRisk, 1.5);
+assert.equal(bullish.underlyingPlan.stopLoss, 25350);
 
 const bearishChain = makeChain("BEARISH");
 const bearish = globalThis.MultiIndexOptionEngine.evaluate({
   technical: { status: "BEARISH BIAS" },
   futuresStatus: "BEARISH VWAP CONFIRM",
   spot: 25400,
-  priceAction: { valid: true, side: "BEARISH", level: 25380 },
+  priceAction: { valid: true, side: "BEARISH", level: 25380, entry: 25350, stopLoss: 25450, target: 25200, riskPct: 0.39, rewardRisk: 1.5 },
   chains: [bearishChain]
 });
 assert.equal(bearish.action, "PRELIMINARY_CANDIDATE", JSON.stringify(bearish));
 assert.equal(bearish.optionType, "PE");
 assert.equal(bearish.contract.optionType, "PE");
+assert.equal(bearish.underlyingPlan.rewardRisk, 1.5);
 
 const noFuture = globalThis.MultiIndexOptionEngine.evaluate({
   technical: { status: "BULLISH BIAS" }, futuresStatus: "FUTURES DATA NOT READY",
@@ -64,6 +67,13 @@ const noRetest = globalThis.MultiIndexOptionEngine.evaluate({
 });
 assert.equal(noRetest.action, "WAIT");
 assert.equal(noRetest.reason, "BREAKOUT_RETEST_CONFIRMATION_PENDING");
+
+const noRiskPlan = globalThis.MultiIndexOptionEngine.evaluate({
+  technical: { status: "BULLISH BIAS" }, futuresStatus: "BULLISH VWAP CONFIRM",
+  spot: 25400, priceAction: { valid: true, side: "BULLISH", level: 25420 }, chains: [bullishChain]
+});
+assert.equal(noRiskPlan.action, "WAIT");
+assert.equal(noRiskPlan.reason, "PRICE_RISK_OUTSIDE_LIMIT");
 
 const mismatch = { ...bullishChain, expectedSpot: 26000 };
 assert.equal(globalThis.MultiIndexOptionEngine.summarizeChain(mismatch).valid, false);
