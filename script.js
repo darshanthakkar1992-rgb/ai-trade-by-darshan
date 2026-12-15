@@ -430,7 +430,8 @@ function futureVolumeMetrics() {
     }
   }
 
-  const last21 = futureCandles.slice(-21);
+  const sessionCandles = futureCandles.filter(row => String(row.timestamp || "").slice(0, 10) === sessionDate);
+  const last21 = sessionCandles.slice(-21);
   const volumeAvailable = last21.length === 21 && last21.every(row => Number(row.volume) > 0);
   const previous20 = volumeAvailable ? last21.slice(0, 20).map(row => Number(row.volume)) : [];
   const averageVolume = previous20.length
