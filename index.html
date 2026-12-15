@@ -257,7 +257,7 @@
     <div><small style="display:block;color:#9eb6ce">LIVE DATA RECEIVED</small><strong id="liveDataReceived" style="color:#ffb52e">WAITING FOR LIVE MODE</strong></div>
     <div><small style="display:block;color:#9eb6ce">LAST LIVE UPDATE</small><strong id="liveLastUpdate" style="color:#fff">--</strong></div>
   </div>
-  <p style="margin:12px 0 0;color:#ffd58a;font-size:12px">Read-only Upstox NIFTY Spot WebSocket / candle feed. NIFTY Futures 5-minute candles are fetched separately for traded volume and a typical-price VWAP estimate (not tick-by-tick VWAP). Other indices are not connected. Option BUY signals are experimental and remain paper-only while the complete option-premium engine is validated.</p>
+  <p style="margin:12px 0 0;color:#ffd58a;font-size:12px">The main chart remains NIFTY-first. A separate background scanner checks six index families across ten minute intervals where official instrument, candle, futures and option-chain feeds resolve and pass freshness checks. NIFTY Futures 5-minute candles provide a typical-price VWAP estimate (not tick-by-tick VWAP). All signals remain read-only and paper-only.</p>
   <div style="margin-top:12px;padding:12px;background:#10243b;border:1px solid #294563;border-radius:9px">
     <div style="font-size:12px;color:#9eb6ce;font-weight:800;margin-bottom:9px">NIFTY FUTURES • VOLUME / VWAP SOURCE</div>
     <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px">
@@ -300,7 +300,7 @@
       <tbody id="multiIndexScanRows"><tr><td colspan="10" style="padding:12px;text-align:center">Scanner starts in Live mode after Worker endpoint deployment.</td></tr></tbody>
     </table>
   </div>
-  <p style="margin:10px 0 0;color:#ffd58a;font-size:10px">Preliminary CE/PE setups are watchlist candidates only. Key-level retest, confirmation candle, heavyweight / index breadth and full risk filters must pass before any final signal. No broker orders are placed.</p>
+  <p style="margin:10px 0 0;color:#ffd58a;font-size:10px">CE/PE candidates now also require a completed-candle breakout/breakdown → retest → confirmation pattern. They remain watchlist-only until heavyweight / index breadth, complete risk filters and paper-position validation pass. No broker orders are placed.</p>
 </section>
 
 <section class="top-grid">
@@ -611,6 +611,7 @@
 <script src="https://cdn.jsdelivr.net/npm/protobufjs@7.4.0/dist/protobuf.min.js"></script>
 <script src="./market-math.js"></script>
 <script src="./multi-market-config.js"></script>
+<script src="./multi-index-price-action.js"></script>
 <script src="./multi-index-option-engine.js"></script>
 <script src="./multi-market-scanner.js"></script>
 <script src="./script.js"></script>
