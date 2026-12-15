@@ -48,6 +48,23 @@ function subtractCalendarDays(dateString, days) {
   return date.toISOString().slice(0, 10);
 }
 
+async function parseInstrumentMasterResponse(response) {
+  const bytes = await response.arrayBuffer();
+  const view = new Uint8Array(bytes);
+  const isGzip = view.length >= 2 && view[0] === 0x1f && view[1] === 0x8b;
+  let source;
+  if (isGzip) {
+    if (typeof DecompressionStream === "undefined") {
+      throw new Error("GZIP_DECOMPRESSION_NOT_SUPPORTED");
+    }
+    const decompressed = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+    source = await new Response(decompressed).text();
+  } else {
+    source = new TextDecoder("utf-8").decode(bytes);
+  }
+  return JSON.parse(source);
+}
+
 export default {
   async fetch(request, env) {
     const headers = corsHeaders(request, env);
@@ -215,7 +232,7 @@ export default {
               masterError = (await masterResponse.text()).slice(0, 160);
               continue;
             }
-            masterPayload = await masterResponse.json();
+            masterPayload = await parseInstrumentMasterResponse(masterResponse);
             if (Array.isArray(masterPayload) || Array.isArray(masterPayload?.data)) break;
             masterPayload = null;
             masterError = "UNEXPECTED_INSTRUMENT_MASTER_FORMAT";
