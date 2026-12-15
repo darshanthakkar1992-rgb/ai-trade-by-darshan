@@ -141,7 +141,9 @@ function setDashboardStatus(source, chart, scenario, scenarioColor) {
 
 function updateScenarioStatus() {
   if (isLiveMode) {
-    if (liveAnalysisResult?.action === "PAPER_CANDIDATE") {
+    if (activePaperTrade) {
+      setDashboardStatus("UPSTOX ANALYTICS", "LIVE 5-MIN SPOT + FUTURES", "PAPER POSITION • NO ORDER", "#ffb52e");
+    } else if (liveAnalysisResult?.action === "PAPER_CANDIDATE") {
       setDashboardStatus("UPSTOX ANALYTICS", "LIVE 5-MIN SPOT + FUTURES", "PAPER CANDIDATE • NO ORDER", "#ffb52e");
     } else {
       setDashboardStatus(liveConnected ? "UPSTOX ANALYTICS" : "UPSTOX • RECONNECTING", liveConnected ? "LIVE 5-MIN SPOT + FUTURES" : "LIVE DATA UNAVAILABLE", liveConnected ? "NO ENTRY • WAITING FOR CONFIRMATIONS" : "WAITING FOR LIVE DATA", "#ffb52e");
