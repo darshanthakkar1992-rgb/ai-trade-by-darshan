@@ -1702,7 +1702,7 @@ async function refreshHeavyweights() {
     heavyweightSnapshot = { ...summary, available: true, receivedAt: payload.receivedAt, quotes };
     const status = summary.confirmedSide || "MIXED / NO CONFIRMATION";
     setIndicatorText("heavyweightStatus", status);
-    setIndicatorText("heavyweightBreadth", summary.advancers + " UP • " + summary.decliners + " DOWN • " + summary.weightedChangePct.toFixed(3) + "% weighted");
+    setIndicatorText("heavyweightBreadth", summary.advancers + " UP • " + summary.decliners + " DOWN • " + summary.weightedChangePct.toFixed(3) + "% weighted • weights as of 09-Dec-2026");
     updateLiveAnalysis();
   } catch (error) {
     heavyweightSnapshot = null;
