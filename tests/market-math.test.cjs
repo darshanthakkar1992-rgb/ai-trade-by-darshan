@@ -91,3 +91,40 @@ test("heavyweight confirmation requires 10 quotes and weighted breadth agreement
   assert.equal(result.advancers, 8);
   assert.equal(heavyweightConfirmation(bullish.slice(0, 9)).available, false);
 });
+
+test("paper exit evaluator prioritizes stop loss if both levels fall inside one candle", () => {
+  const { evaluatePaperExit } = require("../market-math.js");
+  const result = evaluatePaperExit(
+    { side: "BULLISH", entry: 100, target: 115, stopLoss: 90, adverseBars: 0 },
+    { open: 100, high: 116, low: 89, close: 105 },
+    {}
+  );
+  assert.equal(result.action, "EXIT");
+  assert.equal(result.reason, "STOP_LOSS");
+  assert.equal(result.exitPrice, 90);
+});
+
+test("paper early exit requires two consecutive completed reversal candles", () => {
+  const { evaluatePaperExit } = require("../market-math.js");
+  const position = { side: "BULLISH", entry: 100, target: 115, stopLoss: 90, adverseBars: 0 };
+  const candle = { open: 102, high: 103, low: 99, close: 100 };
+  const indicators = { e9: 101, e20: 102, vwap: 101, rsi: 40, macd: { hist: -0.2 } };
+  const first = evaluatePaperExit(position, candle, indicators);
+  assert.equal(first.action, "HOLD");
+  assert.equal(first.adverseBars, 1);
+  const second = evaluatePaperExit({ ...position, adverseBars: first.adverseBars }, candle, indicators);
+  assert.equal(second.action, "EXIT");
+  assert.equal(second.reason, "EARLY_EXIT");
+});
+
+test("paper target exit closes at the fixed target", () => {
+  const { evaluatePaperExit } = require("../market-math.js");
+  const result = evaluatePaperExit(
+    { side: "BEARISH", entry: 100, target: 85, stopLoss: 110, adverseBars: 0 },
+    { open: 98, high: 99, low: 84, close: 86 },
+    {}
+  );
+  assert.equal(result.action, "EXIT");
+  assert.equal(result.reason, "TARGET");
+  assert.equal(result.exitPrice, 85);
+});
