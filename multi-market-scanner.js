@@ -122,31 +122,37 @@
         !Number.isFinite(receivedAt) || Date.now() - receivedAt > 120000 || receivedAt - Date.now() > 30000) {
       return { expiry, ready: false, reason: "OPTION_CHAIN_DATA_INVALID_OR_STALE" };
     }
-    return { expiry, ready: true, spot, rowCount: payload.data.length, receivedAt: payload.receivedAt };
+    return { expiry: payload.expiry || payload.data[0]?.expiry || expiry, ready: true, spot, rowCount: payload.data.length, receivedAt: payload.receivedAt, rows: payload.data, expectedSpot };
   }
 
   async function fetchOptionStatus(index, expectedSpot) {
-    if (!Number.isFinite(expectedSpot) || expectedSpot <= 0) return "SPOT DATA NOT READY";
+    if (!Number.isFinite(expectedSpot) || expectedSpot <= 0) {
+      return { status: "SPOT DATA NOT READY", chains: [] };
+    }
     const weekly = await Promise.all([
       fetchOptionExpiry(index, "current_week", expectedSpot),
       fetchOptionExpiry(index, "next_week", expectedSpot)
     ]);
-    const currentWeek = weekly[0], nextWeek = weekly[1];
-    if (currentWeek.ready && nextWeek.ready) return "CURRENT + NEXT WEEK READY";
-    const monthly = await Promise.all([
-      fetchOptionExpiry(index, "current_month", expectedSpot),
-      fetchOptionExpiry(index, "next_month", expectedSpot)
-    ]);
-    const currentMonth = monthly[0].ready, nextMonth = monthly[1].ready;
-    if (currentWeek.ready && nextMonth) return "CURRENT WEEK + NEXT MONTH READY";
-    if (currentWeek.ready && currentMonth) return "CURRENT WEEK + MONTH READY";
-    if (currentWeek.ready) return "CURRENT WEEK ONLY";
-    if (nextWeek.ready && nextMonth) return "NEXT WEEK + NEXT MONTH READY";
-    if (nextWeek.ready) return "NEXT WEEK ONLY";
-    if (currentMonth && nextMonth) return "CURRENT + NEXT MONTH READY";
-    if (currentMonth) return "CURRENT MONTH ONLY";
-    if (nextMonth) return "NEXT MONTH ONLY";
-    return "OPTIONS NOT READY";
+    let available = weekly.filter(item => item.ready);
+    let status = available.length === 2 ? "CURRENT + NEXT WEEK READY" :
+      available.length === 1 ? (available[0].expiry === weekly[0].expiry ? "CURRENT WEEK ONLY" : "NEXT WEEK ONLY") : "";
+    if (!available.length) {
+      const monthly = await Promise.all([
+        fetchOptionExpiry(index, "current_month", expectedSpot),
+        fetchOptionExpiry(index, "next_month", expectedSpot)
+      ]);
+      available = monthly.filter(item => item.ready);
+      status = available.length === 2 ? "CURRENT + NEXT MONTH READY" :
+        available.length === 1 ? "MONTHLY EXPIRY ONLY" : "OPTIONS NOT READY";
+    }
+    return {
+      status: status || "OPTIONS NOT READY",
+      chains: available.map(item => ({
+        expiry: item.expiry,
+        expectedSpot: item.expectedSpot,
+        data: item.rows
+      }))
+    };
   }
 
   async function runPool(tasks, concurrency) {
@@ -175,9 +181,9 @@
       const ready = results.filter(item => item.status === "BULLISH BIAS" || item.status === "BEARISH BIAS" || item.status === "SIDEWAYS / MIXED").length;
       const bull = results.filter(item => item.status === "BULLISH BIAS").length;
       const bear = results.filter(item => item.status === "BEARISH BIAS").length;
-      const optionReady = INDEXES.filter(index => { const row = results.find(item => item.index === index); return row && row.optionStatus && !row.optionStatus.includes("NOT READY"); }).length;
+      const optionReady = INDEXES.filter(index => { const row = results.find(item => item.index === index); return row && row.optionStatus && !row.optionStatus.includes("NOT READY"); }).length;\n      const candidates = INDEXES.filter(index => { const row = results.find(item => item.index === index); return row?.signalStatus === "PAPER CANDIDATE"; }).length;
       const futuresReady = INDEXES.filter(index => { const row = results.find(item => item.index === index); return row && row.futuresStatus && row.futuresStatus.includes("VWAP CONFIRM"); }).length;
-      summary.textContent = ready + "/60 feeds validated • " + bull + " bullish bias • " + bear + " bearish bias • " + optionReady + "/6 option-chain feeds • " + futuresReady + "/6 futures VWAP confirmations";
+      summary.textContent = ready + "/60 feeds validated • " + bull + " bullish bias • " + bear + " bearish bias • " + optionReady + "/6 option-chain feeds • " + futuresReady + "/6 futures VWAP confirmations • " + candidates + "/6 validated CE/PE candidates";
     }
     if (!body) return;
     body.replaceChildren();
@@ -220,7 +226,7 @@
           ? fiveMinute.close : null;
         return { index, status: await fetchOptionStatus(index, validSpot) };
       }), 3);
-      const optionMap = new Map(optionStatuses.map(item => [item.index, item.status]));
+      const optionMap = new Map(optionStatuses.map(item => [item.index, item]));
       const futuresStatuses = await runPool(INDEXES.map(index => async () => {
         const fiveMinute = results.find(item => item.index === index && item.interval === 5);
         const spotBias = fiveMinute && ["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(fiveMinute.status)
