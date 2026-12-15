@@ -26,6 +26,11 @@
         bar.low <= Math.min(bar.open, bar.close) && bar.high >= bar.low;
     });
     if (bars.length < 60) return { bias: "DATA NOT READY", rsi: null, close: null, count: bars.length };
+    const latestBarTime = Date.parse(bars[bars.length - 1].timestamp);
+    const maxAgeMs = Math.max(10, Number(interval) * 2) * 60000;
+    if (!Number.isFinite(latestBarTime) || now - latestBarTime > maxAgeMs || latestBarTime > now + 30000) {
+      return { bias: "STALE DATA", rsi: null, close: bars[bars.length - 1].close, count: bars.length };
+    }
     const closes = bars.map(bar => bar.close);
     const e20 = root.MarketMath?.ema(closes, 20);
     const e50 = root.MarketMath?.ema(closes, 50);
@@ -87,6 +92,7 @@
   }
 
   async function fetchOptionStatus(index, expectedSpot) {
+    if (!Number.isFinite(expectedSpot) || expectedSpot <= 0) return "SPOT DATA NOT READY";
     const weekly = await Promise.all([
       fetchOptionExpiry(index, "current_week", expectedSpot),
       fetchOptionExpiry(index, "next_week", expectedSpot)
@@ -132,10 +138,10 @@
     const summary = document.getElementById("multiIndexScanSummary");
     if (status) status.textContent = "LAST SCAN: " + scanAt.toLocaleTimeString();
     if (summary) {
-      const ready = results.filter(item => item.status !== "DATA NOT READY").length;
+      const ready = results.filter(item => item.status === "BULLISH BIAS" || item.status === "BEARISH BIAS" || item.status === "SIDEWAYS / MIXED").length;
       const bull = results.filter(item => item.status === "BULLISH BIAS").length;
       const bear = results.filter(item => item.status === "BEARISH BIAS").length;
-      const optionReady = INDEXES.filter(index => { const row = results.find(item => item.index === index); return row && row.optionStatus && row.optionStatus !== "OPTIONS NOT READY"; }).length;
+      const optionReady = INDEXES.filter(index => { const row = results.find(item => item.index === index); return row && row.optionStatus && row.optionStatus.includes("READY"); }).length;
       summary.textContent = ready + "/60 feeds validated • " + bull + " bullish bias • " + bear + " bearish bias • " + optionReady + "/6 option-chain feeds ready";
     }
     if (!body) return;
