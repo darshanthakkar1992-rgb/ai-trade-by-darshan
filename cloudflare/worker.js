@@ -48,6 +48,45 @@ function subtractCalendarDays(dateString, days) {
   return date.toISOString().slice(0, 10);
 }
 
+
+function parseCsvRows(text) {
+  const lines = String(text || "").replace(/^\uFEFF/, "").split(/\r?\n/).filter(Boolean);
+  if (lines.length < 6) return [];
+  const parseLine = line => {
+    const cells = []; let value = "", quoted = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"' && line[i + 1] === '"' && quoted) { value += '"'; i++; }
+      else if (ch === '"') quoted = !quoted;
+      else if (ch === "," && !quoted) { cells.push(value.trim()); value = ""; }
+      else value += ch;
+    }
+    cells.push(value.trim());
+    return cells;
+  };
+  const headers = parseLine(lines[0]).map(v => v.toLowerCase().replace(/[^a-z]/g, ""));
+  return lines.slice(1).map(line => {
+    const cells = parseLine(line), row = {};
+    headers.forEach((key, i) => { row[key] = cells[i] || ""; });
+    return row;
+  });
+}
+function parseBseConstituents(html) {
+  const source = String(html || "");
+  if (!/INDEX CONSTITUENTS/i.test(source)) return [];
+  const rows = [];
+  const rowRegex = /<tr[^>]*>([\s\S]*?)<\/tr>/gi;
+  let match;
+  while ((match = rowRegex.exec(source))) {
+    const cells = [...match[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)]
+      .map(cell => cell[1].replace(/<[^>]*>/g, " ").replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim());
+    if (cells.length >= 2 && /^\d{5,6}$/.test(cells[1])) {
+      rows.push({ company: cells[0], scripCode: cells[1] });
+    }
+  }
+  return rows;
+}
+
 async function parseInstrumentMasterResponse(response) {
   const bytes = await response.arrayBuffer();
   const view = new Uint8Array(bytes);
@@ -213,6 +252,112 @@ export default {
       }
     }
 
+
+
+    // Official exchange constituent membership + live Upstox quotes.
+    // This endpoint intentionally produces unweighted advance/decline breadth only.
+    if (url.pathname === "/api/index-breadth") {
+      if (!env.UPSTOX_ACCESS_TOKEN) return json({ ok: false, error: "TOKEN_NOT_CONFIGURED" }, 503, headers);
+      const indexId = String(url.searchParams.get("index") || "").toUpperCase();
+      const sources = {
+        NIFTY: { exchange: "NSE", url: "https://nsearchives.nseindia.com/content/indices/ind_nifty50list.csv", file: true },
+        BANKNIFTY: { exchange: "NSE", url: "https://nsearchives.nseindia.com/content/indices/ind_niftybanklist.csv", file: true },
+        FINNIFTY: { exchange: "NSE", url: "https://nsearchives.nseindia.com/content/indices/ind_niftyfinancelist.csv", file: true },
+        MIDCPNIFTY: { exchange: "NSE", url: "https://nsearchives.nseindia.com/content/indices/ind_niftymidcapselectlist.csv", file: true },
+        SENSEX: { exchange: "BSE", url: "https://www.bseindices.com/constituents/code/16", file: false },
+        BANKEX: { exchange: "BSE", url: "https://www.bseindices.com/constituents/code/17", file: false }
+      };
+      const source = sources[indexId];
+      if (!source) return json({ ok: false, error: "UNSUPPORTED_BREADTH_INDEX" }, 400, headers);
+      try {
+        const sourceResponse = await fetch(source.url, {
+          headers: {
+            "Accept": source.file ? "text/csv,text/plain,*/*" : "text/html,*/*",
+            "User-Agent": "Mozilla/5.0 (compatible; AITradeByDarshan/1.0)",
+            "Referer": source.exchange === "NSE" ? "https://www.niftyindices.com/" : "https://www.bseindices.com/"
+          }
+        });
+        if (!sourceResponse.ok) throw new Error("OFFICIAL_CONSTITUENT_SOURCE_HTTP_" + sourceResponse.status);
+        const lastModified = sourceResponse.headers.get("Last-Modified");
+        if (!lastModified || !Number.isFinite(Date.parse(lastModified))) {
+          throw new Error("OFFICIAL_CONSTITUENT_ASOF_NOT_PUBLISHED");
+        }
+        const asOf = new Date(lastModified).toISOString();
+        if (Date.now() - Date.parse(asOf) > 45 * 86400000 || Date.parse(asOf) > Date.now() + 86400000) {
+          throw new Error("OFFICIAL_CONSTITUENT_FILE_STALE");
+        }
+        const body = await sourceResponse.text();
+        let members = [];
+        if (source.file) {
+          const rows = parseCsvRows(body);
+          members = rows.map(row => ({
+            symbol: String(row.symbol || row.tradingsymbol || "").trim().toUpperCase()
+          })).filter(row => row.symbol);
+        } else {
+          if (!/BANKEX/i.test(body) && indexId === "BANKEX") throw new Error("BSE_BANKEX_INDEX_ID_NOT_VERIFIED");
+          const rows = parseBseConstituents(body);
+          members = rows.map(row => ({ symbol: row.scripCode, scripCode: row.scripCode }));
+        }
+        if (members.length < 5 || members.length > 100) throw new Error("OFFICIAL_CONSTITUENT_LIST_INVALID");
+        const masterHeaders = {
+          "Accept": "application/json, text/plain, */*",
+          "User-Agent": "Mozilla/5.0 (compatible; AITradeByDarshan/1.0)",
+          "Referer": "https://upstox.com/developer/api-documentation/instruments/"
+        };
+        let masterRows = null;
+        const masterResponse = await fetch("https://assets.upstox.com/market-quote/instruments/exchange/" + source.exchange + ".json.gz", { headers: masterHeaders });
+        if (!masterResponse.ok) throw new Error("INSTRUMENT_MASTER_UNAVAILABLE");
+        const masterPayload = await parseInstrumentMasterResponse(masterResponse);
+        masterRows = Array.isArray(masterPayload) ? masterPayload : masterPayload?.data;
+        if (!Array.isArray(masterRows)) throw new Error("INVALID_INSTRUMENT_MASTER");
+        const mapped = members.map(member => {
+          const matches = masterRows.filter(row => {
+            if (row.segment !== source.exchange + "_EQ" || typeof row.instrument_key !== "string") return false;
+            if (source.exchange === "NSE") return String(row.trading_symbol || "").toUpperCase() === member.symbol;
+            return String(row.exchange_token || "") === member.scripCode;
+          });
+          return matches.length === 1 ? {
+            symbol: member.symbol, instrumentKey: matches[0].instrument_key
+          } : null;
+        });
+        if (mapped.some(item => !item) || new Set(mapped.map(item => item.symbol)).size !== mapped.length) {
+          throw new Error("CONSTITUENT_INSTRUMENT_MAPPING_INCOMPLETE_OR_AMBIGUOUS");
+        }
+        const keys = mapped.map(item => item.instrumentKey);
+        const quoteUrl = new URL("https://api.upstox.com/v3/market-quote/quotes");
+        quoteUrl.searchParams.set("instrument_key", keys.join(","));
+        const quoteResponse = await fetch(quoteUrl.toString(), {
+          headers: { "Accept": "application/json", "Authorization": "Bearer " + env.UPSTOX_ACCESS_TOKEN }
+        });
+        const quotePayload = await quoteResponse.json().catch(() => ({}));
+        if (!quoteResponse.ok || quotePayload?.status !== "success") throw new Error("LIVE_CONSTITUENT_QUOTES_UNAVAILABLE");
+        const quoteRows = mapped.map(member => {
+          const quoteKey = member.instrumentKey.replace("|", ":");
+          const quote = quotePayload?.data?.[quoteKey];
+          const quoteTime = Date.parse(quote?.timestamp || quote?.last_trade_time || "");
+          const lastPrice = Number(quote?.last_price);
+          const previousClose = Number(quote?.prev_close_price);
+          if (!quote || !Number.isFinite(quoteTime) || Date.now() - quoteTime > 60000 ||
+              quoteTime - Date.now() > 30000 || !Number.isFinite(lastPrice) || lastPrice <= 0 ||
+              !Number.isFinite(previousClose) || previousClose <= 0) return null;
+          return { ...member, lastPrice, previousClose, quoteTimestamp: new Date(quoteTime).toISOString() };
+        });
+        if (quoteRows.some(item => !item)) throw new Error("LIVE_CONSTITUENT_QUOTE_STALE_OR_INCOMPLETE");
+        return json({
+          ok: true, provider: "UPSTOX", index: indexId, exchange: source.exchange,
+          source: source.exchange + "_OFFICIAL_CONSTITUENT_FILE",
+          mode: "UNWEIGHTED_ADVANCE_DECLINE",
+          asOf, receivedAt: new Date().toISOString(),
+          constituents: mapped, quotes: quoteRows
+        }, 200, headers);
+      } catch (error) {
+        return json({
+          ok: false, provider: "UPSTOX", index: indexId,
+          error: "BREADTH_DATA_NOT_READY",
+          details: String(error?.message || error).slice(0, 180)
+        }, 503, headers);
+      }
+    }
 
     // Generic live/history candle feed for any uniquely resolved supported index.
     // Index keys are resolved from the official master; callers cannot inject arbitrary keys.
