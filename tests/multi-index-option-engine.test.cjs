@@ -2,6 +2,7 @@
 
 const assert = require("node:assert/strict");
 require("../market-math.js");
+require("../multi-index-price-action.js");
 require("../multi-index-option-engine.js");
 
 const now = Date.now();
@@ -30,6 +31,7 @@ const bullish = globalThis.MultiIndexOptionEngine.evaluate({
   technical: { status: "BULLISH BIAS" },
   futuresStatus: "BULLISH VWAP CONFIRM",
   spot: 25400,
+  priceAction: { valid: true, side: "BULLISH", level: 25420 },
   chains: [bullishChain]
 });
 assert.equal(bullish.action, "PRELIMINARY_CANDIDATE", JSON.stringify(bullish));
@@ -41,6 +43,7 @@ const bearish = globalThis.MultiIndexOptionEngine.evaluate({
   technical: { status: "BEARISH BIAS" },
   futuresStatus: "BEARISH VWAP CONFIRM",
   spot: 25400,
+  priceAction: { valid: true, side: "BEARISH", level: 25380 },
   chains: [bearishChain]
 });
 assert.equal(bearish.action, "PRELIMINARY_CANDIDATE", JSON.stringify(bearish));
@@ -53,6 +56,14 @@ const noFuture = globalThis.MultiIndexOptionEngine.evaluate({
 });
 assert.equal(noFuture.action, "WAIT");
 assert.equal(noFuture.reason, "FUTURES_CONFIRMATION_MISSING_OR_CONFLICTING");
+
+const noRetest = globalThis.MultiIndexOptionEngine.evaluate({
+  technical: { status: "BULLISH BIAS" }, futuresStatus: "BULLISH VWAP CONFIRM",
+  spot: 25400, priceAction: { valid: false, reason: "BREAKOUT_RETEST_CONFIRMATION_PENDING" },
+  chains: [bullishChain]
+});
+assert.equal(noRetest.action, "WAIT");
+assert.equal(noRetest.reason, "BREAKOUT_RETEST_CONFIRMATION_PENDING");
 
 const mismatch = { ...bullishChain, expectedSpot: 26000 };
 assert.equal(globalThis.MultiIndexOptionEngine.summarizeChain(mismatch).valid, false);
