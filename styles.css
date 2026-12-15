@@ -415,3 +415,9 @@ button:focus-visible, select:focus-visible {
     padding: 8px !important;
   }
 }
+
+
+/* Latest candle OHLC strip */
+.chart-ohlc{display:flex;flex-wrap:wrap;gap:10px 18px;margin-top:10px;padding:10px 12px;background:#10243b;border:1px solid #294563;border-radius:9px;color:#dcecff;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
+.chart-ohlc span{white-space:nowrap}
+.chart-ohlc .ohlc-open{color:#dcecff}.chart-ohlc .ohlc-high{color:#19e65c}.chart-ohlc .ohlc-low{color:#ff6975}.chart-ohlc .ohlc-close{color:#ffd58a}
