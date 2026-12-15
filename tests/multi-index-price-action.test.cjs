@@ -5,7 +5,7 @@ require("../multi-index-price-action.js");
 const analyze = globalThis.MultiIndexPriceAction.analyze;
 
 function candles(side) {
-  const rows = Array.from({ length: 23 }, (_, i) => [
+  const rows = Array.from({ length: 24 }, (_, i) => [
     new Date(Date.UTC(2026, 11, 15, 4, i * 5)).toISOString(), 100, 101, 99, 100, 1000
   ]);
   if (side === "BULLISH") {
