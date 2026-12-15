@@ -269,128 +269,6 @@ function addCandle() {
 
 /* INDICATORS */
 
-function ema(a, n) {
-  if (a.length < n) return null;
-
-  const k = 2 / (n + 1);
-  let v = a.slice(0, n).reduce((x, y) => x + y, 0) / n;
-
-  for (let i = n; i < a.length; i++) {
-    v = a[i] * k + v * (1 - k);
-  }
-
-  return v;
-}
-
-// Wilder RSI: seed with the first n price changes, then use Wilder smoothing.
-function rsi(a, n = 14) {
-  if (a.length <= n) return null;
-
-  let avgGain = 0;
-  let avgLoss = 0;
-
-  for (let i = 1; i <= n; i++) {
-    const change = a[i] - a[i - 1];
-    if (change > 0) avgGain += change;
-    else avgLoss -= change;
-  }
-
-  avgGain /= n;
-  avgLoss /= n;
-
-  for (let i = n + 1; i < a.length; i++) {
-    const change = a[i] - a[i - 1];
-    const gain = Math.max(change, 0);
-    const loss = Math.max(-change, 0);
-    avgGain = ((avgGain * (n - 1)) + gain) / n;
-    avgLoss = ((avgLoss * (n - 1)) + loss) / n;
-  }
-
-  if (avgGain === 0 && avgLoss === 0) return 50;
-  if (avgLoss === 0) return 100;
-  if (avgGain === 0) return 0;
-
-  const rs = avgGain / avgLoss;
-  return 100 - (100 / (1 + rs));
-}
-
-function macd(a) {
-  const f = ema(a, 12);
-  const s = ema(a, 26);
-
-  if (f === null || s === null) return null;
-
-  const line = f - s;
-  const series = [];
-
-  for (let i = 25; i < a.length; i++) {
-    series.push(
-      ema(a.slice(0, i + 1), 12) -
-      ema(a.slice(0, i + 1), 26)
-    );
-  }
-
-  const sig = ema(series, 9);
-
-  return {
-    line,
-    signal: sig,
-    hist: sig === null ? null : line - sig
-  };
-}
-
-// Wilder ADX using smoothed TR, +DM and -DM. Requires enough candles
-// to form 14 DX values and a 14-period ADX seed.
-function adx(period = 14) {
-  if (candles.length < period * 2 + 1) return null;
-
-  const trueRanges = [];
-  const plusDMs = [];
-  const minusDMs = [];
-
-  for (let i = 1; i < candles.length; i++) {
-    const current = candles[i];
-    const previous = candles[i - 1];
-    const upMove = current.high - previous.high;
-    const downMove = previous.low - current.low;
-
-    trueRanges.push(Math.max(
-      current.high - current.low,
-      Math.abs(current.high - previous.close),
-      Math.abs(current.low - previous.close)
-    ));
-    plusDMs.push(upMove > downMove && upMove > 0 ? upMove : 0);
-    minusDMs.push(downMove > upMove && downMove > 0 ? downMove : 0);
-  }
-
-  let smoothedTR = trueRanges.slice(0, period).reduce((a, b) => a + b, 0);
-  let smoothedPlus = plusDMs.slice(0, period).reduce((a, b) => a + b, 0);
-  let smoothedMinus = minusDMs.slice(0, period).reduce((a, b) => a + b, 0);
-  const dxValues = [];
-
-  for (let i = period - 1; i < trueRanges.length; i++) {
-    if (i >= period) {
-      smoothedTR = smoothedTR - (smoothedTR / period) + trueRanges[i];
-      smoothedPlus = smoothedPlus - (smoothedPlus / period) + plusDMs[i];
-      smoothedMinus = smoothedMinus - (smoothedMinus / period) + minusDMs[i];
-    }
-
-    const plusDI = smoothedTR ? 100 * smoothedPlus / smoothedTR : 0;
-    const minusDI = smoothedTR ? 100 * smoothedMinus / smoothedTR : 0;
-    const denominator = plusDI + minusDI;
-    dxValues.push(denominator ? 100 * Math.abs(plusDI - minusDI) / denominator : 0);
-  }
-
-  if (dxValues.length < period) return null;
-
-  let adxValue = dxValues.slice(0, period).reduce((a, b) => a + b, 0) / period;
-  for (let i = period; i < dxValues.length; i++) {
-    adxValue = ((adxValue * (period - 1)) + dxValues[i]) / period;
-  }
-
-  return adxValue;
-}
-
 function futureVolumeMetrics() {
   if (!isLiveMode || !futureFeedConnected || futureCandles.length < 2 || !candles.length) {
     return { vwap: null, volumeAvailable: false, volumeOK: false, basis: null, status: "WAITING FOR FUTURES DATA" };
@@ -504,12 +382,12 @@ function indicators() {
       totalVolume += volume;
     }
     return {
-      e9: ema(closes, 9),
-      e20: ema(closes, 20),
-      e50: ema(closes, 50),
-      rsi: rsi(closes),
-      macd: macd(closes),
-      adx: adx(14),
+      e9: MarketMath.ema(closes, 9),
+      e20: MarketMath.ema(closes, 20),
+      e50: MarketMath.ema(closes, 50),
+      rsi: MarketMath.rsi(closes),
+      macd: MarketMath.macd(closes),
+      adx: MarketMath.adx(candles, 14),
       vwap: totalVolume > 0 ? pv / totalVolume : null,
       volumeAvailable,
       volumeOK: volumeAvailable && volumes[volumes.length - 1] > averageVolume,
@@ -520,12 +398,12 @@ function indicators() {
 
   const futures = futureVolumeMetrics();
   return {
-    e9: ema(closes, 9),
-    e20: ema(closes, 20),
-    e50: ema(closes, 50),
-    rsi: rsi(closes),
-    macd: macd(closes),
-    adx: adx(14),
+    e9: MarketMath.ema(closes, 9),
+    e20: MarketMath.ema(closes, 20),
+    e50: MarketMath.ema(closes, 50),
+    rsi: MarketMath.rsi(closes),
+    macd: MarketMath.macd(closes),
+    adx: MarketMath.adx(candles, 14),
     vwap: futures.vwap,
     volumeAvailable: futures.volumeAvailable,
     volumeOK: futures.volumeOK,
