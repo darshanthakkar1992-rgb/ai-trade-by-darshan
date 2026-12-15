@@ -771,7 +771,6 @@ function updateLiveAnalysis() {
     optionChain: optionChainSnapshot,
     heavyweights: heavyweightSnapshot || { available: false, confirmedSide: null }
   });
-  liveAnalysisResult = result;
   let selectedOption = null;
   if (result.action === "PAPER_CANDIDATE") {
     const selection = MarketMath.selectOptionContract(optionChainSnapshot?.rows || [], result.side, optionChainSnapshot?.spot);
@@ -786,6 +785,9 @@ function updateLiveAnalysis() {
   } else {
     renderOptionBuyerCandidate(null, "WAIT • NO CONFIRMED DIRECTION", result.reasons.join(" • "));
   }
+  // Store the final action after option-contract validation; never expose an
+  // underlying-only candidate as an actionable option-buy candidate.
+  liveAnalysisResult = result;
   const side = result.side;
   if (result.action === "PAPER_CANDIDATE" && latest &&
       latest.timestamp !== lastPaperEntryCandleTime) {
