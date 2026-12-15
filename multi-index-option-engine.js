@@ -77,7 +77,7 @@
       return { action: "WAIT", reason: "OPTION_DELTA_OUTSIDE_0_30_TO_0_70" };
     }
     return {
-      action: "PAPER_CANDIDATE",
+      action: "PRELIMINARY_CANDIDATE",
       side,
       optionType: side === "BULLISH" ? "CE" : "PE",
       contract,
@@ -87,8 +87,9 @@
         put: directional.reduce((sum, item) => sum + item.putOiChange, 0)
       },
       expiriesCompared: [...new Set(directional.map(item => item.expiry))],
-      reason: contract.greeksAvailable ? "TECHNICAL + FUTURES + PCR + CHANGE IN OI + LIQUIDITY CONFIRMED" :
-        "CONFIRMED; GREEKS NOT PROVIDED BY FEED"
+      reason: contract.greeksAvailable
+        ? "PRELIMINARY ONLY • KEY-LEVEL RETEST AND INDEX BREADTH CONFIRMATION STILL REQUIRED"
+        : "PRELIMINARY ONLY • GREEKS, KEY-LEVEL RETEST AND INDEX BREADTH CONFIRMATION STILL REQUIRED"
     };
   }
 
