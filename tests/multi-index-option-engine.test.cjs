@@ -62,7 +62,7 @@ const mixedExpiry = { ...bullishChain, data: bullishChain.data.map((row, i) =>
 assert.equal(globalThis.MultiIndexOptionEngine.summarizeChain(mixedExpiry).reason, "OPTION_EXPIRY_MISMATCH");
 
 const missingOi = { ...bullishChain, data: bullishChain.data.map((row, i) =>
-  i < 6 ? row : { ...row, call: { ...row.call, previousOi: 0 } }) };
+  i < 5 ? { ...row, call: { ...row.call, previousOi: 0 } } : row) };
 assert.equal(globalThis.MultiIndexOptionEngine.summarizeChain(missingOi).reason, "CHANGE_IN_OI_DATA_NOT_READY");
 
 console.log("Multi-index option engine tests passed.");
