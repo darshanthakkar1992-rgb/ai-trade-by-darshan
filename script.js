@@ -139,7 +139,7 @@ function restorePaperState() {
       ["BULLISH", "BEARISH"].includes(position.side) &&
       [position.entry, position.target, position.stopLoss].every(value => Number.isFinite(Number(value))) &&
       Number(position.entry) > 0 && Number(position.target) > 0 && Number(position.stopLoss) > 0 &&
-      Number.isFinite(entryTime) && entryDay === today;
+      Number.isFinite(entryTime) && entryTime <= Date.now() + 30000 && Date.now() - entryTime <= 5 * 24 * 60 * 60 * 1000;
     if (valid) {
       activePaperTrade = position;
       lastPaperEntryCandleTime = saved.lastPaperEntryCandleTime || position.entryTime;
@@ -539,6 +539,33 @@ function updateLiveAnalysis() {
   // All live indicators and paper exits use exchange-confirmed completed candles only.
   const x = indicators(completedCandles);
 
+  // Reconcile an earlier open paper position against its final official candle before any new entry.
+  if (activePaperTrade && latest) {
+    const entryDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(activePaperTrade.entryTime));
+    const todayDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(now));
+    if (entryDay !== todayDay) {
+      const priorSession = completedCandles.filter(c => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(c.timestamp)) === entryDay);
+      const finalBar = priorSession[priorSession.length - 1];
+      const finalParts = finalBar ? indiaTimeParts(new Date(finalBar.timestamp)) : null;
+      if (finalBar && finalParts && finalParts.hour === 15 && finalParts.minute === 25) {
+        const recovered = { exitPrice: finalBar.close, reason: "SESSION_RECOVERY", detail: "Recovered at the prior session final completed 5-minute candle close." };
+        recordPaperTrade(activePaperTrade, recovered);
+        activePaperTrade = null;
+        persistPaperState();
+        $("mainEvent").textContent = "PAPER SESSION RECOVERED";
+        $("mainMessage").textContent = "PREVIOUS SESSION CLOSED • NO OVERNIGHT PAPER POSITION";
+        $("mainDetail").textContent = "Previous session reconciled at its final official candle close. Review the Paper Trading Journal for the recorded result.";
+        setDashboardStatus("UPSTOX ANALYTICS", "LIVE 5-MIN SPOT + FUTURES", "SESSION RECOVERED • NO ORDER", "#ffb52e");
+        return;
+      }
+      $("mainEvent").textContent = "PREVIOUS PAPER SESSION • RECOVERY PENDING";
+      $("mainMessage").textContent = "NO NEW ENTRY • VERIFY FINAL SESSION CANDLE";
+      $("mainDetail").textContent = "An earlier paper position is held safely until its final official 5-minute candle can be verified. No new paper trade will be created.";
+      setDashboardStatus("UPSTOX ANALYTICS", "SESSION RECOVERY", "NO NEW ENTRY • WAITING FOR VERIFIED DATA", "#ffb52e");
+      return;
+    }
+  }
+
   // Never present a paper position as actively monitored when completed exchange data is stale.
   // Keep the position saved, but wait for a fresh completed candle before evaluating any exit.
   if (activePaperTrade && !completedDataFresh) {
@@ -554,7 +581,12 @@ function updateLiveAnalysis() {
 
   // Monitor an existing paper position once per newly completed exchange candle.
   if (activePaperTrade && latest && latest.timestamp !== activePaperTrade.lastEvaluatedAt) {
-    const exit = MarketMath.evaluatePaperExit(activePaperTrade, latest, x);
+    const nowParts = indiaTimeParts(new Date(now));
+    const latestParts = indiaTimeParts(new Date(latest.timestamp));
+    const latestDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(latest.timestamp));
+    const todayDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(now));
+    const isFinalSessionCandle = nowParts.hour * 60 + nowParts.minute >= 930 && latestDay === todayDay && latestParts.hour === 15 && latestParts.minute === 25;
+    const exit = MarketMath.evaluatePaperExit(activePaperTrade, latest, x, { marketClosed: isFinalSessionCandle });
     activePaperTrade.lastEvaluatedAt = latest.timestamp;
     activePaperTrade.adverseBars = exit.adverseBars;
     if (exit.action === "EXIT") {
@@ -564,7 +596,9 @@ function updateLiveAnalysis() {
       lastPaperEntryCandleTime = latest.timestamp;
       persistPaperState();
       const label = exit.reason === "TARGET" ? "TARGET HIT" :
-        exit.reason === "STOP_LOSS" ? "STOP LOSS HIT" : "EARLY EXIT";
+        exit.reason === "STOP_LOSS" ? "STOP LOSS HIT" :
+        exit.reason === "MARKET_CLOSE" ? "MARKET CLOSE" :
+        exit.reason === "SESSION_RECOVERY" ? "SESSION RECOVERY" : "EARLY EXIT";
       const bull = closedTrade.side === "BULLISH";
       $("ceStatus").textContent = bull ? label : "WAIT";
       $("peStatus").textContent = bull ? "WAIT" : label;
@@ -582,6 +616,7 @@ function updateLiveAnalysis() {
 
   // Never replace or re-enter while a paper position is being monitored.
   if (activePaperTrade) {
+    if (latest) { activePaperTrade.lastKnownPrice = Number(latest.close); activePaperTrade.lastKnownAt = latest.timestamp; }
     persistPaperState();
     const bull = activePaperTrade.side === "BULLISH";
     $("mainEvent").textContent = "PAPER POSITION • MONITORING";
@@ -612,7 +647,9 @@ function updateLiveAnalysis() {
       stopLoss: result.stopLoss,
       entryTime: latest.timestamp,
       lastEvaluatedAt: latest.timestamp,
-      adverseBars: 0
+      adverseBars: 0,
+      lastKnownPrice: result.entry,
+      lastKnownAt: latest.timestamp
     };
     lastPaperEntryCandleTime = latest.timestamp;
     persistPaperState();
