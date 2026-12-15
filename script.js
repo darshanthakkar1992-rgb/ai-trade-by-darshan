@@ -406,6 +406,7 @@ function futureVolumeMetrics() {
 
   const timeGap = Math.abs(futureTime - spotTime);
   const marketOpen = isIndianMarketSession(new Date());
+  const activeBucketTime = currentFiveMinuteBucket(new Date()).getTime();
   const feedAge = Date.now() - futureTime;
   const fresh = timeGap <= 5 * 60 * 1000 && (!marketOpen || (feedAge >= -5 * 60 * 1000 && feedAge <= 10 * 60 * 1000));
   if (!fresh) {
@@ -419,7 +420,11 @@ function futureVolumeMetrics() {
   let commonFuture = null;
   let commonSpot = null;
   for (let i = futureCandles.length - 1; i >= 0; i--) {
-    const match = spotByTime.get(Date.parse(futureCandles[i].timestamp));
+    const candidateTime = Date.parse(futureCandles[i].timestamp);
+    // Use the latest completed common candle for basis conversion, not two
+    // asynchronous in-progress bars whose closes may be sampled at different moments.
+    if (marketOpen && candidateTime >= activeBucketTime) continue;
+    const match = spotByTime.get(candidateTime);
     if (match) {
       commonFuture = futureCandles[i];
       commonSpot = match;
@@ -454,7 +459,6 @@ function futureVolumeMetrics() {
   const sessionCandles = futureCandles.filter(row => String(row.timestamp || "").slice(0, 10) === sessionDate);
   // Compare a completed 5-minute candle with the prior 20 completed candles.
   // Comparing an in-progress candle against full candles biases volume downward.
-  const activeBucketTime = currentFiveMinuteBucket(new Date()).getTime();
   const completedSessionCandles = marketOpen
     ? sessionCandles.filter(row => Date.parse(row.timestamp) < activeBucketTime)
     : sessionCandles;
@@ -1852,7 +1856,11 @@ async function refreshLiveCandles() {
     // Only preserve the currently forming sampled bar. Once a 5-minute bucket
     // closes, the next official Upstox candle response is the source of truth;
     // never overwrite completed exchange OHLC with an old sampled LTP value.
-    const sampledBars = candles.filter(c => c.localLive && c.provisional && c.timestamp);
+    const activeBucketTime = currentFiveMinuteBucket(new Date()).getTime();
+    const sampledBars = isIndianMarketSession(new Date())
+      ? candles.filter(c => c.localLive && c.provisional && c.timestamp &&
+          Date.parse(c.timestamp) === activeBucketTime)
+      : [];
     const candleByTime = new Map(uniqueCandles.map(c => [Date.parse(c.timestamp), c]));
     for (const sampled of sampledBars) {
       const sampledTime = Date.parse(sampled.timestamp);
