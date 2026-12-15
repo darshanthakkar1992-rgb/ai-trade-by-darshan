@@ -6,13 +6,15 @@ This folder contains the read-only Cloudflare Worker source for the app.
 - The app remains **SIGNAL ONLY**. There are no order-placement routes.
 - Never put an Upstox token in GitHub, browser JavaScript, HTML, or chat.
 - Store it only as the Cloudflare Worker secret `UPSTOX_ACCESS_TOKEN`.
-- The Worker returns market quotes only; it does not generate a BUY/SELL recommendation by itself.
+- The Worker returns market data only; it does not generate a BUY/SELL recommendation or place orders.
 
 ## Routes
 - `GET /` or `GET /health`: server/provider/token-configuration status (never returns the token).
 - `GET /api/status`: same status payload.
 - `GET /api/ltp?instrument_key=NSE_INDEX%7CNifty%2050`: read-only Upstox LTP V3 proxy.
-- `GET /api/candles?instrument_key=NSE_INDEX%7CNifty%2050&interval=5`: read-only current-day intraday candle proxy (1–300 minute interval).
+- `GET /api/candles?instrument_key=NSE_INDEX%7CNifty%2050&interval=5`: read-only historical/intraday candle proxy (1–300 minute interval).
+- `GET /api/market-feed/authorize`: returns a one-time Upstox Market Data Feed V3 WebSocket URL; the access token stays inside the Worker.
+- `GET /api/option-chain?underlying=NIFTY&expiry=current_week`: read-only NIFTY option-chain snapshot with strike-wise CE/PE OI, previous OI, volume, LTP and PCR. Supported expiry values: `current_week`, `next_week`, `far_week`, `current_month`, `next_month`, `far_month`, or `YYYY-MM-DD`.
 - `OPTIONS`: CORS preflight.
 
 The Worker accepts up to 100 comma-separated instrument keys per request. Use exact instrument keys from the current Upstox instrument master; do not guess index keys.
@@ -23,6 +25,8 @@ The Worker accepts up to 100 comma-separated instrument keys per request. Use ex
 3. Deploy the Worker source from `cloudflare/worker.js` to that Worker.
 4. Check `/health`. Expected: `status: SERVER RUNNING`, `provider: UPSTOX`, `marketData: TOKEN_CONFIGURED`, `trading: SIGNAL ONLY`.
 5. Test one confirmed instrument key through `/api/ltp`. A valid response has `ok: true` and Upstox quote data.
+6. Test `/api/market-feed/authorize`; it should return `ok: true` and a one-time `wss://` URL. Never share or reuse the URL.
+7. Test `/api/option-chain?underlying=NIFTY&expiry=current_week`; it should return `ok: true`, a real expiry date, and non-empty strike rows.
 
 If Upstox approval/token generation is still pending, leave the secret unset. The Worker will report `NOT_CONFIGURED` and will not fabricate prices.
 
@@ -32,3 +36,10 @@ If Upstox approval/token generation is still pending, leave the secret unset. Th
 
 ## Important next engineering step
 The current PWA chart and indicators are still synthetic-demo logic. After the server is deployed and a real feed is verified, implement a separate live-data adapter and construct five-minute candles from timestamped live ticks. Keep demo and live data paths isolated, and do not enable live signals until real-data handling, market hours, stale-feed detection, and exit logic have been tested.
+
+
+## Current implementation notes
+- The browser uses Upstox Market Data Feed V3 over WebSocket and Protobuf. It falls back to the existing quote polling path if the WebSocket is not connected, and retries a disconnected socket.
+- The NIFTY option-chain panel refreshes every 30 seconds. The total PCR shown is total Put OI divided by total Call OI. Highest-OI strikes are reference levels only, not guaranteed support/resistance.
+- NIFTY index feed does not provide traded volume in the same way as an equity/derivative contract. Do not fabricate index volume or claim a volume-based VWAP is valid when the source volume is zero.
+- GitHub Pages deployment does not deploy this Worker. Deploy `cloudflare/worker.js` separately in Cloudflare Workers & Pages. Live WebSocket and option-chain data must be tested after that deployment.
