@@ -387,6 +387,19 @@
     </table>
   </div>
   <p style="font-size:10px;color:#9eb6ce;margin:8px 0 0">*ΔOI is current OI minus previous OI returned by Upstox. PCR is calculated from total put OI / total call OI. Highest OI strikes are reference levels, not guaranteed support/resistance.</p>
+  <div id="optionBuyerPanel" style="margin-top:12px;padding:12px;background:#081b30;border:1px solid #34516e;border-radius:10px">
+    <div style="font-size:12px;color:#9eb6ce;font-weight:900;letter-spacing:.5px">OPTION BUYER ENGINE • PAPER ONLY</div>
+    <strong id="optionBuyerStatus" style="display:block;margin-top:7px;color:#ffb52e">WAIT • OPTION CONTRACT VALIDATION PENDING</strong>
+    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px">
+      <div><small style="color:#9eb6ce">SELECTED CONTRACT</small><strong id="optionBuyerContract" style="display:block;color:#fff">--</strong></div>
+      <div><small style="color:#9eb6ce">EXPIRY</small><strong id="optionBuyerExpiry" style="display:block;color:#fff">--</strong></div>
+      <div><small style="color:#9eb6ce">BID / ASK</small><strong id="optionBuyerBidAsk" style="display:block;color:#fff">--</strong></div>
+      <div><small style="color:#9eb6ce">PREMIUM LTP</small><strong id="optionBuyerPremium" style="display:block;color:#fff">--</strong></div>
+      <div><small style="color:#9eb6ce">SPREAD</small><strong id="optionBuyerSpread" style="display:block;color:#fff">--</strong></div>
+      <div><small style="color:#9eb6ce">VOLUME / OI</small><strong id="optionBuyerLiquidity" style="display:block;color:#fff">--</strong></div>
+    </div>
+    <p id="optionBuyerReason" style="margin:9px 0 0;color:#ffd58a;font-size:11px">A CE/PE contract will be shown only when strike, premium, bid/ask and liquidity checks pass.</p>
+  </div>
   <div style="margin-top:12px;padding:10px;background:#10243b;border-radius:8px"><small style="color:#9eb6ce">NIFTY TOP-10 HEAVYWEIGHT CONFIRMATION</small><strong id="heavyweightStatus" style="display:block;color:#fff">WAITING</strong><small id="heavyweightBreadth" style="color:#9eb6ce">--</small></div>
 </section>
 
