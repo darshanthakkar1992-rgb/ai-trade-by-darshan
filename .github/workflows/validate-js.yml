@@ -1,4 +1,5 @@
 name: Validate JavaScript
+# Risk-gated multi-index scanner verification
 
 on:
   push:
