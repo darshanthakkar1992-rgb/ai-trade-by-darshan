@@ -95,5 +95,84 @@
     return value;
   }
 
-  return { ema, rsi, macd, adx };
+  // Conservative 5-minute signal gate. Missing confirmations always produce WAIT.
+  function evaluateLiveSetup(input = {}) {
+    const reasons = [];
+    const bars = Array.isArray(input.candles) ? input.candles : [];
+    const ind = input.indicators || {};
+    const oi = input.optionChain || null;
+    const hw = input.heavyweights || null;
+    const now = Number(input.now) || Date.now();
+    const add = message => { if (!reasons.includes(message)) reasons.push(message); };
+
+    if (bars.length < 60) add("Need at least 60 completed 5-minute candles");
+    if (bars.some(bar => bar.provisional || bar.localLive)) add("Only exchange-confirmed completed candles are allowed");
+    const last = bars[bars.length - 1];
+    if (!last || !Number.isFinite(Date.parse(last.timestamp)) || now - Date.parse(last.timestamp) > 10 * 60 * 1000) {
+      add("Spot candle data is stale or unavailable");
+    }
+    if (![ind.e9, ind.e20, ind.e50, ind.rsi, ind.adx, ind.vwap].every(Number.isFinite) ||
+        !ind.macd || !Number.isFinite(ind.macd.hist)) add("Indicator warm-up / data incomplete");
+    if (ind.vwap == null || !ind.volumeAvailable || !ind.volumeOK) add("Futures volume / VWAP confirmation unavailable");
+    if (!oi || !Number.isFinite(oi.pcr) || !Number.isFinite(oi.callDelta) ||
+        !Number.isFinite(oi.putDelta) || !Number.isFinite(Date.parse(oi.receivedAt)) ||
+        now - Date.parse(oi.receivedAt) > 120000 || now < Date.parse(oi.receivedAt) - 30000) {
+      add("Option-chain OI / PCR snapshot missing or stale");
+    } else if (last && Number.isFinite(oi.spot) && Math.abs(oi.spot - last.close) / last.close > 0.005) {
+      add("Option-chain spot reference does not match NIFTY spot");
+    }
+    if (!hw || hw.available !== true || !["BULLISH", "BEARISH"].includes(hw.confirmedSide)) {
+      add("NIFTY heavyweight-stock confirmation feed is not connected");
+    }
+
+    if (reasons.length) return { action: "WAIT", side: null, reasons, entry: null, target: null, stopLoss: null };
+
+    const bullishTrend = ind.e9 > ind.e20 && ind.e20 > ind.e50 &&
+      last.close > ind.vwap && ind.rsi >= 53 && ind.rsi <= 68 &&
+      ind.macd.hist > 0 && ind.adx >= 18;
+    const bearishTrend = ind.e9 < ind.e20 && ind.e20 < ind.e50 &&
+      last.close < ind.vwap && ind.rsi <= 47 && ind.rsi >= 32 &&
+      ind.macd.hist < 0 && ind.adx >= 18;
+
+    const prior = bars.slice(-14, -2);
+    const breakout = bars[bars.length - 2];
+    const resistance = prior.length ? Math.max(...prior.map(bar => bar.high)) : NaN;
+    const support = prior.length ? Math.min(...prior.map(bar => bar.low)) : NaN;
+    const tolerance = last.close * 0.0015;
+    const bullRetest = Number.isFinite(resistance) &&
+      breakout.close > resistance && last.low <= resistance + tolerance &&
+      last.close > resistance && last.close > last.open;
+    const bearRetest = Number.isFinite(support) &&
+      breakout.close < support && last.high >= support - tolerance &&
+      last.close < support && last.close < last.open;
+
+    const oiBullish = oi.pcr >= 1.05 && oi.putDelta > oi.callDelta;
+    const oiBearish = oi.pcr <= 0.95 && oi.callDelta > oi.putDelta;
+    const side = bullishTrend && bullRetest && oiBullish && hw.confirmedSide === "BULLISH"
+      ? "BULLISH"
+      : bearishTrend && bearRetest && oiBearish && hw.confirmedSide === "BEARISH"
+        ? "BEARISH" : null;
+
+    if (!side) {
+      if (!bullishTrend && !bearishTrend) add("Trend / momentum confirmations conflict");
+      if (!bullRetest && !bearRetest) add("Breakout + retest + confirmation candle not found");
+      if (!oiBullish && !oiBearish) add("Option-chain OI does not confirm direction");
+      if (side === null && hw.confirmedSide !== "BULLISH" && hw.confirmedSide !== "BEARISH") add("Heavyweight direction is neutral");
+      return { action: "WAIT", side: null, reasons, entry: null, target: null, stopLoss: null };
+    }
+
+    const entry = last.close;
+    const recent = bars.slice(-3);
+    const stopLoss = side === "BULLISH"
+      ? Math.min(...recent.map(bar => bar.low))
+      : Math.max(...recent.map(bar => bar.high));
+    const risk = Math.abs(entry - stopLoss);
+    if (!Number.isFinite(risk) || risk <= 0 || risk / entry > 0.01) {
+      return { action: "WAIT", side: null, reasons: ["Risk distance is invalid or exceeds 1%"], entry: null, target: null, stopLoss: null };
+    }
+    const target = side === "BULLISH" ? entry + risk * 1.5 : entry - risk * 1.5;
+    return { action: "PAPER_CANDIDATE", side, reasons: [], entry, target, stopLoss };
+  }
+
+  return { ema, rsi, macd, adx, evaluateLiveSetup };
 });
