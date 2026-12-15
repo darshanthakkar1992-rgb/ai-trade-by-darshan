@@ -34,6 +34,8 @@ let tickCount = 0;
 let isLiveMode = false;
 let tickTimer = null;
 let liveTimer = null;
+let liveQuoteTimer = null;
+let liveQuoteInFlight = false;
 let liveConnected = false;
 let liveRefreshInFlight = false;
 let lastLivePollAt = null;
@@ -1138,6 +1140,7 @@ function stopDemoTimer() {
 
 function switchToDemo() {
   if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
+  if (liveQuoteTimer) { clearInterval(liveQuoteTimer); liveQuoteTimer = null; }
   liveConnected = false;
   isLiveMode = false;
   paused = false;
@@ -1169,6 +1172,87 @@ function switchToDemo() {
   if ($("settingsBtn")) $("settingsBtn").textContent = "⚙";
 
   startDemoTimer();
+}
+
+function currentFiveMinuteBucket(date = new Date()) {
+  const bucket = new Date(date);
+  bucket.setMinutes(Math.floor(bucket.getMinutes() / 5) * 5, 0, 0);
+  return bucket;
+}
+
+function isIndianMarketSession(date = new Date()) {
+  const day = date.getDay();
+  const minutes = date.getHours() * 60 + date.getMinutes();
+  return day >= 1 && day <= 5 && minutes >= 9 * 60 + 15 && minutes < 15 * 60 + 30;
+}
+
+async function refreshLiveQuote() {
+  if (!isLiveMode || liveQuoteInFlight || indexName !== "NIFTY" || timeframeMinutes !== 5) return;
+  liveQuoteInFlight = true;
+  try {
+    const response = await fetch(
+      LIVE_API + "/api/ltp?instrument_key=NSE_INDEX%7CNifty%2050",
+      { cache: "no-store" }
+    );
+    if (!response.ok) throw new Error("LTP HTTP " + response.status);
+    const payload = await response.json();
+    const quote = payload?.data?.data?.["NSE_INDEX:Nifty 50"];
+    const ltp = Number(quote?.last_price);
+    if (!payload.ok || payload.provider !== "UPSTOX" || !Number.isFinite(ltp) || ltp <= 0) {
+      throw new Error("Invalid Upstox LTP response");
+    }
+
+    const now = new Date();
+    lastLivePollAt = now;
+    liveConnected = true;
+    price = ltp;
+
+    // Only construct a provisional sampled bar during regular Indian market hours.
+    // It is not an exchange tick-by-tick OHLC candle; official candle history replaces it.
+    if (isIndianMarketSession(now)) {
+      const bucket = currentFiveMinuteBucket(now);
+      const bucketTime = bucket.toISOString();
+      const last = candles[candles.length - 1];
+      if (!last || Date.parse(last.timestamp) <= bucket.getTime()) {
+        if (last && last.timestamp === bucketTime) {
+          last.high = Math.max(last.high, ltp);
+          last.low = Math.min(last.low, ltp);
+          last.close = ltp;
+        } else {
+          candles.push({
+            timestamp: bucketTime,
+            open: ltp,
+            high: ltp,
+            low: ltp,
+            close: ltp,
+            volume: 0,
+            provisional: true
+          });
+        }
+        candles = candles.slice(-110);
+      }
+    }
+
+    const previousClose = Number(quote?.cp);
+    if (Number.isFinite(previousClose) && previousClose > 0) startPrice = previousClose;
+    updateMarket(indicators());
+    const quoteTime = now.toLocaleTimeString();
+    $("indexPrice").textContent = money(ltp);
+    $("coverageNiftyPrice").textContent = money(ltp);
+    $("lastUpdate").textContent = quoteTime;
+    $("liveLastUpdate").textContent = quoteTime;
+    $("indexChange").textContent = "UPSTOX LIVE LTP • SAMPLE-BUILT CANDLE • VOLUME UNAVAILABLE";
+    $("mainDetail").textContent = "Live quote " + money(ltp) + " • sampled 5-minute candle • last quote: " + quoteTime + ". Official OHLC is refreshed separately; signals remain disabled.";
+    $("liveConnectionState").textContent = "CONNECTED • LTP POLLING";
+    $("liveDataReceived").textContent = candles.length + " CANDLES • LTP UPDATED";
+    $("coverageNiftyState").textContent = "LTP polling • provisional 5-min bar";
+    drawChart();
+  } catch (error) {
+    $("liveConnectionState").textContent = "LTP UPDATE ERROR • RETRYING";
+    $("mainDetail").textContent = "Live quote update failed: " + String(error?.message || error).slice(0, 180);
+  } finally {
+    liveQuoteInFlight = false;
+  }
 }
 
 async function refreshLiveCandles() {
@@ -1341,7 +1425,10 @@ function switchToLive() {
   $("dataSourceStatus").textContent = "UPSTOX ANALYTICS • CONNECTING";
   $("chartStatus").textContent = "CONNECTING";
   refreshLiveCandles();
+  refreshLiveQuote();
   liveTimer = setInterval(refreshLiveCandles, 60000);
+  if (liveQuoteTimer) clearInterval(liveQuoteTimer);
+  liveQuoteTimer = setInterval(refreshLiveQuote, 5000);
 }
 
 /* TIMEFRAME */
