@@ -240,7 +240,7 @@ export default {
       try {
         const target = supportedIndexes[indexId];
         const cache = typeof caches !== "undefined" ? caches.default : null;
-        const cacheKey = new Request("https://ai-trade-by-darshan.internal/instrument-master-v2");
+        const cacheKey = new Request("https://ai-trade-by-darshan.internal/instrument-master-v2-" + target.exchange);
         let masterPayload = null;
         if (cache) {
           const cached = await cache.match(cacheKey);
