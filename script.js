@@ -935,8 +935,6 @@ function drawChart() {
       '<span class="ohlc-change">' + signedDelta + (candlePercent === null ? '' : ' (' + (candlePercent > 0 ? '+' : '') + candlePercent.toFixed(2) + '%)') + '</span>';
 
     // Candle movement and the immediately preceding candle's key levels.
-    const currentIndex = candles.length - 1;
-    const previousOhlc = currentIndex > 0 ? candles[currentIndex - 1] : null;
     const currentMove = Number(latestOhlc.close) - Number(latestOhlc.open);
     const previousCloseMove = previousOhlc
       ? Number(latestOhlc.close) - Number(previousOhlc.close)
