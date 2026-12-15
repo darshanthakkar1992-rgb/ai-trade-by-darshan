@@ -65,7 +65,8 @@
       return { action: "WAIT", reason: "SPOT_REFERENCE_MISMATCH" };
     }
     const priceAction = input.priceAction;
-    if (!priceAction?.valid || priceAction.side !== side) {
+    if (!priceAction?.valid || priceAction.side !== side ||
+        ![priceAction.entry, priceAction.stopLoss, priceAction.target, priceAction.riskPct, priceAction.rewardRisk].every(Number.isFinite)) {
       return { action: "WAIT", reason: priceAction?.reason || "PRICE_ACTION_RETEST_NOT_CONFIRMED" };
     }
     const selection = root.MarketMath?.selectOptionContract(rows, side, spot, {
@@ -92,9 +93,13 @@
       },
       expiriesCompared: [...new Set(directional.map(item => item.expiry))],
       priceActionLevel: priceAction.level,
+      underlyingPlan: {
+        entry: priceAction.entry, stopLoss: priceAction.stopLoss, target: priceAction.target,
+        riskPct: priceAction.riskPct, rewardRisk: priceAction.rewardRisk
+      },
       reason: contract.greeksAvailable
-        ? "PRELIMINARY ONLY • KEY-LEVEL RETEST AND INDEX BREADTH CONFIRMATION STILL REQUIRED"
-        : "PRELIMINARY ONLY • GREEKS, KEY-LEVEL RETEST AND INDEX BREADTH CONFIRMATION STILL REQUIRED"
+        ? "PRELIMINARY ONLY • COMPLETED-CANDLE RETEST + RISK CHECK PASSED; INDEX CONSTITUENT BREADTH CONFIRMATION STILL REQUIRED"
+        : "PRELIMINARY ONLY • GREEKS UNAVAILABLE; COMPLETED-CANDLE RETEST + RISK CHECK PASSED; INDEX CONSTITUENT BREADTH CONFIRMATION STILL REQUIRED"
     };
   }
 
