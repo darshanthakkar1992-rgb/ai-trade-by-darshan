@@ -390,6 +390,26 @@
   <div style="margin-top:12px;padding:10px;background:#10243b;border-radius:8px"><small style="color:#9eb6ce">NIFTY TOP-10 HEAVYWEIGHT CONFIRMATION</small><strong id="heavyweightStatus" style="display:block;color:#fff">WAITING</strong><small id="heavyweightBreadth" style="color:#9eb6ce">--</small></div>
 </section>
 
+<section class="panel" id="paperJournalPanel" style="margin:12px 0;padding:14px;border:1px solid #294563;border-radius:12px;background:#0b1e33">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+    <h2 style="margin:0;font-size:15px;color:#d8eaff">PAPER TRADING JOURNAL</h2>
+    <strong style="font-size:11px;color:#ffb52e">LOCAL DEVICE HISTORY • NO REAL ORDERS</strong>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0">
+    <div style="background:#10243b;padding:9px;border-radius:8px"><small style="color:#9eb6ce">CLOSED TRADES</small><strong id="paperTradeCount" style="display:block;color:#fff">0</strong></div>
+    <div style="background:#10243b;padding:9px;border-radius:8px"><small style="color:#9eb6ce">WIN RATE</small><strong id="paperWinRate" style="display:block;color:#fff">--</strong></div>
+    <div style="background:#10243b;padding:9px;border-radius:8px"><small style="color:#9eb6ce">NET POINTS*</small><strong id="paperNetPoints" style="display:block;color:#fff">--</strong></div>
+    <div style="background:#10243b;padding:9px;border-radius:8px"><small style="color:#9eb6ce">WINS • LOSSES</small><strong id="paperWinLoss" style="display:block;color:#fff">--</strong></div>
+  </div>
+  <div style="overflow-x:auto">
+    <table style="width:100%;border-collapse:collapse;font-size:11px;color:#d8eaff;text-align:right">
+      <thead><tr style="color:#9eb6ce"><th>EXIT TIME</th><th>SIDE</th><th>ENTRY → EXIT</th><th>REASON</th><th>POINTS*</th></tr></thead>
+      <tbody id="paperJournalRows"><tr><td colspan="5" style="text-align:center;padding:12px">No completed paper trades recorded yet.</td></tr></tbody>
+    </table>
+  </div>
+  <p style="font-size:10px;color:#9eb6ce;margin:8px 0 0">*Underlying NIFTY index points only; excludes option premium, brokerage, taxes, slippage and position sizing. History is stored in this browser only and is not synced across devices.</p>
+</section>
+
 <section class="panel" id="indicatorLearningPanel" style="margin:12px 0;padding:14px;border:1px solid #294563;border-radius:12px;background:#0b1e33">
   <h2 style="margin:0 0 6px;font-size:15px;color:#d8eaff">INDICATOR LEARNING PANEL</h2>
   <p style="margin:0 0 12px;color:#a9c0da;font-size:11px">Indicator readings use the selected data mode. Live signals remain disabled until required data is available.</p>
