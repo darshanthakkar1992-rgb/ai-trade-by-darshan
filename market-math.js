@@ -273,5 +273,60 @@
     return { action: "PAPER_CANDIDATE", side, reasons: [], entry, target, stopLoss };
   }
 
-  return { ema, rsi, macd, adx, evaluateLiveSetup, evaluatePaperExit, heavyweightConfirmation };
+  // Select a liquid, near-the-money option contract only when executable quote data exists.
+  function selectOptionContract(rows, side, spot, options = {}) {
+    if (!Array.isArray(rows) || !["BULLISH", "BEARISH"].includes(side) ||
+        !Number.isFinite(Number(spot)) || Number(spot) <= 0) {
+      return { available: false, reason: "Option selection inputs are invalid" };
+    }
+    const maxSpreadPct = Number.isFinite(options.maxSpreadPct) ? options.maxSpreadPct : 3;
+    const maxStrikeDistancePct = Number.isFinite(options.maxStrikeDistancePct) ? options.maxStrikeDistancePct : 1.25;
+    const candidates = [];
+    for (const row of rows) {
+      const strike = Number(row?.strikePrice);
+      const leg = side === "BULLISH" ? row?.call : row?.put;
+      const ltp = Number(leg?.ltp), bid = Number(leg?.bidPrice), ask = Number(leg?.askPrice);
+      const volume = Number(leg?.volume), oi = Number(leg?.oi);
+      const bidQty = Number(leg?.bidQty), askQty = Number(leg?.askQty);
+      const instrumentKey = leg?.instrumentKey;
+      if (!instrumentKey || !Number.isFinite(strike) || strike <= 0 ||
+          ![ltp,bid,ask,volume,oi,bidQty,askQty].every(Number.isFinite) ||
+          ltp <= 0 || bid <= 0 || ask < bid || volume <= 0 || oi <= 0 ||
+          bidQty <= 0 || askQty <= 0) continue;
+      const spreadPct = ((ask - bid) / ((ask + bid) / 2)) * 100;
+      const strikeDistancePct = Math.abs(strike - Number(spot)) / Number(spot) * 100;
+      if (!Number.isFinite(spreadPct) || spreadPct > maxSpreadPct ||
+          strikeDistancePct > maxStrikeDistancePct) continue;
+      // Prefer a near-ATM strike, then tighter spread and stronger traded volume.
+      const score = strikeDistancePct * 10 + spreadPct * 2 - Math.log10(volume + 1) * 0.15;
+      candidates.push({ instrumentKey, strikePrice: strike, optionType: side === "BULLISH" ? "CE" : "PE",
+        ltp, bidPrice: bid, askPrice: ask, bidQty, askQty, volume, oi,
+        previousOi: Number(leg.previousOi) || 0, spreadPct, strikeDistancePct, score,
+        expiry: row.expiry || null });
+    }
+    candidates.sort((a,b) => a.score - b.score);
+    if (!candidates.length) {
+      return { available: false, reason: "No near-ATM option has valid bid/ask, volume and open interest" };
+    }
+    return { available: true, contract: candidates[0], candidatesChecked: candidates.length };
+  }
+
+  function evaluateOptionPremiumExit(position, premium, options = {}) {
+    const entry = Number(position?.entryPremium);
+    const target = Number(position?.targetPremium);
+    const stopLoss = Number(position?.stopLossPremium);
+    const ltp = Number(premium);
+    if (!position || ![entry,target,stopLoss,ltp].every(Number.isFinite) ||
+        entry <= 0 || target <= 0 || stopLoss <= 0 || ltp <= 0) {
+      return { action: "HOLD", reason: null, detail: "Option premium quote is invalid" };
+    }
+    if (ltp <= stopLoss) return { action: "EXIT", reason: "STOP_LOSS", exitPremium: ltp };
+    if (ltp >= target) return { action: "EXIT", reason: "TARGET", exitPremium: ltp };
+    if (options.underlyingReversal === true) {
+      return { action: "EXIT", reason: "EARLY_EXIT", exitPremium: ltp };
+    }
+    return { action: "HOLD", reason: null, exitPremium: ltp };
+  }
+
+  return { ema, rsi, macd, adx, evaluateLiveSetup, evaluatePaperExit, evaluateOptionPremiumExit, selectOptionContract, heavyweightConfirmation };
 });
