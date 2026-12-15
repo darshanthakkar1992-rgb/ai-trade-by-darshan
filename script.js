@@ -897,7 +897,7 @@ function updateIndicatorPanel(x) {
   setIndicatorText("indVolume", !x.volumeAvailable ? "UNAVAILABLE" : (x.volumeOK ? "ABOVE AVG" : "AT / BELOW AVG"));
   setIndicatorText("indDataType", isLiveMode ? "SPOT + FUTURES" : "SYNTHETIC DEMO");
   const futuresStatus = x.futuresStatus || (futureFeedConnected ? "WAITING FOR SPOT ALIGNMENT" : "WAITING FOR FUTURES DATA");
-  setIndicatorText("futureFeedStatus", futureFeedConnected ? "CONNECTED • " + futuresStatus : (futureFeedError ? "ERROR • " + futureFeedError : "WAITING"));
+  setIndicatorText("futureFeedStatus", !isLiveMode ? "DEMO SYNTHETIC VOLUME" : (futureFeedConnected ? "CONNECTED • " + futuresStatus : (futureFeedError ? "ERROR • " + futureFeedError : "WAITING")));
   setIndicatorText("futureFeedInstrument", futureInstrumentKey || "--");
   setIndicatorText("futureFeedLastUpdate", futureReceivedAt ? new Date(futureReceivedAt).toLocaleTimeString() : "--");
   setIndicatorText("futureFeedCandles", futureCandles.length ? futureCandles.length + " CANDLES • " + futureCandles.filter(c => c.volume > 0).length + " WITH VOLUME" : "--");
