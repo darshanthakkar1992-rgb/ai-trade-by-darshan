@@ -628,7 +628,7 @@ function updateLiveAnalysis() {
 
   // Never present a paper position as actively monitored when completed exchange data is stale.
   // Keep the position saved, but wait for a fresh completed candle before evaluating any exit.
-  if (activePaperTrade && !completedDataFresh) {
+  if (activePaperTrade && !activePaperTrade.optionType && !completedDataFresh) {
     $("mainEvent").textContent = "PAPER MONITOR PAUSED • DATA STALE";
     $("mainMessage").textContent = "OPEN PAPER POSITION • WAITING FOR FRESH DATA";
     $("mainDetail").textContent = "Entry " + money(activePaperTrade.entry) +
