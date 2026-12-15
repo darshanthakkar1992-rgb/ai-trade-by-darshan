@@ -74,7 +74,7 @@ test("live setup produces a paper candidate only when every confirmation agrees"
       receivedAt: new Date(now).toISOString(), spot: 100.8 },
     heavyweights: { available: true, confirmedSide: "BULLISH" }
   });
-  assert.equal(result.action, "PAPER_CANDIDATE");
+  assert.equal(result.action, "PAPER_CANDIDATE", JSON.stringify(result));
   assert.equal(result.side, "BULLISH");
   assert.ok(result.target > result.entry);
   assert.ok(result.stopLoss < result.entry);
