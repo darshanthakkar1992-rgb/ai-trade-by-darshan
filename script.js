@@ -909,6 +909,21 @@ function drawChart() {
     ctx.textAlign = "left"; return;
   }
 
+  // Show the latest candle's OHLC values below the chart.
+  const latestOhlc = candles[candles.length - 1];
+  const ohlcPanel = document.getElementById("chartOhlc");
+  if (ohlcPanel && latestOhlc) {
+    const fmt = value => Number(value).toLocaleString("en-IN", {
+      minimumFractionDigits: 2, maximumFractionDigits: 2
+    });
+    ohlcPanel.innerHTML =
+      '<span class="ohlc-open">O: ' + fmt(latestOhlc.open) + '</span>' +
+      '<span class="ohlc-high">H: ' + fmt(latestOhlc.high) + '</span>' +
+      '<span class="ohlc-low">L: ' + fmt(latestOhlc.low) + '</span>' +
+      '<span class="ohlc-close">C: ' + fmt(latestOhlc.close) + '</span>' +
+      '<span>' + (latestOhlc.provisional ? 'LIVE • PROVISIONAL' : 'CANDLE DATA') + '</span>';
+  }
+
   const L = 8;
   const R = 58;
   const T = 12;
