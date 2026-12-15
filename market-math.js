@@ -281,8 +281,16 @@
     }
     const maxSpreadPct = Number.isFinite(options.maxSpreadPct) ? options.maxSpreadPct : 3;
     const maxStrikeDistancePct = Number.isFinite(options.maxStrikeDistancePct) ? options.maxStrikeDistancePct : 1.25;
+    const now = Number.isFinite(options.now) ? options.now : Date.now();
+    const today = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit"
+    }).format(new Date(now));
     const candidates = [];
     for (const row of rows) {
+      // Avoid expiry-day and expired contracts: paper quotes near expiry can be
+      // unusually unstable and the contract may stop trading before monitoring.
+      const expiryDate = typeof row?.expiry === "string" ? row.expiry.slice(0, 10) : "";
+      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(expiryDate) || expiryDate <= today) continue;
       const strike = Number(row?.strikePrice);
       const leg = side === "BULLISH" ? row?.call : row?.put;
       const ltp = Number(leg?.ltp), bid = Number(leg?.bidPrice), ask = Number(leg?.askPrice);
@@ -306,7 +314,7 @@
     }
     candidates.sort((a,b) => a.score - b.score);
     if (!candidates.length) {
-      return { available: false, reason: "No near-ATM option has valid bid/ask, volume and open interest" };
+      return { available: false, reason: "No future-dated near-ATM option has valid bid/ask, volume and open interest" };
     }
     return { available: true, contract: candidates[0], candidatesChecked: candidates.length };
   }
