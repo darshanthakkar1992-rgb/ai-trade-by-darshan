@@ -103,6 +103,25 @@ function resetConfirmation() {
 
 /* DASHBOARD STATUS */
 
+function updateLiveScopeControls() {
+  const live = isLiveMode;
+  const timeframeSelect = $("timeframe");
+  const indexSelect = $("indexSelect");
+
+  if (timeframeSelect) {
+    for (const option of timeframeSelect.options) {
+      option.disabled = live && Number(option.value) !== 5;
+    }
+    if (live) timeframeSelect.value = "5";
+  }
+  if (indexSelect) {
+    for (const option of indexSelect.options) {
+      option.disabled = live && option.value !== "NIFTY";
+    }
+    if (live) indexSelect.value = "NIFTY";
+  }
+}
+
 function setDashboardStatus(source, chart, scenario, scenarioColor) {
   if ($("dataSourceStatus")) $("dataSourceStatus").textContent = source;
   if ($("chartStatus")) $("chartStatus").textContent = chart;
@@ -1348,6 +1367,7 @@ function switchToDemo() {
   liveWsConnected = false;
   liveConnected = false;
   isLiveMode = false;
+  updateLiveScopeControls();
   paused = false;
   $("headerMode").textContent = "🎓 DEMO MODE";
   $("modeStatus").textContent = "DEMO CONNECTED • SYNTHETIC DATA";
@@ -1446,6 +1466,10 @@ function updateFromWebSocketTick(ltp, timestamp) {
   $("liveLastUpdate").textContent = timeText;
   $("indexChange").textContent = "UPSTOX WEBSOCKET • LIVE TICKS • INDEX VOLUME UNAVAILABLE";
   $("liveConnectionState").textContent = "CONNECTED • WEBSOCKET V3";
+  $("modeStatus").textContent = "UPSTOX ANALYTICS • LIVE CONNECTED";
+  $("modeStatus").className = "mode-status live";
+  $("dataSourceStatus").textContent = "UPSTOX ANALYTICS";
+  $("chartStatus").textContent = "LIVE 5-MIN SPOT + FUTURES";
   $("liveDataReceived").textContent = candles.length + " CANDLES • LIVE TICK";
   $("coverageNiftyState").textContent = "WebSocket V3 • live tick";
   $("mainDetail").textContent = "Upstox WebSocket tick " + money(ltp) + " • " + timeText + ". Provisional 5-minute bar; official OHLC refreshes separately. Index volume is not supplied.";
@@ -1884,6 +1908,9 @@ async function refreshLiveCandles() {
 
 function switchToLive() {
   isLiveMode = true;
+  indexName = "NIFTY";
+  timeframeMinutes = 5;
+  updateLiveScopeControls();
   stopDemoTimer();
   if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
   if (liveQuoteTimer) { clearInterval(liveQuoteTimer); liveQuoteTimer = null; }
