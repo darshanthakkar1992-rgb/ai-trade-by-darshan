@@ -19,15 +19,23 @@
     if (spots.some(value => Math.abs(value - spot) / spot > 0.002)) {
       return { valid: false, reason: "OPTION_CHAIN_SPOT_INCONSISTENT" };
     }
-    if (Math.abs(spot - Number(chain.expectedSpot)) / spot > 0.005) {
+    const expectedSpot = Number(chain.expectedSpot);
+    if (!Number.isFinite(expectedSpot) || expectedSpot <= 0 || Math.abs(spot - expectedSpot) / spot > 0.005) {
       return { valid: false, reason: "OPTION_CHAIN_SPOT_MISMATCH" };
     }
     const callOi = rows.reduce((sum, row) => sum + Math.max(0, Number(row.call?.oi) || 0), 0);
     const putOi = rows.reduce((sum, row) => sum + Math.max(0, Number(row.put?.oi) || 0), 0);
-    const callOiChange = rows.reduce((sum, row) => sum +
-      ((Number(row.call?.oi) || 0) - (Number(row.call?.previousOi) || 0)), 0);
-    const putOiChange = rows.reduce((sum, row) => sum +
-      ((Number(row.put?.oi) || 0) - (Number(row.put?.previousOi) || 0)), 0);
+    const oiRows = rows.filter(row => {
+      const values = [row.call?.oi, row.call?.previousOi, row.put?.oi, row.put?.previousOi].map(Number);
+      return values.every(value => Number.isFinite(value) && value > 0);
+    });
+    if (oiRows.length < Math.max(3, Math.ceil(rows.length * 0.5))) {
+      return { valid: false, reason: "CHANGE_IN_OI_DATA_NOT_READY" };
+    }
+    const callOiChange = oiRows.reduce((sum, row) =>
+      sum + (Number(row.call.oi) - Number(row.call.previousOi)), 0);
+    const putOiChange = oiRows.reduce((sum, row) =>
+      sum + (Number(row.put.oi) - Number(row.put.previousOi)), 0);
     if (callOi <= 0 || putOi <= 0) return { valid: false, reason: "OPTION_OI_NOT_READY" };
     const pcr = putOi / callOi;
     if (!Number.isFinite(pcr) || pcr <= 0) return { valid: false, reason: "OPTION_PCR_NOT_READY" };
