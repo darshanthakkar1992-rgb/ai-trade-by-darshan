@@ -1171,7 +1171,8 @@ function switchToDemo() {
 
   if ($("settingsBtn")) $("settingsBtn").textContent = "⚙";
 
-  startDemoTimer();
+  // Open in read-only LIVE mode by default; users can switch to DEMO manually.
+switchToLive();
 }
 
 function currentFiveMinuteBucket(date = new Date()) {
