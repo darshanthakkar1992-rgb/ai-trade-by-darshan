@@ -10,6 +10,7 @@ on:
       - "multi-market-config.js"
       - "multi-market-scanner.js"
       - "tests/multi-market-config.test.cjs"
+      - "tests/multi-market-scanner.test.cjs"
       - "tests/market-math.test.cjs"
       - ".github/workflows/validate-js.yml"
   pull_request:
