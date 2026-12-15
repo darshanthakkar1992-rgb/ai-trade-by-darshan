@@ -123,7 +123,7 @@
   }
 
   // Paper-position exit evaluator. Called once per completed 5-minute candle.
-  function evaluatePaperExit(position, candle, indicators = {}) {
+  function evaluatePaperExit(position, candle, indicators = {}, options = {}) {
     if (!position || !candle || !["BULLISH", "BEARISH"].includes(position.side)) {
       return { action: "HOLD", reason: null, adverseBars: Number(position?.adverseBars) || 0 };
     }
@@ -145,6 +145,11 @@
     } else {
       if (high >= stopLoss) return { action: "EXIT", reason: "STOP_LOSS", exitPrice: stopLoss, adverseBars: 0, detail: "Stop-loss level touched." };
       if (low <= target) return { action: "EXIT", reason: "TARGET", exitPrice: target, adverseBars: 0, detail: "Target level touched." };
+    }
+
+    if (options.marketClosed === true) {
+      return { action: "EXIT", reason: "MARKET_CLOSE", exitPrice: close, adverseBars: 0,
+        detail: "Market session ended; position closed at the last completed candle close." };
     }
 
     const macdHist = Number(indicators.macd?.hist);
