@@ -371,7 +371,7 @@ function futureVolumeMetrics() {
 }
 
 function indicators(sourceCandles = candles) {
-  const dataCandles = Array.isArray(sourceCandles) ? sourceCandles : dataCandles;
+  const dataCandles = Array.isArray(sourceCandles) ? sourceCandles : candles;
   const closes = dataCandles.map(x => x.close);
 
   // Preserve the educational simulator's own synthetic-volume calculations.
@@ -386,7 +386,7 @@ function indicators(sourceCandles = candles) {
     const sessionDate = latest?.timestamp ? String(latest.timestamp).slice(0, 10) : null;
     const sessionCandles = sessionDate
       ? dataCandles.filter(row => String(row.timestamp || "").slice(0, 10) === sessionDate)
-      : candles;
+      : dataCandles;
     let pv = 0;
     let totalVolume = 0;
     for (const row of sessionCandles) {
