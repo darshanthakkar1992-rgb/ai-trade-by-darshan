@@ -1689,6 +1689,7 @@ function stopDemoTimer() {
 /* MODE SWITCH */
 
 function switchToDemo() {
+  if (window.MultiIndexScanner) window.MultiIndexScanner.stop();
   // Preserve any open paper position while demo mode pauses live monitoring.
   if (activePaperTrade) persistPaperState();
   activePaperTrade = null;
@@ -2167,6 +2168,7 @@ async function refreshOptionChain() {
 }
 
 function switchToLive() {
+  if (window.MultiIndexScanner) window.MultiIndexScanner.start();
   activePaperTrade = null;
   lastPaperEntryCandleTime = null;
   restorePaperState();
