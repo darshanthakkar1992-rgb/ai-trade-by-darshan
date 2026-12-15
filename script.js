@@ -46,6 +46,7 @@ let lastWsTickAt = 0;
 let wsWatchdogTimer = null;
 let optionChainTimer = null;
 let optionChainInFlight = false;
+let optionChainSnapshot = null;
 let futureCandleTimer = null;
 let futureCandleInFlight = false;
 let futureCandles = [];
@@ -410,6 +411,42 @@ function indicators() {
     futuresStatus: futures.status,
     futuresBasis: futures.basis
   };
+}
+
+/* LIVE SIGNAL READINESS — PAPER ONLY */
+function updateLiveAnalysis() {
+  if (!isLiveMode) return;
+  const now = Date.now();
+  const activeBucket = currentFiveMinuteBucket(new Date()).getTime();
+  const completedCandles = candles.filter(c =>
+    !c.provisional && !c.localLive &&
+    Number.isFinite(Date.parse(c.timestamp)) &&
+    (!isIndianMarketSession(new Date()) || Date.parse(c.timestamp) < activeBucket)
+  );
+  const result = MarketMath.evaluateLiveSetup({
+    now,
+    candles: completedCandles,
+    indicators: indicators(),
+    optionChain: optionChainSnapshot,
+    // Heavyweight constituent feed is deliberately marked unavailable until
+    // its own authenticated quotes, freshness checks and breadth rules exist.
+    heavyweights: { available: false, confirmedSide: null }
+  });
+  const side = result.side;
+  $("mainEvent").textContent = "LIVE ANALYSIS • " + (result.action === "PAPER_CANDIDATE" ? "PAPER CANDIDATE" : "WAIT");
+  $("mainMessage").textContent = result.action === "PAPER_CANDIDATE"
+    ? (side === "BULLISH" ? "BUY SETUP • CALL (PAPER)" : "SELL SETUP • PUT (PAPER)")
+    : "NO ENTRY • VALIDATION / CONFIRMATION PENDING";
+  $("mainDetail").textContent = result.action === "PAPER_CANDIDATE"
+    ? "Entry " + money(result.entry) + " • Target " + money(result.target) + " • SL " + money(result.stopLoss) + " • Paper candidate only; no orders."
+    : result.reasons.join(" • ");
+  if (result.action !== "PAPER_CANDIDATE") {
+    $("ceStatus").textContent = "WAIT • VALIDATION";
+    $("peStatus").textContent = "WAIT • VALIDATION";
+    $("ceEntry").textContent = $("ceTarget").textContent = $("ceSL").textContent = "--";
+    $("peEntry").textContent = $("peTarget").textContent = $("peSL").textContent = "--";
+    setDashboardStatus("UPSTOX ANALYTICS", "LIVE 5-MIN SPOT + FUTURES", "NO ENTRY • " + (result.reasons[0] || "WAITING"), "#ffb52e");
+  }
 }
 
 /* EDUCATIONAL SIGNAL */
@@ -852,6 +889,7 @@ function updateMarket(x) {
   $("lastUpdate").textContent = new Date().toLocaleTimeString();
   $("monitorStatus").textContent = isLiveMode ? (liveConnected ? "Upstox candle feed" : "Live feed unavailable") : (paused ? "Paused" : "Demo monitoring");
 
+  if (isLiveMode) updateLiveAnalysis();
   updateScenarioStatus();
 }
 
@@ -1247,6 +1285,7 @@ function switchToDemo() {
   if (optionChainTimer) { clearInterval(optionChainTimer); optionChainTimer = null; }
   if (futureCandleTimer) { clearInterval(futureCandleTimer); futureCandleTimer = null; }
   futureCandles = [];
+  optionChainSnapshot = null;
   futureFeedConnected = false;
   futureFeedError = null;
   futureInstrumentKey = null;
@@ -1597,6 +1636,15 @@ async function refreshOptionChain() {
     const callOi = rows.reduce((sum, row) => sum + row.call.oi, 0);
     const putOi = rows.reduce((sum, row) => sum + row.put.oi, 0);
     const pcr = callOi > 0 ? putOi / callOi : null;
+    const nearCallDelta = near.reduce((sum, row) => sum + (row.call.oi - row.call.previousOi), 0);
+    const nearPutDelta = near.reduce((sum, row) => sum + (row.put.oi - row.put.previousOi), 0);
+    optionChainSnapshot = {
+      pcr,
+      callDelta: nearCallDelta,
+      putDelta: nearPutDelta,
+      spot,
+      receivedAt: payload.receivedAt
+    };
     $("optionChainStatus").textContent = "LIVE SNAPSHOT • " + (payload.expiry || "CURRENT WEEK");
     $("optionChainPcr").textContent = Number.isFinite(pcr) ? pcr.toFixed(2) : "--";
     $("optionChainCallOi").textContent = callOi.toLocaleString("en-IN");
@@ -1625,8 +1673,10 @@ async function refreshOptionChain() {
       body.appendChild(tr);
     }
     $("optionChainUpdated").textContent = new Date(payload.receivedAt || Date.now()).toLocaleTimeString();
+    updateLiveAnalysis();
   } catch (error) {
     // Do not leave an old successful snapshot looking current after a failed refresh.
+    optionChainSnapshot = null;
     $("optionChainStatus").textContent = "OPTION CHAIN UNAVAILABLE";
     $("optionChainPcr").textContent = "--";
     $("optionChainCallOi").textContent = "--";
@@ -1635,6 +1685,7 @@ async function refreshOptionChain() {
     $("optionChainSupport").textContent = "--";
     $("optionChainRows").replaceChildren();
     $("optionChainUpdated").textContent = String(error?.message || error).slice(0, 90);
+    updateLiveAnalysis();
   } finally {
     optionChainInFlight = false;
   }
