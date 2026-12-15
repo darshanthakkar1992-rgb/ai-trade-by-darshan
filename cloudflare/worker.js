@@ -73,6 +73,116 @@ export default {
       }, 200, headers);
     }
 
+    // One-time Upstox V3 WebSocket authorization URL. The access token never reaches the browser.
+    if (url.pathname === "/api/market-feed/authorize") {
+      if (!env.UPSTOX_ACCESS_TOKEN) {
+        return json({ ok: false, provider: "UPSTOX", error: "TOKEN_NOT_CONFIGURED" }, 503, headers);
+      }
+      try {
+        const upstream = await fetch("https://api.upstox.com/v3/feed/market-data-feed/authorize", {
+          method: "GET",
+          headers: {
+            "Accept": "application/json",
+            "Authorization": "Bearer " + env.UPSTOX_ACCESS_TOKEN
+          }
+        });
+        const body = await upstream.json().catch(() => ({}));
+        const socketUrl = body?.data?.authorized_redirect_uri;
+        if (!upstream.ok || typeof socketUrl !== "string" || !socketUrl.startsWith("wss://")) {
+          return json({
+            ok: false,
+            provider: "UPSTOX",
+            upstreamStatus: upstream.status,
+            error: "UPSTOX_FEED_AUTHORIZATION_FAILED",
+            details: body
+          }, upstream.ok ? 502 : upstream.status, headers);
+        }
+        return json({
+          ok: true,
+          provider: "UPSTOX",
+          feed: "V3",
+          authorizedRedirectUri: socketUrl,
+          oneTime: true,
+          receivedAt: new Date().toISOString()
+        }, 200, headers);
+      } catch {
+        return json({ ok: false, provider: "UPSTOX", error: "UPSTREAM_UNAVAILABLE" }, 502, headers);
+      }
+    }
+
+    // NIFTY option-chain snapshot. Relative expiry keywords roll forward automatically.
+    if (url.pathname === "/api/option-chain") {
+      if (!env.UPSTOX_ACCESS_TOKEN) {
+        return json({ ok: false, provider: "UPSTOX", error: "TOKEN_NOT_CONFIGURED" }, 503, headers);
+      }
+      const underlying = url.searchParams.get("underlying") || "NIFTY";
+      const instrumentKey = underlying === "NIFTY" ? "NSE_INDEX|Nifty 50" : null;
+      const expiry = url.searchParams.get("expiry") || "current_week";
+      const validExpiry = /^(current_week|next_week|far_week|current_month|next_month|far_month|\\d{4}-\\d{2}-\\d{2})$/.test(expiry);
+      if (!instrumentKey || !validExpiry) {
+        return json({ ok: false, error: "INVALID_OPTION_CHAIN_PARAMETERS", supportedUnderlying: ["NIFTY"] }, 400, headers);
+      }
+      try {
+        const upstreamUrl = new URL("https://api.upstox.com/v2/option/chain");
+        upstreamUrl.searchParams.set("instrument_key", instrumentKey);
+        upstreamUrl.searchParams.set("expiry_date", expiry);
+        const upstream = await fetch(upstreamUrl.toString(), {
+          method: "GET",
+          headers: {
+            "Accept": "application/json",
+            "Authorization": "Bearer " + env.UPSTOX_ACCESS_TOKEN
+          }
+        });
+        const body = await upstream.json().catch(() => ({}));
+        if (!upstream.ok || body?.status !== "success" || !Array.isArray(body?.data)) {
+          return json({
+            ok: false,
+            provider: "UPSTOX",
+            upstreamStatus: upstream.status,
+            error: "UPSTOX_OPTION_CHAIN_REQUEST_FAILED",
+            details: body
+          }, upstream.ok ? 502 : upstream.status, headers);
+        }
+        const rows = body.data.map(row => ({
+          expiry: row.expiry,
+          strikePrice: Number(row.strike_price),
+          underlyingSpotPrice: Number(row.underlying_spot_price),
+          pcr: Number(row.pcr),
+          call: {
+            instrumentKey: row.call_options?.instrument_key || null,
+            ltp: Number(row.call_options?.market_data?.ltp) || 0,
+            volume: Number(row.call_options?.market_data?.volume) || 0,
+            oi: Number(row.call_options?.market_data?.oi) || 0,
+            previousOi: Number(row.call_options?.market_data?.prev_oi) || 0
+          },
+          put: {
+            instrumentKey: row.put_options?.instrument_key || null,
+            ltp: Number(row.put_options?.market_data?.ltp) || 0,
+            volume: Number(row.put_options?.market_data?.volume) || 0,
+            oi: Number(row.put_options?.market_data?.oi) || 0,
+            previousOi: Number(row.put_options?.market_data?.prev_oi) || 0
+          }
+        })).filter(row => Number.isFinite(row.strikePrice));
+        const totalCallOi = rows.reduce((sum, row) => sum + row.call.oi, 0);
+        const totalPutOi = rows.reduce((sum, row) => sum + row.put.oi, 0);
+        return json({
+          ok: true,
+          provider: "UPSTOX",
+          underlying,
+          expiry: rows[0]?.expiry || expiry,
+          receivedAt: new Date().toISOString(),
+          totals: {
+            callOi: totalCallOi,
+            putOi: totalPutOi,
+            pcr: totalCallOi > 0 ? totalPutOi / totalCallOi : null
+          },
+          data: rows
+        }, 200, headers);
+      } catch {
+        return json({ ok: false, provider: "UPSTOX", error: "UPSTREAM_UNAVAILABLE" }, 502, headers);
+      }
+    }
+
     if (url.pathname === "/api/candles") {
       if (!env.UPSTOX_ACCESS_TOKEN) {
         return json({ ok: false, provider: "UPSTOX", error: "TOKEN_NOT_CONFIGURED" }, 503, headers);
