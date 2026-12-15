@@ -370,21 +370,22 @@ function futureVolumeMetrics() {
   };
 }
 
-function indicators() {
-  const closes = candles.map(x => x.close);
+function indicators(sourceCandles = candles) {
+  const dataCandles = Array.isArray(sourceCandles) ? sourceCandles : dataCandles;
+  const closes = dataCandles.map(x => x.close);
 
   // Preserve the educational simulator's own synthetic-volume calculations.
   if (!isLiveMode) {
-    const volumes = candles.map(x => Number(x.volume) || 0);
+    const volumes = dataCandles.map(x => Number(x.volume) || 0);
     const recentVolumes = volumes.slice(-20);
     const volumeAvailable = recentVolumes.length === 20 && recentVolumes.every(v => v > 0);
     const averageVolume = volumeAvailable
       ? recentVolumes.reduce((sum, value) => sum + value, 0) / recentVolumes.length
       : null;
-    const latest = candles[candles.length - 1];
+    const latest = dataCandles[dataCandles.length - 1];
     const sessionDate = latest?.timestamp ? String(latest.timestamp).slice(0, 10) : null;
     const sessionCandles = sessionDate
-      ? candles.filter(row => String(row.timestamp || "").slice(0, 10) === sessionDate)
+      ? dataCandles.filter(row => String(row.timestamp || "").slice(0, 10) === sessionDate)
       : candles;
     let pv = 0;
     let totalVolume = 0;
@@ -400,7 +401,7 @@ function indicators() {
       e50: MarketMath.ema(closes, 50),
       rsi: MarketMath.rsi(closes),
       macd: MarketMath.macd(closes),
-      adx: MarketMath.adx(candles, 14),
+      adx: MarketMath.adx(dataCandles, 14),
       vwap: totalVolume > 0 ? pv / totalVolume : null,
       volumeAvailable,
       volumeOK: volumeAvailable && volumes[volumes.length - 1] > averageVolume,
@@ -436,7 +437,8 @@ function updateLiveAnalysis() {
     (!isIndianMarketSession(new Date()) || Date.parse(c.timestamp) < activeBucket)
   );
   const latest = completedCandles[completedCandles.length - 1];
-  const x = indicators();
+  // All live indicators and paper exits use exchange-confirmed completed candles only.
+  const x = indicators(completedCandles);
 
   // Monitor an existing paper position once per newly completed exchange candle.
   if (activePaperTrade && latest && latest.timestamp !== activePaperTrade.lastEvaluatedAt) {
