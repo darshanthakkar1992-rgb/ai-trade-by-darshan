@@ -3,7 +3,7 @@
   "id": "./",
   "name": "AI TRADE BY DARSHAN",
   "short_name": "AI TRADE",
-  "description": "Synthetic Educational Signal Dashboard",
+  "description": "Read-only Upstox market data dashboard with experimental indicators",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
