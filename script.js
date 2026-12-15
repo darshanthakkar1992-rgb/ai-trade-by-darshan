@@ -1212,7 +1212,7 @@ async function refreshLiveQuote() {
     if (isIndianMarketSession(now)) {
       const bucket = currentFiveMinuteBucket(now);
       const bucketTime = bucket.toISOString();
-      let liveBar = candles.find(c => c.timestamp === bucketTime);
+      let liveBar = candles.find(c => Date.parse(c.timestamp) === bucket.getTime());
       const latest = candles[candles.length - 1];
 
       if (!liveBar && (!latest || Date.parse(latest.timestamp) < bucket.getTime())) {
@@ -1322,16 +1322,17 @@ async function refreshLiveCandles() {
     // refresh arrives. Otherwise the 60-second history poll can erase the
     // candle being built from the latest Upstox LTP samples.
     const sampledBars = candles.filter(c => c.provisional && c.timestamp);
-    const candleByTime = new Map(uniqueCandles.map(c => [c.timestamp, c]));
+    const candleByTime = new Map(uniqueCandles.map(c => [Date.parse(c.timestamp), c]));
     for (const sampled of sampledBars) {
-      const official = candleByTime.get(sampled.timestamp);
+      const sampledTime = Date.parse(sampled.timestamp);
+      const official = candleByTime.get(sampledTime);
       if (official) {
         official.high = Math.max(official.high, sampled.high);
         official.low = Math.min(official.low, sampled.low);
         official.close = sampled.close;
         official.provisional = true;
       } else {
-        candleByTime.set(sampled.timestamp, { ...sampled });
+        candleByTime.set(sampledTime, { ...sampled });
       }
     }
     candles = Array.from(candleByTime.values())
