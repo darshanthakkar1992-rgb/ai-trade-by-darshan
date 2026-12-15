@@ -417,7 +417,7 @@ function indicators(sourceCandles = candles) {
     e50: MarketMath.ema(closes, 50),
     rsi: MarketMath.rsi(closes),
     macd: MarketMath.macd(closes),
-    adx: MarketMath.adx(candles, 14),
+    adx: MarketMath.adx(dataCandles, 14),
     vwap: futures.vwap,
     volumeAvailable: futures.volumeAvailable,
     volumeOK: futures.volumeOK,
