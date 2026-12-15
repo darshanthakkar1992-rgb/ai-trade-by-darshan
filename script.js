@@ -53,6 +53,54 @@ let heavyweightSnapshot = null;
 let liveAnalysisResult = null;
 let activePaperTrade = null;
 let lastPaperEntryCandleTime = null;
+
+const PAPER_STATE_KEY = "ai-trade-by-darshan-paper-position-v1";
+
+function persistPaperState() {
+  try {
+    if (activePaperTrade) {
+      localStorage.setItem(PAPER_STATE_KEY, JSON.stringify({
+        activePaperTrade,
+        lastPaperEntryCandleTime
+      }));
+    } else {
+      localStorage.removeItem(PAPER_STATE_KEY);
+    }
+  } catch (_) {
+    // Paper tracking remains in-memory if browser storage is unavailable.
+  }
+}
+
+function restorePaperState() {
+  try {
+    const raw = localStorage.getItem(PAPER_STATE_KEY);
+    if (!raw) return;
+    const saved = JSON.parse(raw);
+    const position = saved?.activePaperTrade;
+    const entryTime = Date.parse(position?.entryTime || "");
+    const today = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit"
+    }).format(new Date());
+    const entryDay = Number.isFinite(entryTime)
+      ? new Intl.DateTimeFormat("en-CA", {
+          timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit"
+        }).format(new Date(entryTime))
+      : "";
+    const valid = position &&
+      ["BULLISH", "BEARISH"].includes(position.side) &&
+      [position.entry, position.target, position.stopLoss].every(value => Number.isFinite(Number(value))) &&
+      Number(position.entry) > 0 && Number(position.target) > 0 && Number(position.stopLoss) > 0 &&
+      Number.isFinite(entryTime) && entryDay === today;
+    if (valid) {
+      activePaperTrade = position;
+      lastPaperEntryCandleTime = saved.lastPaperEntryCandleTime || position.entryTime;
+    } else {
+      localStorage.removeItem(PAPER_STATE_KEY);
+    }
+  } catch (_) {
+    try { localStorage.removeItem(PAPER_STATE_KEY); } catch (_) {}
+  }
+}
 let futureCandleTimer = null;
 let futureCandleInFlight = false;
 let futureCandles = [];
@@ -449,6 +497,7 @@ function updateLiveAnalysis() {
       const closedTrade = activePaperTrade;
       activePaperTrade = null;
       lastPaperEntryCandleTime = latest.timestamp;
+      persistPaperState();
       const label = exit.reason === "TARGET" ? "TARGET HIT" :
         exit.reason === "STOP_LOSS" ? "STOP LOSS HIT" : "EARLY EXIT";
       const bull = closedTrade.side === "BULLISH";
@@ -468,6 +517,7 @@ function updateLiveAnalysis() {
 
   // Never replace or re-enter while a paper position is being monitored.
   if (activePaperTrade) {
+    persistPaperState();
     const bull = activePaperTrade.side === "BULLISH";
     $("mainEvent").textContent = "PAPER POSITION • MONITORING";
     $("mainMessage").textContent = bull ? "BUY / CALL • PAPER ACTIVE" : "SELL / PUT • PAPER ACTIVE";
@@ -500,6 +550,7 @@ function updateLiveAnalysis() {
       adverseBars: 0
     };
     lastPaperEntryCandleTime = latest.timestamp;
+    persistPaperState();
     const bull = side === "BULLISH";
     const activePrefix = bull ? "ce" : "pe";
     const inactivePrefix = bull ? "pe" : "ce";
@@ -1358,6 +1409,8 @@ function stopDemoTimer() {
 /* MODE SWITCH */
 
 function switchToDemo() {
+  // Preserve any open paper position while demo mode pauses live monitoring.
+  if (activePaperTrade) persistPaperState();
   activePaperTrade = null;
   lastPaperEntryCandleTime = null;
   if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
@@ -2073,6 +2126,7 @@ async function refreshLiveCandles() {
 function switchToLive() {
   activePaperTrade = null;
   lastPaperEntryCandleTime = null;
+  restorePaperState();
   isLiveMode = true;
   indexName = "NIFTY";
   timeframeMinutes = 5;
