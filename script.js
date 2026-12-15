@@ -922,6 +922,33 @@ function drawChart() {
       '<span class="ohlc-low">L: ' + fmt(latestOhlc.low) + '</span>' +
       '<span class="ohlc-close">C: ' + fmt(latestOhlc.close) + '</span>' +
       '<span>' + (latestOhlc.provisional ? 'LIVE • PROVISIONAL' : 'CANDLE DATA') + '</span>';
+
+    // Candle movement and the immediately preceding candle's key levels.
+    const currentIndex = candles.length - 1;
+    const previousOhlc = currentIndex > 0 ? candles[currentIndex - 1] : null;
+    const currentMove = Number(latestOhlc.close) - Number(latestOhlc.open);
+    const previousCloseMove = previousOhlc
+      ? Number(latestOhlc.close) - Number(previousOhlc.close)
+      : null;
+    const signed = value => (value > 0 ? "+" : "") + fmt(value) + " pts";
+    const setMetric = (id, value, tone) => {
+      const node = document.getElementById(id);
+      if (!node) return;
+      node.textContent = value;
+      node.classList.remove("metric-up", "metric-down", "metric-neutral");
+      node.classList.add(tone);
+    };
+    setMetric("currentCandleChange", signed(currentMove),
+      currentMove > 0 ? "metric-up" : currentMove < 0 ? "metric-down" : "metric-neutral");
+    setMetric("previousCloseChange",
+      previousCloseMove === null ? "--" : signed(previousCloseMove),
+      previousCloseMove === null ? "metric-neutral" : previousCloseMove > 0 ? "metric-up" : previousCloseMove < 0 ? "metric-down" : "metric-neutral");
+    const previousHigh = document.getElementById("previousCandleHigh");
+    const previousLow = document.getElementById("previousCandleLow");
+    const previousClose = document.getElementById("previousCandleClose");
+    if (previousHigh) previousHigh.textContent = previousOhlc ? fmt(previousOhlc.high) : "--";
+    if (previousLow) previousLow.textContent = previousOhlc ? fmt(previousOhlc.low) : "--";
+    if (previousClose) previousClose.textContent = previousOhlc ? fmt(previousOhlc.close) : "--";
   }
 
   const L = 8;
