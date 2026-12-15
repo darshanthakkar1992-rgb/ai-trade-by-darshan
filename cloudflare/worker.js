@@ -439,6 +439,26 @@ export default {
             askQty: Number(row.put_options?.market_data?.ask_qty) || 0
           }
         })).filter(row => Number.isFinite(row.strikePrice));
+        const spotValues = rows.map(row => row.underlyingSpotPrice).filter(value => Number.isFinite(value) && value > 0);
+        const uniqueSpots = spotValues.filter(value =>
+          spotValues.every(other => Math.abs(value - other) / Math.max(value, other) <= 0.002)
+        );
+        const referenceSpot = uniqueSpots.length ? uniqueSpots[0] : null;
+        const nearestStrikeDistance = referenceSpot
+          ? Math.min(...rows.map(row => Math.abs(row.strikePrice - referenceSpot) / referenceSpot))
+          : Infinity;
+        if (!referenceSpot || spotValues.length !== rows.length ||
+            uniqueSpots.length !== spotValues.length || nearestStrikeDistance > 0.03) {
+          return json({
+            ok: false, provider: "UPSTOX", underlying,
+            error: "OPTION_CHAIN_SPOT_STRIKE_MISMATCH",
+            reason: "Underlying spot is missing/inconsistent or no strike is within 3% of spot.",
+            receivedSpotRange: spotValues.length
+              ? { min: Math.min(...spotValues), max: Math.max(...spotValues) } : null,
+            nearestStrikeDistancePct: Number.isFinite(nearestStrikeDistance)
+              ? Number((nearestStrikeDistance * 100).toFixed(2)) : null
+          }, 502, headers);
+        }
         const totalCallOi = rows.reduce((sum, row) => sum + row.call.oi, 0);
         const totalPutOi = rows.reduce((sum, row) => sum + row.put.oi, 0);
         return json({
