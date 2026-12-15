@@ -354,6 +354,29 @@
 
 </section>
 
+
+<section class="panel" id="optionChainPanel" style="margin:12px 0;padding:14px;border:1px solid #294563;border-radius:12px;background:#0b1e33">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+    <h2 style="margin:0;font-size:15px;color:#d8eaff">NIFTY OPTION CHAIN • OI / PCR</h2>
+    <strong id="optionChainStatus" style="font-size:11px;color:#ffb52e">WAITING FOR WORKER DEPLOYMENT</strong>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0">
+    <div style="background:#10243b;padding:9px;border-radius:8px"><small style="color:#9eb6ce">TOTAL PCR</small><strong id="optionChainPcr" style="display:block;color:#fff">--</strong></div>
+    <div style="background:#10243b;padding:9px;border-radius:8px"><small style="color:#9eb6ce">CALL OI</small><strong id="optionChainCallOi" style="display:block;color:#fff">--</strong></div>
+    <div style="background:#10243b;padding:9px;border-radius:8px"><small style="color:#9eb6ce">PUT OI</small><strong id="optionChainPutOi" style="display:block;color:#fff">--</strong></div>
+    <div style="background:#10243b;padding:9px;border-radius:8px"><small style="color:#9eb6ce">HIGHEST CALL OI</small><strong id="optionChainResistance" style="display:block;color:#fff">--</strong></div>
+    <div style="background:#10243b;padding:9px;border-radius:8px"><small style="color:#9eb6ce">HIGHEST PUT OI</small><strong id="optionChainSupport" style="display:block;color:#fff">--</strong></div>
+    <div style="background:#10243b;padding:9px;border-radius:8px"><small style="color:#9eb6ce">UPDATED</small><strong id="optionChainUpdated" style="display:block;color:#fff;font-size:11px">--</strong></div>
+  </div>
+  <div style="overflow-x:auto">
+    <table style="width:100%;border-collapse:collapse;font-size:11px;color:#d8eaff;text-align:right">
+      <thead><tr style="color:#9eb6ce"><th>CE OI</th><th>CE ΔOI*</th><th style="text-align:center">STRIKE</th><th>PE OI</th><th>PE ΔOI*</th></tr></thead>
+      <tbody id="optionChainRows"><tr><td colspan="5" style="text-align:center;padding:12px">Waiting for live option-chain data</td></tr></tbody>
+    </table>
+  </div>
+  <p style="font-size:10px;color:#9eb6ce;margin:8px 0 0">*ΔOI is current OI minus previous OI returned by Upstox. PCR is calculated from total put OI / total call OI. Highest OI strikes are reference levels, not guaranteed support/resistance.</p>
+</section>
+
 <section class="panel" id="indicatorLearningPanel" style="margin:12px 0;padding:14px;border:1px solid #294563;border-radius:12px;background:#0b1e33">
   <h2 style="margin:0 0 6px;font-size:15px;color:#d8eaff">INDICATOR LEARNING PANEL</h2>
   <p style="margin:0 0 12px;color:#a9c0da;font-size:11px">Indicator readings use the selected data mode. Live signals remain disabled until required data is available.</p>
@@ -521,6 +544,7 @@
 
 </div>
 
+<script src="https://cdn.jsdelivr.net/npm/protobufjs@7.4.0/dist/protobuf.min.js"></script>
 <script src="./script.js"></script>
 
 <script>
