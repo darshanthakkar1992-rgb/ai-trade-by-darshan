@@ -183,6 +183,98 @@ export default {
       }
     }
 
+    // Resolve the nearest unexpired NIFTY futures contract and return its real traded-volume candles.
+    // Futures are used only as a volume/VWAP confirmation feed; the index remains the signal price reference.
+    if (url.pathname === "/api/nifty-future-candles") {
+      if (!env.UPSTOX_ACCESS_TOKEN) {
+        return json({ ok: false, provider: "UPSTOX", error: "TOKEN_NOT_CONFIGURED" }, 503, headers);
+      }
+      const interval = url.searchParams.get("interval") || "5";
+      if (!/^([1-9]|1[0-5])$/.test(interval)) {
+        return json({ ok: false, error: "INVALID_CANDLE_INTERVAL", supported: "1-15 minutes" }, 400, headers);
+      }
+      try {
+        const masterResponse = await fetch("https://assets.upstox.com/market-quote/instruments/exchange/complete.json.gz", {
+          headers: { "Accept": "application/json" },
+          cf: { cacheTtl: 300, cacheEverything: true }
+        });
+        if (!masterResponse.ok) throw new Error("INSTRUMENT_MASTER_HTTP_" + masterResponse.status);
+        const masterPayload = await masterResponse.json();
+        const instruments = Array.isArray(masterPayload) ? masterPayload :
+          Array.isArray(masterPayload?.data) ? masterPayload.data : [];
+        const now = Date.now();
+        const contracts = instruments.filter(item =>
+          item?.segment === "NSE_FO" &&
+          item?.instrument_type === "FUT" &&
+          item?.underlying_symbol === "NIFTY" &&
+          Number(item?.expiry) >= now &&
+          typeof item?.instrument_key === "string"
+        ).sort((a, b) => Number(a.expiry) - Number(b.expiry));
+        const contract = contracts[0];
+        if (!contract) throw new Error("NIFTY_FUTURE_CONTRACT_NOT_FOUND");
+
+        const today = istDateString(new Date());
+        const fromDate = subtractCalendarDays(today, 29);
+        const encodedKey = encodeURIComponent(contract.instrument_key);
+        const historicalUrl = "https://api.upstox.com/v3/historical-candle/" +
+          encodedKey + "/minutes/" + interval + "/" + today + "/" + fromDate;
+        const intradayUrl = "https://api.upstox.com/v3/historical-candle/intraday/" +
+          encodedKey + "/minutes/" + interval;
+        const authHeaders = {
+          "Accept": "application/json",
+          "Authorization": "Bearer " + env.UPSTOX_ACCESS_TOKEN
+        };
+        const [historicalResponse, intradayResponse] = await Promise.all([
+          fetch(historicalUrl, { headers: authHeaders }),
+          fetch(intradayUrl, { headers: authHeaders })
+        ]);
+        const historicalData = await historicalResponse.json().catch(() => ({}));
+        const intradayData = await intradayResponse.json().catch(() => ({}));
+        if (!historicalResponse.ok || !intradayResponse.ok) {
+          return json({
+            ok: false,
+            provider: "UPSTOX",
+            error: "NIFTY_FUTURE_CANDLE_REQUEST_FAILED",
+            historicalStatus: historicalResponse.status,
+            intradayStatus: intradayResponse.status,
+            details: !historicalResponse.ok ? historicalData : intradayData
+          }, 502, headers);
+        }
+        const historicalCandles = historicalData?.data?.candles || [];
+        const intradayCandles = intradayData?.data?.candles || [];
+        const candleMap = new Map();
+        for (const candle of [...historicalCandles, ...intradayCandles]) {
+          if (Array.isArray(candle) && candle.length >= 6 && candle[0]) {
+            candleMap.set(String(candle[0]), candle);
+          }
+        }
+        const candles = Array.from(candleMap.values()).sort(
+          (a, b) => new Date(a[0]).getTime() - new Date(b[0]).getTime()
+        );
+        const volumeCandleCount = candles.filter(c => Number(c[5]) > 0).length;
+        return json({
+          ok: true,
+          provider: "UPSTOX",
+          source: "NIFTY_NEAREST_FUTURE",
+          instrumentKey: contract.instrument_key,
+          tradingSymbol: contract.trading_symbol || "NIFTY FUT",
+          expiry: new Date(Number(contract.expiry)).toISOString(),
+          interval: Number(interval),
+          receivedAt: new Date().toISOString(),
+          candleCount: candles.length,
+          volumeCandleCount,
+          data: { status: "success", data: { candles } }
+        }, 200, headers);
+      } catch (error) {
+        return json({
+          ok: false,
+          provider: "UPSTOX",
+          error: "NIFTY_FUTURE_DATA_UNAVAILABLE",
+          details: String(error?.message || error).slice(0, 180)
+        }, 502, headers);
+      }
+    }
+
     if (url.pathname === "/api/candles") {
       if (!env.UPSTOX_ACCESS_TOKEN) {
         return json({ ok: false, provider: "UPSTOX", error: "TOKEN_NOT_CONFIGURED" }, 503, headers);
