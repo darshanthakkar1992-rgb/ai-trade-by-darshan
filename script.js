@@ -78,7 +78,7 @@ function recordPaperTrade(position, exit) {
   const points = bullish ? Number(exit.exitPrice) - Number(position.entry) : Number(position.entry) - Number(exit.exitPrice);
   const record = { side: position.side, entry: Number(position.entry), exitPrice: Number(exit.exitPrice),
     target: Number(position.target), stopLoss: Number(position.stopLoss), reason: exit.reason, points,
-    entryTime: position.entryTime, exitTime: new Date().toISOString() };
+    entryTime: position.entryTime, exitTime: exit.exitTime || new Date().toISOString() };
   paperTradeHistory.push(record);
   paperTradeHistory = paperTradeHistory.slice(-500);
   try { localStorage.setItem(PAPER_HISTORY_KEY, JSON.stringify(paperTradeHistory)); } catch (_) {}
@@ -552,10 +552,16 @@ function updateLiveAnalysis() {
         let recoveredExit = null;
         for (const bar of priorSession.filter(c => Date.parse(c.timestamp) > Date.parse(activePaperTrade.entryTime))) {
           const replayResult = MarketMath.evaluatePaperExit(replayPosition, bar, {});
-          if (replayResult.action === "EXIT") { recoveredExit = replayResult; break; }
+          if (replayResult.action === "EXIT") {
+            recoveredExit = { ...replayResult, exitTime: new Date(Date.parse(bar.timestamp) + 5 * 60 * 1000).toISOString() };
+            break;
+          }
           replayPosition.adverseBars = replayResult.adverseBars;
         }
-        if (!recoveredExit) recoveredExit = MarketMath.evaluatePaperExit(replayPosition, finalBar, {}, { marketClosed: true });
+        if (!recoveredExit) {
+          recoveredExit = MarketMath.evaluatePaperExit(replayPosition, finalBar, {}, { marketClosed: true });
+          recoveredExit.exitTime = new Date(Date.parse(finalBar.timestamp) + 5 * 60 * 1000).toISOString();
+        }
         const recovered = { ...recoveredExit, detail: (recoveredExit.detail || "Recovered from prior session data.") + " Historical completed candles were replayed because browser monitoring was unavailable." };
         recordPaperTrade(activePaperTrade, recovered);
         activePaperTrade = null;
