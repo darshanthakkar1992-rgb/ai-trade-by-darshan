@@ -31,7 +31,7 @@ const bullishBreadth = {
   valid: true, status: "BULLISH BREADTH CONFIRM", index: "NIFTY", exchange: "NSE",
   source: "NSE_OFFICIAL_CONSTITUENT_FILE", receivedAt: new Date().toISOString()
 };
-const bearishBreadth = {
+const unweightedBreadth = {\n  valid: true, mode: "UNWEIGHTED_ADVANCE_DECLINE", status: "BULLISH ADVANCE/DECLINE BREADTH",\n  index: "NIFTY", exchange: "NSE", source: "NSE_OFFICIAL_CONSTITUENT_FILE", receivedAt: new Date().toISOString()\n};\nconst bearishBreadth = {
   valid: true, status: "BEARISH BREADTH CONFIRM", index: "NIFTY", exchange: "NSE",
   source: "NSE_OFFICIAL_CONSTITUENT_FILE", receivedAt: new Date().toISOString()
 };
@@ -67,7 +67,25 @@ assert.equal(bearish.optionType, "PE");
 assert.equal(bearish.contract.optionType, "PE");
 assert.equal(bearish.underlyingPlan.rewardRisk, 1.5);
 
-const noBreadth = globalThis.MultiIndexOptionEngine.evaluate({
+
+const unweightedPass = globalThis.MultiIndexOptionEngine.evaluate({
+  technical: { status: "BULLISH BIAS", index: "NIFTY" },
+  breadth: unweightedBreadth,
+  futuresStatus: "BULLISH VWAP CONFIRM",
+  spot: 25400,
+  priceAction: { valid: true, side: "BULLISH", level: 25420, entry: 25450, stopLoss: 25350, target: 25600, riskPct: 0.39, rewardRisk: 1.5 },
+  chains: [bullishChain]
+});
+assert.equal(unweightedPass.action, "PRELIMINARY_CANDIDATE", JSON.stringify(unweightedPass));
+assert.match(unweightedPass.reason, /UNWEIGHTED ADVANCE\/DECLINE/);
+const oppositeUnweighted = { ...unweightedBreadth, status: "BEARISH ADVANCE/DECLINE BREADTH" };
+assert.equal(globalThis.MultiIndexOptionEngine.evaluate({
+  technical: { status: "BULLISH BIAS", index: "NIFTY" }, breadth: oppositeUnweighted,
+  futuresStatus: "BULLISH VWAP CONFIRM", spot: 25400,
+  priceAction: { valid: true, side: "BULLISH", entry: 25450, stopLoss: 25350, target: 25600, riskPct: 0.39, rewardRisk: 1.5 },
+  chains: [bullishChain]
+}).action, "WAIT");
+\nconst noBreadth = globalThis.MultiIndexOptionEngine.evaluate({
   technical: { status: "BULLISH BIAS", index: "NIFTY" },
   futuresStatus: "BULLISH VWAP CONFIRM", spot: 25400,
   priceAction: { valid: true, side: "BULLISH", level: 25420, entry: 25450, stopLoss: 25350, target: 25600, riskPct: 0.39, rewardRisk: 1.5 },
