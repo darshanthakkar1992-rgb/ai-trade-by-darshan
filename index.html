@@ -398,7 +398,7 @@
       <div><small style="color:#9eb6ce">SPREAD</small><strong id="optionBuyerSpread" style="display:block;color:#fff">--</strong></div>
       <div><small style="color:#9eb6ce">VOLUME / OI</small><strong id="optionBuyerLiquidity" style="display:block;color:#fff">--</strong></div>
     </div>
-    <p id="optionBuyerReason" style="margin:9px 0 0;color:#ffd58a;font-size:11px">A CE/PE contract will be shown only when strike, premium, bid/ask and liquidity checks pass.</p>
+    <p id="optionBuyerReason" style="margin:9px 0 0;color:#ffd58a;font-size:11px">A CE/PE contract appears only after strike, premium, bid/ask, spread, volume and OI checks. Paper risk model: 20% premium stop / 1.5R target; experimental.</p>
   </div>
   <div style="margin-top:12px;padding:10px;background:#10243b;border-radius:8px"><small style="color:#9eb6ce">NIFTY TOP-10 HEAVYWEIGHT CONFIRMATION</small><strong id="heavyweightStatus" style="display:block;color:#fff">WAITING</strong><small id="heavyweightBreadth" style="color:#9eb6ce">--</small></div>
 </section>
@@ -420,7 +420,7 @@
       <tbody id="paperJournalRows"><tr><td colspan="5" style="text-align:center;padding:12px">No completed paper trades recorded yet.</td></tr></tbody>
     </table>
   </div>
-  <p style="font-size:10px;color:#9eb6ce;margin:8px 0 0">*Underlying NIFTY index points only; excludes option premium, brokerage, taxes, slippage and position sizing. History is stored in this browser only and is not synced across devices.</p>
+  <p style="font-size:10px;color:#9eb6ce;margin:8px 0 0">*Option trades show premium points, not rupee P&L (lot multiplier, brokerage, taxes and slippage excluded). Experimental paper model uses a 20% premium stop and 1.5R target; not validated. History is stored in this browser only.</p>
 </section>
 
 <section class="panel" id="indicatorLearningPanel" style="margin:12px 0;padding:14px;border:1px solid #294563;border-radius:12px;background:#0b1e33">
