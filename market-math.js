@@ -304,10 +304,10 @@
       const strikeDistancePct = Math.abs(strike - Number(spot)) / Number(spot) * 100;
       if (!Number.isFinite(spreadPct) || spreadPct > maxSpreadPct ||
           strikeDistancePct > maxStrikeDistancePct) continue;
-      const rawDelta = Number(leg.delta);
+      const rawDelta = leg.delta == null ? NaN : Number(leg.delta);
       const deltaAbs = Number.isFinite(rawDelta) ? Math.abs(rawDelta) : null;
-      const theta = Number(leg.theta);
-      const iv = Number(leg.iv);
+      const theta = leg.theta == null ? NaN : Number(leg.theta);
+      const iv = leg.iv == null ? NaN : Number(leg.iv);
       // Prefer an approximately ATM option (|delta| near 0.50). When Greeks
       // are missing, retain a quote/liquidity-only score and disclose the gap.
       const deltaPenalty = deltaAbs == null ? 0.12 : Math.abs(deltaAbs - 0.5) * 0.8;
@@ -323,10 +323,10 @@
         previousOi: Number(leg.previousOi) || 0, spreadPct, strikeDistancePct, score,
         expiry: expiryDate, expiryDays, delta: Number.isFinite(rawDelta) ? rawDelta : null,
         theta: Number.isFinite(theta) ? theta : null,
-        gamma: Number.isFinite(Number(leg.gamma)) ? Number(leg.gamma) : null,
-        vega: Number.isFinite(Number(leg.vega)) ? Number(leg.vega) : null,
+        gamma: leg.gamma != null && Number.isFinite(Number(leg.gamma)) ? Number(leg.gamma) : null,
+        vega: leg.vega != null && Number.isFinite(Number(leg.vega)) ? Number(leg.vega) : null,
         iv: Number.isFinite(iv) ? iv : null,
-        greeksAvailable: [leg.delta,leg.theta,leg.gamma,leg.vega,leg.iv].every(value => Number.isFinite(Number(value))) });
+        greeksAvailable: [leg.delta,leg.theta,leg.gamma,leg.vega,leg.iv].every(value => value != null && Number.isFinite(Number(value))) });
     }
     candidates.sort((a,b) => a.score - b.score);
     if (!candidates.length) {
