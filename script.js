@@ -1171,8 +1171,7 @@ function switchToDemo() {
 
   if ($("settingsBtn")) $("settingsBtn").textContent = "⚙";
 
-  // Open in read-only LIVE mode by default; users can switch to DEMO manually.
-switchToLive();
+  startDemoTimer();
 }
 
 function currentFiveMinuteBucket(date = new Date()) {
@@ -1674,4 +1673,5 @@ setMarketSymbols("SIDEWAYS");
 updateMarket(indicators());
 drawChart();
 refresh();
-startDemoTimer();
+// Open in read-only LIVE mode by default. DEMO is an explicit manual choice.
+switchToLive();
