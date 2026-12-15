@@ -89,7 +89,8 @@ assert.equal(globalThis.MultiIndexOptionEngine.evaluate({
   priceAction: { valid: true, side: "BULLISH", entry: 25450, stopLoss: 25350, target: 25600, riskPct: 0.39, rewardRisk: 1.5 },
   chains: [bullishChain]
 }).action, "WAIT");
-\nconst noBreadth = globalThis.MultiIndexOptionEngine.evaluate({
+
+const noBreadth = globalThis.MultiIndexOptionEngine.evaluate({
   technical: { status: "BULLISH BIAS", index: "NIFTY" },
   futuresStatus: "BULLISH VWAP CONFIRM", spot: 25400,
   priceAction: { valid: true, side: "BULLISH", level: 25420, entry: 25450, stopLoss: 25350, target: 25600, riskPct: 0.39, rewardRisk: 1.5 },
