@@ -391,9 +391,29 @@ function futureVolumeMetrics() {
     return { vwap: null, volumeAvailable: false, volumeOK: false, basis: null, status: "FUTURES / SPOT TIME MISMATCH" };
   }
 
-  // Convert Futures VWAP to a comparable Spot reference using the live
-  // Futures-minus-Spot basis from the same 5-minute candle.
-  const basis = latestFuture.close - latestSpot.close;
+  // Use an exact common 5-minute candle for the Futures-minus-Spot basis.
+  const spotByTime = new Map(candles
+    .filter(row => row.timestamp && Number.isFinite(Date.parse(row.timestamp)))
+    .map(row => [Date.parse(row.timestamp), row]));
+  let commonFuture = null;
+  let commonSpot = null;
+  for (let i = futureCandles.length - 1; i >= 0; i--) {
+    const match = spotByTime.get(Date.parse(futureCandles[i].timestamp));
+    if (match) {
+      commonFuture = futureCandles[i];
+      commonSpot = match;
+      break;
+    }
+  }
+  if (!commonFuture || !commonSpot ||
+      Math.abs(futureTime - Date.parse(commonFuture.timestamp)) > 5 * 60 * 1000 ||
+      Math.abs(spotTime - Date.parse(commonSpot.timestamp)) > 5 * 60 * 1000) {
+    return { vwap: null, volumeAvailable: false, volumeOK: false, basis: null, status: "NO MATCHING SPOT / FUTURES CANDLE" };
+  }
+
+  // Convert Futures VWAP to a comparable Spot reference using the exact
+  // same 5-minute candle's Futures-minus-Spot basis.
+  const basis = commonFuture.close - commonSpot.close;
   const sessionDate = String(latestFuture.timestamp).slice(0, 10);
   const sessionRows = futureCandles.filter(row =>
     String(row.timestamp || "").slice(0, 10) === sessionDate && Number(row.volume) > 0
@@ -1471,7 +1491,14 @@ async function connectUpstoxWebSocket() {
 }
 
 async function refreshNiftyFutureCandles() {
-  if (!isLiveMode || futureCandleInFlight || indexName !== "NIFTY" || timeframeMinutes !== 5) return;
+  if (!isLiveMode || futureCandleInFlight) return;
+  if (indexName !== "NIFTY" || timeframeMinutes !== 5) {
+    futureFeedConnected = false;
+    futureFeedError = "NIFTY 5-MIN ONLY";
+    setIndicatorText("futureFeedStatus", "NIFTY 5-MIN ONLY");
+    updateMarket(indicators());
+    return;
+  }
   futureCandleInFlight = true;
   try {
     const response = await fetch(LIVE_API + "/api/nifty-future-candles?interval=5", { cache: "no-store" });
