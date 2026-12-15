@@ -544,7 +544,12 @@ function renderOptionBuyerCandidate(candidate, status, reason = "") {
   set("optionBuyerPremium", money(candidate.ltp));
   set("optionBuyerSpread", candidate.spreadPct.toFixed(2) + "%");
   set("optionBuyerLiquidity", candidate.volume.toLocaleString("en-IN") + " / " + candidate.oi.toLocaleString("en-IN"));
-  set("optionBuyerReason", reason || "Compared current + next expiry using strike distance, spread, volume, OI and available Greeks. Paper only.");
+  const greekSummary = candidate.greeksAvailable
+    ? "Greeks: Δ " + candidate.delta.toFixed(2) + " • Θ " + candidate.theta.toFixed(2) + " • IV " + candidate.iv.toFixed(1) + "%"
+    : "Greeks unavailable; fallback selection uses live quote and liquidity only.";
+  set("optionBuyerReason", reason || ("Current + next expiry compared. Spread " +
+    candidate.spreadPct.toFixed(2) + "% • Strike distance " + candidate.strikeDistancePct.toFixed(2) +
+    "% • " + greekSummary + " • Paper only."));
 }
 
 function updateLiveAnalysis() {
