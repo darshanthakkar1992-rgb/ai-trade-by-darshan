@@ -22,6 +22,8 @@ let price = bases.NIFTY;
 let startPrice = price;
 
 let candles = [];
+let hoveredCandleIndex = null;
+let chartHoverPoint = null;
 let markers = [];
 let activeSide = null;
 let chartLevels = null;
@@ -867,6 +869,34 @@ function showNoLiveData() {
 
 /* CHART */
 
+/* HOVERED CANDLE OHLC DISPLAY */
+function renderChartOhlc(index) {
+  const panel = $("chartOhlc");
+  if (!panel || !candles.length) return;
+  const selected = candles[Math.max(0, Math.min(candles.length - 1, index))];
+  const previous = index > 0 ? candles[index - 1] : null;
+  const fmt = value => Number(value).toLocaleString("en-IN", {
+    minimumFractionDigits: 2, maximumFractionDigits: 2
+  });
+  const delta = previous
+    ? Number(selected.close) - Number(previous.close)
+    : Number(selected.close) - Number(selected.open);
+  const percent = previous && Number(previous.close) !== 0
+    ? delta / Number(previous.close) * 100
+    : null;
+  const tone = delta > 0 ? "ohlc-bullish" : delta < 0 ? "ohlc-bearish" : "ohlc-neutral";
+  panel.classList.remove("ohlc-bullish", "ohlc-bearish", "ohlc-neutral");
+  panel.classList.add(tone);
+  const signed = (delta > 0 ? "+" : "") + fmt(delta);
+  panel.innerHTML =
+    '<span class="ohlc-open">O' + fmt(selected.open) + '</span>' +
+    '<span class="ohlc-high">H' + fmt(selected.high) + '</span>' +
+    '<span class="ohlc-low">L' + fmt(selected.low) + '</span>' +
+    '<span class="ohlc-change">' + signed +
+    (percent === null ? "" : " (" + (percent > 0 ? "+" : "") + percent.toFixed(2) + "%)") +
+    '</span>';
+}
+
 function level(ctx, left, w, y, color, label) {
   ctx.save();
   ctx.strokeStyle = color;
@@ -907,57 +937,6 @@ function drawChart() {
     ctx.fillStyle = "#a9c0da"; ctx.font = "bold 14px Arial"; ctx.textAlign = "center";
     ctx.fillText(isLiveMode ? "WAITING FOR UPSTOX CANDLES" : "NO DEMO CANDLES", w / 2, h / 2);
     ctx.textAlign = "left"; return;
-  }
-
-  // Show the latest candle's OHLC values below the chart.
-  const latestOhlc = candles[candles.length - 1];
-  const ohlcPanel = document.getElementById("chartOhlc");
-  if (ohlcPanel && latestOhlc) {
-    const fmt = value => Number(value).toLocaleString("en-IN", {
-      minimumFractionDigits: 2, maximumFractionDigits: 2
-    });
-    const currentIndex = candles.length - 1;
-    const previousOhlc = currentIndex > 0 ? candles[currentIndex - 1] : null;
-    const candleDelta = previousOhlc
-      ? Number(latestOhlc.close) - Number(previousOhlc.close)
-      : Number(latestOhlc.close) - Number(latestOhlc.open);
-    const candlePercent = previousOhlc && Number(previousOhlc.close) !== 0
-      ? candleDelta / Number(previousOhlc.close) * 100
-      : null;
-    const candleTone = candleDelta > 0 ? "ohlc-bullish" : candleDelta < 0 ? "ohlc-bearish" : "ohlc-neutral";
-    ohlcPanel.classList.remove("ohlc-bullish", "ohlc-bearish", "ohlc-neutral");
-    ohlcPanel.classList.add(candleTone);
-    const signedDelta = (candleDelta > 0 ? "+" : "") + fmt(candleDelta);
-    ohlcPanel.innerHTML =
-      '<span class="ohlc-open">O' + fmt(latestOhlc.open) + '</span>' +
-      '<span class="ohlc-high">H' + fmt(latestOhlc.high) + '</span>' +
-      '<span class="ohlc-low">L' + fmt(latestOhlc.low) + '</span>' +
-      '<span class="ohlc-change">' + signedDelta + (candlePercent === null ? '' : ' (' + (candlePercent > 0 ? '+' : '') + candlePercent.toFixed(2) + '%)') + '</span>';
-
-    // Candle movement and the immediately preceding candle's key levels.
-    const currentMove = Number(latestOhlc.close) - Number(latestOhlc.open);
-    const previousCloseMove = previousOhlc
-      ? Number(latestOhlc.close) - Number(previousOhlc.close)
-      : null;
-    const signed = value => (value > 0 ? "+" : "") + fmt(value) + " pts";
-    const setMetric = (id, value, tone) => {
-      const node = document.getElementById(id);
-      if (!node) return;
-      node.textContent = value;
-      node.classList.remove("metric-up", "metric-down", "metric-neutral");
-      node.classList.add(tone);
-    };
-    setMetric("currentCandleChange", signed(currentMove),
-      currentMove > 0 ? "metric-up" : currentMove < 0 ? "metric-down" : "metric-neutral");
-    setMetric("previousCloseChange",
-      previousCloseMove === null ? "--" : signed(previousCloseMove),
-      previousCloseMove === null ? "metric-neutral" : previousCloseMove > 0 ? "metric-up" : previousCloseMove < 0 ? "metric-down" : "metric-neutral");
-    const previousHigh = document.getElementById("previousCandleHigh");
-    const previousLow = document.getElementById("previousCandleLow");
-    const previousClose = document.getElementById("previousCandleClose");
-    if (previousHigh) previousHigh.textContent = previousOhlc ? fmt(previousOhlc.high) : "--";
-    if (previousLow) previousLow.textContent = previousOhlc ? fmt(previousOhlc.low) : "--";
-    if (previousClose) previousClose.textContent = previousOhlc ? fmt(previousOhlc.close) : "--";
   }
 
   const L = 8;
@@ -1026,6 +1005,22 @@ function drawChart() {
     );
   });
 
+  // Crosshair follows the candle under the pointer.
+  if (hoveredCandleIndex !== null && chartHoverPoint) {
+    const hoverX = L + hoveredCandleIndex * step + step / 2;
+    ctx.save();
+    ctx.strokeStyle = "#dcecff";
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(hoverX, T);
+    ctx.lineTo(hoverX, T + ch);
+    ctx.moveTo(L, chartHoverPoint.y);
+    ctx.lineTo(L + cw, chartHoverPoint.y);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   if (chartLevels) {
     level(ctx, L, cw, y(chartLevels.entry), "#35a9ff", "REFERENCE " + money(chartLevels.entry));
     level(ctx, L, cw, y(chartLevels.target), "#19e65c", "TARGET " + money(chartLevels.target));
@@ -1086,6 +1081,37 @@ function drawChart() {
   ctx.font = "bold 11px Arial";
   ctx.fillText((isLiveMode ? "UPSTOX • REAL CANDLES" : "SYNTHETIC DEMO • 3 SEC UPDATE") + " • " + getTimeframeLabel(), L + 5, h - 7);
 }
+
+/* CHART CANDLE HOVER */
+(function setupCandleHover() {
+  const canvas = $("chart");
+  if (!canvas) return;
+  canvas.addEventListener("pointermove", event => {
+    if (!candles.length) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = event.clientX - rect.left;
+    const y = event.clientY - rect.top;
+    const left = 8;
+    const right = 58;
+    const plotWidth = rect.width - left - right;
+    if (x < left || x > left + plotWidth) {
+      hoveredCandleIndex = null;
+      chartHoverPoint = null;
+    } else {
+      const step = plotWidth / candles.length;
+      hoveredCandleIndex = Math.max(0, Math.min(candles.length - 1, Math.floor((x - left) / step)));
+      chartHoverPoint = { x, y };
+    }
+    renderChartOhlc(hoveredCandleIndex === null ? candles.length - 1 : hoveredCandleIndex);
+    drawChart();
+  });
+  canvas.addEventListener("pointerleave", () => {
+    hoveredCandleIndex = null;
+    chartHoverPoint = null;
+    renderChartOhlc(candles.length - 1);
+    drawChart();
+  });
+})();
 
 /* RESET */
 
