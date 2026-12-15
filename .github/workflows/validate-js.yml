@@ -7,6 +7,8 @@ on:
       - "script.js"
       - "cloudflare/worker.js"
       - "market-math.js"
+      - "multi-market-config.js"
+      - "tests/multi-market-config.test.cjs"
       - "tests/market-math.test.cjs"
       - ".github/workflows/validate-js.yml"
   pull_request:
@@ -30,5 +32,7 @@ jobs:
         run: node --check cloudflare/worker.js
       - name: Check market math JavaScript
         run: node --check market-math.js
+      - name: Check multi-market scanner config
+        run: node --check multi-market-config.js
       - name: Run indicator unit tests
-        run: node --test tests/market-math.test.cjs
+        run: node --test tests/market-math.test.cjs tests/multi-market-config.test.cjs
