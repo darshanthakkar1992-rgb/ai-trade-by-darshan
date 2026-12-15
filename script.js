@@ -2020,7 +2020,10 @@ async function refreshHeavyweights() {
     const receivedAt = Date.parse(payload.receivedAt || "");
     if (!response.ok || !payload.ok || payload.provider !== "UPSTOX" ||
         payload.source !== "NIFTY_50_TOP_10_WEIGHTED_CONSTITUENTS" ||
-        payload.weightsAsOf !== "2026-12-09" || !Array.isArray(payload.data) || payload.data.length !== 10 ||
+        !Number.isFinite(Date.parse(payload.weightsAsOf || "")) ||
+        Date.parse(payload.weightsAsOf) > Date.now() + 86400000 ||
+        Date.now() - Date.parse(payload.weightsAsOf) > 45 * 86400000 ||
+        !Array.isArray(payload.data) || payload.data.length !== 10 ||
         !Number.isFinite(receivedAt) || Date.now() - receivedAt > 60000 || receivedAt - Date.now() > 30000) {
       throw new Error(payload.error || "Invalid or stale heavyweight quote snapshot");
     }
@@ -2041,7 +2044,7 @@ async function refreshHeavyweights() {
     heavyweightSnapshot = { ...summary, available: true, receivedAt: payload.receivedAt, quotes };
     const status = summary.confirmedSide || "MIXED / NO CONFIRMATION";
     setIndicatorText("heavyweightStatus", status);
-    setIndicatorText("heavyweightBreadth", summary.advancers + " UP • " + summary.decliners + " DOWN • " + summary.weightedChangePct.toFixed(3) + "% weighted • weights as of 09-Dec-2026");
+    setIndicatorText("heavyweightBreadth", summary.advancers + " UP • " + summary.decliners + " DOWN • " + summary.weightedChangePct.toFixed(3) + "% weighted • weights as of " + payload.weightsAsOf);
     updateLiveAnalysis();
   } catch (error) {
     heavyweightSnapshot = null;
