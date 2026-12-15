@@ -939,6 +939,8 @@ function drawChart() {
     ctx.textAlign = "left"; return;
   }
 
+  renderChartOhlc(hoveredCandleIndex === null ? candles.length - 1 : hoveredCandleIndex);
+
   const L = 8;
   const R = 58;
   const T = 12;
