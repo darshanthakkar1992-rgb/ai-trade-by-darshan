@@ -40,6 +40,8 @@ let liveWs = null;
 let liveWsReconnectTimer = null;
 let liveWsConnected = false;
 let liveWsRetryDelay = 3000;
+let lastWsTickAt = 0;
+let wsWatchdogTimer = null;
 let optionChainTimer = null;
 let optionChainInFlight = false;
 let liveConnected = false;
@@ -1213,23 +1215,31 @@ function decodeUpstoxFeed(buffer) {
 function updateFromWebSocketTick(ltp, timestamp) {
   if (!Number.isFinite(ltp) || ltp <= 0 || !isLiveMode) return;
   const now = Number(timestamp) > 0 ? new Date(Number(timestamp)) : new Date();
+  if (Number.isNaN(now.getTime())) return;
+  lastWsTickAt = Date.now();
   price = ltp;
   lastLivePollAt = new Date();
   liveConnected = true;
   liveWsConnected = true;
   const bucket = currentFiveMinuteBucket(now);
   const bucketTime = bucket.toISOString();
+  const latestLocal = [...candles].reverse().find(c => c.localLive && c.provisional);
+  if (latestLocal && Date.parse(latestLocal.timestamp) < bucket.getTime()) {
+    latestLocal.provisional = false;
+    latestLocal.finalizedFromTicks = true;
+  }
   let bar = candles.find(c => Date.parse(c.timestamp) === bucket.getTime());
   const latest = candles[candles.length - 1];
   if (!bar && (!latest || Date.parse(latest.timestamp) < bucket.getTime())) {
-    bar = { timestamp: bucketTime, open: ltp, high: ltp, low: ltp, close: ltp, volume: 0, provisional: true };
+    bar = { timestamp: bucketTime, open: ltp, high: ltp, low: ltp, close: ltp, volume: 0, provisional: true, localLive: true };
     candles.push(bar);
   }
-  if (bar) {
-    bar.high = Math.max(bar.high, ltp);
-    bar.low = Math.min(bar.low, ltp);
+  if (bar && (bar.localLive || bar.provisional)) {
+    bar.high = Math.max(Number(bar.high) || ltp, ltp);
+    bar.low = Math.min(Number(bar.low) || ltp, ltp);
     bar.close = ltp;
     bar.provisional = true;
+    bar.localLive = true;
   }
   candles = candles.slice(-110);
   updateMarket(indicators());
@@ -1261,7 +1271,19 @@ async function connectUpstoxWebSocket() {
     socket.onopen = () => {
       if (socket !== liveWs) return;
       liveWsConnected = true;
+      lastWsTickAt = Date.now();
       liveWsRetryDelay = 3000;
+      if (wsWatchdogTimer) clearInterval(wsWatchdogTimer);
+      wsWatchdogTimer = setInterval(() => {
+        if (!isLiveMode || !liveWs || liveWs.readyState !== WebSocket.OPEN) return;
+        if (!isIndianMarketSession(new Date())) return;
+        if (lastWsTickAt && Date.now() - lastWsTickAt > 20000) {
+          liveWsConnected = false;
+          $("liveConnectionState").textContent = "STALE FEED • RECONNECTING";
+          $("mainDetail").textContent = "No WebSocket tick received for 20 seconds. Reconnecting; no new signal will be allowed.";
+          try { liveWs.close(); } catch (_) {}
+        }
+      }, 5000);
       const subscription = {
         guid: "ai-trade-darshan-" + Date.now(),
         method: "sub",
@@ -1292,6 +1314,7 @@ async function connectUpstoxWebSocket() {
       if (socket !== liveWs) return;
       liveWsConnected = false;
       liveWs = null;
+      if (wsWatchdogTimer) { clearInterval(wsWatchdogTimer); wsWatchdogTimer = null; }
       if (!isLiveMode) return;
       $("liveConnectionState").textContent = "WEBSOCKET DISCONNECTED • RETRYING";
       if (liveWsReconnectTimer) clearTimeout(liveWsReconnectTimer);
@@ -1332,8 +1355,10 @@ async function refreshOptionChain() {
     $("optionChainPcr").textContent = Number.isFinite(pcr) ? pcr.toFixed(2) : "--";
     $("optionChainCallOi").textContent = callOi.toLocaleString("en-IN");
     $("optionChainPutOi").textContent = putOi.toLocaleString("en-IN");
-    const maxCall = [...rows].sort((a,b)=>b.call.oi-a.call.oi)[0];
-    const maxPut = [...rows].sort((a,b)=>b.put.oi-a.put.oi)[0];
+    // Use only the 11 strikes nearest spot for local support/resistance estimates.
+    // Full-chain extremes can be far ITM/OTM and are not useful nearby levels.
+    const maxCall = [...near].sort((a,b)=>b.call.oi-a.call.oi)[0];
+    const maxPut = [...near].sort((a,b)=>b.put.oi-a.put.oi)[0];
     $("optionChainResistance").textContent = maxCall ? String(maxCall.strikePrice) : "--";
     $("optionChainSupport").textContent = maxPut ? String(maxPut.strikePrice) : "--";
     const body = $("optionChainRows");
@@ -1498,7 +1523,7 @@ async function refreshLiveCandles() {
     // Keep the locally sampled in-progress candle when the slower OHLC
     // refresh arrives. Otherwise the 60-second history poll can erase the
     // candle being built from the latest Upstox LTP samples.
-    const sampledBars = candles.filter(c => c.provisional && c.timestamp);
+    const sampledBars = candles.filter(c => c.localLive && c.timestamp);
     const candleByTime = new Map(uniqueCandles.map(c => [Date.parse(c.timestamp), c]));
     for (const sampled of sampledBars) {
       const sampledTime = Date.parse(sampled.timestamp);
@@ -1507,9 +1532,10 @@ async function refreshLiveCandles() {
         official.high = Math.max(official.high, sampled.high);
         official.low = Math.min(official.low, sampled.low);
         official.close = sampled.close;
-        official.provisional = true;
+        official.provisional = Boolean(sampled.provisional);
+        official.localLive = true;
       } else {
-        candleByTime.set(sampledTime, { ...sampled });
+        candleByTime.set(sampledTime, { ...sampled, localLive: true });
       }
     }
     candles = Array.from(candleByTime.values())
