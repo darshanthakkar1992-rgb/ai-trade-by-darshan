@@ -452,18 +452,24 @@ function futureVolumeMetrics() {
   }
 
   const sessionCandles = futureCandles.filter(row => String(row.timestamp || "").slice(0, 10) === sessionDate);
-  const last21 = sessionCandles.slice(-21);
+  // Compare a completed 5-minute candle with the prior 20 completed candles.
+  // Comparing an in-progress candle against full candles biases volume downward.
+  const activeBucketTime = currentFiveMinuteBucket(new Date()).getTime();
+  const completedSessionCandles = marketOpen
+    ? sessionCandles.filter(row => Date.parse(row.timestamp) < activeBucketTime)
+    : sessionCandles;
+  const last21 = completedSessionCandles.slice(-21);
   const volumeAvailable = last21.length === 21 && last21.every(row => Number(row.volume) > 0);
   const previous20 = volumeAvailable ? last21.slice(0, 20).map(row => Number(row.volume)) : [];
   const averageVolume = previous20.length
     ? previous20.reduce((sum, value) => sum + value, 0) / previous20.length
     : null;
-  const latestVolume = Number(latestFuture.volume) || 0;
+  const latestCompletedVolume = volumeAvailable ? Number(last21[20].volume) : 0;
 
   return {
     vwap: totalVolume > 0 ? (pv / totalVolume) - basis : null,
     volumeAvailable,
-    volumeOK: volumeAvailable && latestVolume > averageVolume,
+    volumeOK: volumeAvailable && latestCompletedVolume > averageVolume,
     basis,
     status: totalVolume > 0 ? "LIVE FUTURES VOLUME" : "VWAP NOT AVAILABLE"
   };
