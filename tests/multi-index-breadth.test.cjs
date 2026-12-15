@@ -57,4 +57,32 @@ const partialBreadth = snapshot();
 partialBreadth.quotes.forEach((quote, i) => { quote.lastPrice = i < 5 ? 101 : 99; });
 assert.equal(globalThis.MultiIndexBreadth.evaluate(partialBreadth, now).status, "MIXED / NO BREADTH CONFIRMATION");
 
+
+const membershipOnly = snapshot("UP");
+membershipOnly.constituents.forEach(member => { delete member.weight; });
+const adBull = globalThis.MultiIndexBreadth.evaluateAdvanceDecline(membershipOnly, now);
+assert.equal(adBull.valid, true);
+assert.equal(adBull.status, "BULLISH ADVANCE/DECLINE BREADTH");
+assert.equal(adBull.mode, "UNWEIGHTED_ADVANCE_DECLINE");
+assert.match(adBull.label, /NOT HEAVYWEIGHT CONFIRMATION/);
+assert.equal(Object.hasOwn(adBull, "weightedChangePct"), false);
+
+const adBear = snapshot("DOWN");
+adBear.constituents.forEach(member => { delete member.weight; });
+assert.equal(globalThis.MultiIndexBreadth.evaluateAdvanceDecline(adBear, now).status, "BEARISH ADVANCE/DECLINE BREADTH");
+
+const adMissingWeight = snapshot("UP");
+adMissingWeight.constituents.forEach(member => { delete member.weight; });
+assert.equal(globalThis.MultiIndexBreadth.evaluate(adMissingWeight, now).reason, "INVALID_OR_DUPLICATE_CONSTITUENT");
+
+const adWrongKey = snapshot("UP");
+adWrongKey.constituents.forEach(member => { delete member.weight; });
+adWrongKey.quotes[0].instrumentKey = "BAD";
+assert.equal(globalThis.MultiIndexBreadth.evaluateAdvanceDecline(adWrongKey, now).reason, "INSTRUMENT_KEY_MISMATCH");
+
+const adStale = snapshot("UP");
+adStale.constituents.forEach(member => { delete member.weight; });
+adStale.receivedAt = new Date(now - 120000).toISOString();
+assert.equal(globalThis.MultiIndexBreadth.evaluateAdvanceDecline(adStale, now).reason, "QUOTE_SNAPSHOT_STALE_OR_INVALID");
+
 console.log("Multi-index breadth tests passed.");
