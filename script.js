@@ -548,13 +548,21 @@ function updateLiveAnalysis() {
       const finalBar = priorSession[priorSession.length - 1];
       const finalParts = finalBar ? indiaTimeParts(new Date(finalBar.timestamp)) : null;
       if (finalBar && finalParts && finalParts.hour === 15 && finalParts.minute === 25) {
-        const recovered = { exitPrice: finalBar.close, reason: "SESSION_RECOVERY", detail: "Recovered at the prior session final completed 5-minute candle close." };
+        const replayPosition = { ...activePaperTrade };
+        let recoveredExit = null;
+        for (const bar of priorSession.filter(c => Date.parse(c.timestamp) > Date.parse(activePaperTrade.entryTime))) {
+          const replayResult = MarketMath.evaluatePaperExit(replayPosition, bar, {});
+          if (replayResult.action === "EXIT") { recoveredExit = replayResult; break; }
+          replayPosition.adverseBars = replayResult.adverseBars;
+        }
+        if (!recoveredExit) recoveredExit = MarketMath.evaluatePaperExit(replayPosition, finalBar, {}, { marketClosed: true });
+        const recovered = { ...recoveredExit, detail: (recoveredExit.detail || "Recovered from prior session data.") + " Historical completed candles were replayed because browser monitoring was unavailable." };
         recordPaperTrade(activePaperTrade, recovered);
         activePaperTrade = null;
         persistPaperState();
         $("mainEvent").textContent = "PAPER SESSION RECOVERED";
         $("mainMessage").textContent = "PREVIOUS SESSION CLOSED • NO OVERNIGHT PAPER POSITION";
-        $("mainDetail").textContent = "Previous session reconciled at its final official candle close. Review the Paper Trading Journal for the recorded result.";
+        $("mainDetail").textContent = "Prior session candles were replayed for fixed target / stop checks, then the session was reconciled. Review the Paper Trading Journal.";
         setDashboardStatus("UPSTOX ANALYTICS", "LIVE 5-MIN SPOT + FUTURES", "SESSION RECOVERED • NO ORDER", "#ffb52e");
         return;
       }
