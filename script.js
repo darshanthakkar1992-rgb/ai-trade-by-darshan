@@ -51,6 +51,8 @@ let heavyweightTimer = null;
 let heavyweightInFlight = false;
 let heavyweightSnapshot = null;
 let liveAnalysisResult = null;
+let activePaperTrade = null;
+let lastPaperEntryCandleTime = null;
 let futureCandleTimer = null;
 let futureCandleInFlight = false;
 let futureCandles = [];
@@ -431,42 +433,94 @@ function updateLiveAnalysis() {
     Number.isFinite(Date.parse(c.timestamp)) &&
     (!isIndianMarketSession(new Date()) || Date.parse(c.timestamp) < activeBucket)
   );
+  const latest = completedCandles[completedCandles.length - 1];
+  const x = indicators();
+
+  // Monitor an existing paper position once per newly completed exchange candle.
+  if (activePaperTrade && latest && latest.timestamp !== activePaperTrade.lastEvaluatedAt) {
+    const exit = MarketMath.evaluatePaperExit(activePaperTrade, latest, x);
+    activePaperTrade.lastEvaluatedAt = latest.timestamp;
+    activePaperTrade.adverseBars = exit.adverseBars;
+    if (exit.action === "EXIT") {
+      const closedTrade = activePaperTrade;
+      activePaperTrade = null;
+      lastPaperEntryCandleTime = latest.timestamp;
+      const label = exit.reason === "TARGET" ? "TARGET HIT" :
+        exit.reason === "STOP_LOSS" ? "STOP LOSS HIT" : "EARLY EXIT";
+      const bull = closedTrade.side === "BULLISH";
+      $("ceStatus").textContent = bull ? label : "WAIT";
+      $("peStatus").textContent = bull ? "WAIT" : label;
+      $("mainEvent").textContent = "PAPER TRADE CLOSED • " + label;
+      $("mainMessage").textContent = (bull ? "BUY / CALL" : "SELL / PUT") + " • " + label;
+      $("mainDetail").textContent = "Entry " + money(closedTrade.entry) +
+        " • Exit " + money(exit.exitPrice) +
+        " • Target " + money(closedTrade.target) +
+        " • SL " + money(closedTrade.stopLoss) +
+        " • " + exit.detail + " • Paper only; no order.";
+      setDashboardStatus("UPSTOX ANALYTICS", "LIVE 5-MIN SPOT + FUTURES", "PAPER TRADE CLOSED • " + label, "#ffb52e");
+      return;
+    }
+  }
+
+  // Never replace or re-enter while a paper position is being monitored.
+  if (activePaperTrade) {
+    const bull = activePaperTrade.side === "BULLISH";
+    $("mainEvent").textContent = "PAPER POSITION • MONITORING";
+    $("mainMessage").textContent = bull ? "BUY / CALL • PAPER ACTIVE" : "SELL / PUT • PAPER ACTIVE";
+    $("mainDetail").textContent = "Entry " + money(activePaperTrade.entry) +
+      " • Target " + money(activePaperTrade.target) +
+      " • SL " + money(activePaperTrade.stopLoss) +
+      " • Early-exit checks " + activePaperTrade.adverseBars + "/2 • Monitoring completed 5-minute candles only.";
+    setDashboardStatus("UPSTOX ANALYTICS", "LIVE 5-MIN SPOT + FUTURES", "PAPER POSITION • NO ORDER", "#ffb52e");
+    return;
+  }
+
   const result = MarketMath.evaluateLiveSetup({
     now,
     candles: completedCandles,
-    indicators: indicators(),
+    indicators: x,
     optionChain: optionChainSnapshot,
-    // Heavyweight constituent feed is deliberately marked unavailable until
-    // its own authenticated quotes, freshness checks and breadth rules exist.
     heavyweights: heavyweightSnapshot || { available: false, confirmedSide: null }
   });
   liveAnalysisResult = result;
   const side = result.side;
-  $("mainEvent").textContent = "LIVE ANALYSIS • " + (result.action === "PAPER_CANDIDATE" ? "PAPER CANDIDATE" : "WAIT");
-  $("mainMessage").textContent = result.action === "PAPER_CANDIDATE"
-    ? (side === "BULLISH" ? "BUY SETUP • CALL (PAPER)" : "SELL SETUP • PUT (PAPER)")
-    : "NO ENTRY • VALIDATION / CONFIRMATION PENDING";
-  $("mainDetail").textContent = result.action === "PAPER_CANDIDATE"
-    ? "Entry " + money(result.entry) + " • Target " + money(result.target) + " • SL " + money(result.stopLoss) + " • Paper candidate only; no orders."
-    : result.reasons.join(" • ");
-  if (result.action === "PAPER_CANDIDATE") {
+  if (result.action === "PAPER_CANDIDATE" && latest &&
+      latest.timestamp !== lastPaperEntryCandleTime) {
+    activePaperTrade = {
+      side,
+      entry: result.entry,
+      target: result.target,
+      stopLoss: result.stopLoss,
+      entryTime: latest.timestamp,
+      lastEvaluatedAt: latest.timestamp,
+      adverseBars: 0
+    };
+    lastPaperEntryCandleTime = latest.timestamp;
     const bull = side === "BULLISH";
-    $("ceStatus").textContent = bull ? "PAPER BUY SETUP" : "WAIT";
-    $("peStatus").textContent = bull ? "WAIT" : "PAPER SELL SETUP";
     const activePrefix = bull ? "ce" : "pe";
     const inactivePrefix = bull ? "pe" : "ce";
+    $("ceStatus").textContent = bull ? "PAPER BUY ACTIVE" : "WAIT";
+    $("peStatus").textContent = bull ? "WAIT" : "PAPER SELL ACTIVE";
     $(activePrefix + "Entry").textContent = money(result.entry);
     $(activePrefix + "Target").textContent = money(result.target);
     $(activePrefix + "SL").textContent = money(result.stopLoss);
     $(inactivePrefix + "Entry").textContent = $(inactivePrefix + "Target").textContent = $(inactivePrefix + "SL").textContent = "--";
-    setDashboardStatus("UPSTOX ANALYTICS", "LIVE 5-MIN SPOT + FUTURES", "PAPER CANDIDATE • NO ORDER", "#ffb52e");
-  } else {
-    $("ceStatus").textContent = "WAIT • VALIDATION";
-    $("peStatus").textContent = "WAIT • VALIDATION";
-    $("ceEntry").textContent = $("ceTarget").textContent = $("ceSL").textContent = "--";
-    $("peEntry").textContent = $("peTarget").textContent = $("peSL").textContent = "--";
-    setDashboardStatus("UPSTOX ANALYTICS", "LIVE 5-MIN SPOT + FUTURES", "NO ENTRY • " + (result.reasons[0] || "WAITING"), "#ffb52e");
+    $("mainEvent").textContent = "PAPER POSITION • OPENED";
+    $("mainMessage").textContent = bull ? "BUY SETUP • CALL (PAPER)" : "SELL SETUP • PUT (PAPER)";
+    $("mainDetail").textContent = "Entry " + money(result.entry) + " • Target " + money(result.target) +
+      " • SL " + money(result.stopLoss) + " • Risk ≤ 1% • Reward 1.5R • Paper only; no order.";
+    setDashboardStatus("UPSTOX ANALYTICS", "LIVE 5-MIN SPOT + FUTURES", "PAPER POSITION • NO ORDER", "#ffb52e");
+    return;
   }
+
+  $("mainEvent").textContent = "LIVE ANALYSIS • WAIT";
+  $("mainMessage").textContent = "NO ENTRY • VALIDATION / CONFIRMATION PENDING";
+  $("mainDetail").textContent = result.reasons.join(" • ");
+  $("ceStatus").textContent = "WAIT • VALIDATION";
+  $("peStatus").textContent = "WAIT • VALIDATION";
+  $("ceEntry").textContent = $("ceTarget").textContent = $("ceSL").textContent = "--";
+  $("peEntry").textContent = $("peTarget").textContent = $("peSL").textContent = "--";
+  setDashboardStatus("UPSTOX ANALYTICS", "LIVE 5-MIN SPOT + FUTURES", "NO ENTRY • " + (result.reasons[0] || "WAITING"), "#ffb52e");
 }
 
 /* EDUCATIONAL SIGNAL */
