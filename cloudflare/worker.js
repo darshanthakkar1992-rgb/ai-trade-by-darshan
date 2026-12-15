@@ -127,6 +127,81 @@ export default {
       }
     }
 
+
+    // Discover supported index instruments from the official Upstox instrument master.
+    // Only unique exact alias matches are returned; no guessed instrument keys.
+    if (url.pathname === "/api/index-universe") {
+      if (!env.UPSTOX_ACCESS_TOKEN) {
+        return json({ ok: false, provider: "UPSTOX", error: "TOKEN_NOT_CONFIGURED" }, 503, headers);
+      }
+      try {
+        const masterHeaders = {
+          "Accept": "application/json, text/plain, */*",
+          "User-Agent": "Mozilla/5.0 (compatible; AITradeByDarshan/1.0)",
+          "Referer": "https://upstox.com/developer/api-documentation/instruments/"
+        };
+        let masterPayload = null;
+        let masterStatus = 0;
+        for (const masterUrl of [
+          "https://assets.upstox.com/market-quote/instruments/exchange/complete.json.gz",
+          "https://assets.upstox.com/market-quote/instruments/exchange/NSE.json.gz"
+        ]) {
+          const response = await fetch(masterUrl, { headers: masterHeaders });
+          masterStatus = response.status;
+          if (!response.ok) continue;
+          const parsed = await parseInstrumentMasterResponse(response);
+          if (Array.isArray(parsed) || Array.isArray(parsed?.data)) {
+            masterPayload = parsed;
+            break;
+          }
+        }
+        if (!masterPayload) throw new Error("INSTRUMENT_MASTER_UNAVAILABLE_HTTP_" + masterStatus);
+        const rows = Array.isArray(masterPayload) ? masterPayload : masterPayload.data;
+        const targets = [
+          { id: "NIFTY", exchange: "NSE", aliases: ["Nifty 50", "NIFTY 50"] },
+          { id: "BANKNIFTY", exchange: "NSE", aliases: ["Nifty Bank", "NIFTY BANK"] },
+          { id: "FINNIFTY", exchange: "NSE", aliases: ["Nifty Financial Services", "NIFTY FIN SERVICE"] },
+          { id: "MIDCPNIFTY", exchange: "NSE", aliases: ["Nifty Midcap Select", "NIFTY MID SELECT"] },
+          { id: "SENSEX", exchange: "BSE", aliases: ["SENSEX", "BSE SENSEX"] },
+          { id: "BANKEX", exchange: "BSE", aliases: ["BANKEX", "BSE BANKEX"] }
+        ];
+        const normalize = value => String(value || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+        const data = targets.map(target => {
+          const aliases = new Set(target.aliases.map(normalize));
+          const matches = rows.filter(row => {
+            const segment = String(row?.segment || "").toUpperCase();
+            const expectedSegment = target.exchange + "_INDEX";
+            if (segment !== expectedSegment || typeof row?.instrument_key !== "string") return false;
+            return [row.trading_symbol, row.name, row.short_name, row.underlying_symbol]
+              .some(value => aliases.has(normalize(value)));
+          });
+          if (matches.length !== 1) {
+            return {
+              index: target.id, exchange: target.exchange, instrumentKey: null,
+              status: matches.length ? "AMBIGUOUS_INSTRUMENT" : "INSTRUMENT_NOT_FOUND",
+              matchCount: matches.length
+            };
+          }
+          const match = matches[0];
+          return {
+            index: target.id, exchange: target.exchange,
+            instrumentKey: match.instrument_key,
+            tradingSymbol: match.trading_symbol || match.name || target.id,
+            status: "INSTRUMENT_RESOLVED"
+          };
+        });
+        return json({
+          ok: true, provider: "UPSTOX", source: "OFFICIAL_INSTRUMENT_MASTER",
+          receivedAt: new Date().toISOString(), data
+        }, 200, headers);
+      } catch (error) {
+        return json({
+          ok: false, provider: "UPSTOX", error: "INDEX_UNIVERSE_UNAVAILABLE",
+          details: String(error?.message || error).slice(0, 160)
+        }, 502, headers);
+      }
+    }
+
     // NIFTY option-chain snapshot. Relative expiry keywords roll forward automatically.
     if (url.pathname === "/api/option-chain") {
       if (!env.UPSTOX_ACCESS_TOKEN) {
