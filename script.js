@@ -74,9 +74,10 @@ function persistPaperState() {
 }
 
 function recordPaperTrade(position, exit) {
-  const bullish = position.side === "BULLISH";
+  const bullish = position.optionType ? true : position.side === "BULLISH";
   const points = bullish ? Number(exit.exitPrice) - Number(position.entry) : Number(position.entry) - Number(exit.exitPrice);
-  const record = { side: position.side, entry: Number(position.entry), exitPrice: Number(exit.exitPrice),
+  const record = { side: position.side, displaySide: position.optionType ? position.optionType + " " + position.strikePrice : position.side,
+    entry: Number(position.entry), exitPrice: Number(exit.exitPrice),
     target: Number(position.target), stopLoss: Number(position.stopLoss), reason: exit.reason, points,
     entryTime: position.entryTime, exitTime: exit.exitTime || new Date().toISOString() };
   paperTradeHistory.push(record);
@@ -107,7 +108,7 @@ function renderPaperJournal() {
   }
   for (const item of [...paperTradeHistory].reverse().slice(0, 20)) {
     const row = document.createElement("tr");
-    const values = [new Date(item.exitTime).toLocaleString(), item.side, money(item.entry) + " → " + money(item.exitPrice), item.reason, (item.points > 0 ? "+" : "") + item.points.toFixed(2) + " pts"];
+    const values = [new Date(item.exitTime).toLocaleString(), item.displaySide || item.side, money(item.entry) + " → " + money(item.exitPrice), item.reason, (item.points > 0 ? "+" : "") + item.points.toFixed(2) + " pts"];
     for (const value of values) {
       const cell = document.createElement("td"); cell.textContent = value;
       cell.style.padding = "7px 5px"; cell.style.borderTop = "1px solid #294563"; row.appendChild(cell);
@@ -524,6 +525,28 @@ function indicators(sourceCandles = candles) {
 }
 
 /* LIVE SIGNAL READINESS — PAPER ONLY */
+const OPTION_PAPER_STOP_PCT = 0.20;
+const OPTION_PAPER_TARGET_R = 1.5;
+
+function renderOptionBuyerCandidate(candidate, status, reason = "") {
+  const set = (id, value) => { const node = $(id); if (node) node.textContent = value; };
+  set("optionBuyerStatus", status);
+  if (!candidate) {
+    set("optionBuyerContract", "--"); set("optionBuyerExpiry", "--");
+    set("optionBuyerBidAsk", "--"); set("optionBuyerPremium", "--");
+    set("optionBuyerSpread", "--"); set("optionBuyerLiquidity", "--");
+    set("optionBuyerReason", reason || "Waiting for a fully confirmed NIFTY direction and valid option quotes.");
+    return;
+  }
+  set("optionBuyerContract", "NIFTY " + candidate.strikePrice + " " + candidate.optionType);
+  set("optionBuyerExpiry", candidate.expiry || "Expiry unavailable");
+  set("optionBuyerBidAsk", money(candidate.bidPrice) + " / " + money(candidate.askPrice));
+  set("optionBuyerPremium", money(candidate.ltp));
+  set("optionBuyerSpread", candidate.spreadPct.toFixed(2) + "%");
+  set("optionBuyerLiquidity", candidate.volume.toLocaleString("en-IN") + " / " + candidate.oi.toLocaleString("en-IN"));
+  set("optionBuyerReason", reason || "Selected from live chain using near-ATM distance, bid/ask spread, volume and OI. Paper only.");
+}
+
 function updateLiveAnalysis() {
   if (!isLiveMode) return;
   const now = Date.now();
@@ -661,19 +684,52 @@ function updateLiveAnalysis() {
     heavyweights: heavyweightSnapshot || { available: false, confirmedSide: null }
   });
   liveAnalysisResult = result;
+  let selectedOption = null;
+  if (result.action === "PAPER_CANDIDATE") {
+    const selection = MarketMath.selectOptionContract(optionChainSnapshot?.rows || [], result.side, optionChainSnapshot?.spot);
+    if (!selection.available) {
+      result.action = "WAIT";
+      result.reasons = [selection.reason || "No valid option contract"];
+      renderOptionBuyerCandidate(null, "WAIT • OPTION LIQUIDITY CHECK FAILED", result.reasons[0]);
+    } else {
+      selectedOption = selection.contract;
+      renderOptionBuyerCandidate(selectedOption, "PAPER BUY " + selectedOption.optionType + " • CONFIRMED", "Option buying uses ask-side entry and bid-side exit estimates. Paper only.");
+    }
+  } else {
+    renderOptionBuyerCandidate(null, "WAIT • NO CONFIRMED DIRECTION", result.reasons.join(" • "));
+  }
   const side = result.side;
   if (result.action === "PAPER_CANDIDATE" && latest &&
       latest.timestamp !== lastPaperEntryCandleTime) {
+    if (!selectedOption || !(selectedOption.askPrice > 0) || !(selectedOption.bidPrice > 0)) {
+      renderOptionBuyerCandidate(null, "WAIT • OPTION ENTRY QUOTE INVALID", "No paper entry: a valid executable ask/bid quote is required.");
+      $("mainEvent").textContent = "OPTION BUY • WAIT";
+      $("mainMessage").textContent = "NO PAPER ENTRY • INVALID OPTION QUOTE";
+      $("mainDetail").textContent = "Underlying direction was confirmed, but the selected option contract did not pass quote validation.";
+      return;
+    }
+    const premiumEntry = selectedOption.askPrice;
+    const premiumRisk = premiumEntry * OPTION_PAPER_STOP_PCT;
     activePaperTrade = {
       side,
-      entry: result.entry,
-      target: result.target,
-      stopLoss: result.stopLoss,
-      entryTime: latest.timestamp,
+      optionType: selectedOption.optionType,
+      strikePrice: selectedOption.strikePrice,
+      expiry: selectedOption.expiry,
+      instrumentKey: selectedOption.instrumentKey,
+      entry: premiumEntry,
+      target: premiumEntry + premiumRisk * OPTION_PAPER_TARGET_R,
+      stopLoss: premiumEntry - premiumRisk,
+      entryPremium: premiumEntry,
+      targetPremium: premiumEntry + premiumRisk * OPTION_PAPER_TARGET_R,
+      stopLossPremium: premiumEntry - premiumRisk,
+      underlyingEntry: result.entry,
+      underlyingTarget: result.target,
+      underlyingStopLoss: result.stopLoss,
+      entryTime: new Date().toISOString(),
       lastEvaluatedAt: latest.timestamp,
       adverseBars: 0,
-      lastKnownPrice: result.entry,
-      lastKnownAt: latest.timestamp
+      lastKnownPrice: premiumEntry,
+      lastKnownAt: new Date().toISOString()
     };
     lastPaperEntryCandleTime = latest.timestamp;
     persistPaperState();
@@ -687,9 +743,12 @@ function updateLiveAnalysis() {
     $(activePrefix + "SL").textContent = money(result.stopLoss);
     $(inactivePrefix + "Entry").textContent = $(inactivePrefix + "Target").textContent = $(inactivePrefix + "SL").textContent = "--";
     $("mainEvent").textContent = "PAPER POSITION • OPENED";
-    $("mainMessage").textContent = bull ? "BUY SETUP • CALL (PAPER)" : "SELL SETUP • PUT (PAPER)";
-    $("mainDetail").textContent = "Entry " + money(result.entry) + " • Target " + money(result.target) +
-      " • SL " + money(result.stopLoss) + " • Risk ≤ 1% • Reward 1.5R • Paper only; no order.";
+    $("mainMessage").textContent = "BUY " + selectedOption.optionType + " • " + selectedOption.strikePrice + " (PAPER)";
+    $("mainDetail").textContent = selectedOption.optionType + " " + selectedOption.strikePrice +
+      " • Premium Entry " + money(activePaperTrade.entryPremium) +
+      " • Premium Target " + money(activePaperTrade.targetPremium) +
+      " • Premium SL " + money(activePaperTrade.stopLossPremium) +
+      " • Underlying invalidation monitored • Paper only; no order.";
     setDashboardStatus("UPSTOX ANALYTICS", "LIVE 5-MIN SPOT + FUTURES", "PAPER POSITION • NO ORDER", "#ffb52e");
     return;
   }
