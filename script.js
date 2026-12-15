@@ -450,8 +450,44 @@ function futureVolumeMetrics() {
 
 function indicators() {
   const closes = candles.map(x => x.close);
-  const futures = futureVolumeMetrics();
 
+  // Preserve the educational simulator's own synthetic-volume calculations.
+  if (!isLiveMode) {
+    const volumes = candles.map(x => Number(x.volume) || 0);
+    const recentVolumes = volumes.slice(-20);
+    const volumeAvailable = recentVolumes.length === 20 && recentVolumes.every(v => v > 0);
+    const averageVolume = volumeAvailable
+      ? recentVolumes.reduce((sum, value) => sum + value, 0) / recentVolumes.length
+      : null;
+    const latest = candles[candles.length - 1];
+    const sessionDate = latest?.timestamp ? String(latest.timestamp).slice(0, 10) : null;
+    const sessionCandles = sessionDate
+      ? candles.filter(row => String(row.timestamp || "").slice(0, 10) === sessionDate)
+      : candles;
+    let pv = 0;
+    let totalVolume = 0;
+    for (const row of sessionCandles) {
+      const volume = Number(row.volume) || 0;
+      if (volume <= 0) continue;
+      pv += ((row.high + row.low + row.close) / 3) * volume;
+      totalVolume += volume;
+    }
+    return {
+      e9: ema(closes, 9),
+      e20: ema(closes, 20),
+      e50: ema(closes, 50),
+      rsi: rsi(closes),
+      macd: macd(closes),
+      adx: adx(14),
+      vwap: totalVolume > 0 ? pv / totalVolume : null,
+      volumeAvailable,
+      volumeOK: volumeAvailable && volumes[volumes.length - 1] > averageVolume,
+      futuresStatus: "DEMO SYNTHETIC VOLUME",
+      futuresBasis: null
+    };
+  }
+
+  const futures = futureVolumeMetrics();
   return {
     e9: ema(closes, 9),
     e20: ema(closes, 20),
