@@ -222,6 +222,23 @@ test("option contract selector prefers tighter spread and near-ATM liquid contra
   assert.ok(result.contract.spreadPct < 3);
 });
 
+test("option contract selector rejects expiry-day and expired contracts", () => {
+  const { selectOptionContract } = require("../market-math.js");
+  const now = Date.parse("2026-12-15T10:00:00+05:30");
+  const quote = {
+    instrumentKey: "NSE_FO|CE1", ltp: 100, bidPrice: 99, askPrice: 101,
+    bidQty: 100, askQty: 100, volume: 5000, oi: 100000
+  };
+  const sameDay = [{
+    expiry: "2026-12-15", strikePrice: 25900, call: quote
+  }];
+  const expired = [{
+    expiry: "2026-12-14", strikePrice: 25900, call: quote
+  }];
+  assert.equal(selectOptionContract(sameDay, "BULLISH", 25900, { now }).available, false);
+  assert.equal(selectOptionContract(expired, "BULLISH", 25900, { now }).available, false);
+});
+
 test("option premium exit uses premium levels and underlying reversal", () => {
   const { evaluateOptionPremiumExit } = require("../market-math.js");
   const position = { entryPremium: 100, targetPremium: 130, stopLossPremium: 80 };
