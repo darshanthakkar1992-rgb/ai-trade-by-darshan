@@ -1,0 +1,88 @@
+"use strict";
+
+(function (root) {
+  function summarizeChain(chain) {
+    const rows = Array.isArray(chain?.data) ? chain.data : [];
+    if (rows.length < 5) return { valid: false, reason: "OPTION_CHAIN_TOO_SMALL" };
+    const expiry = String(chain.expiry || rows[0]?.expiry || "");
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(expiry) ||
+        rows.some(row => String(row.expiry || "") !== expiry)) {
+      return { valid: false, reason: "OPTION_EXPIRY_MISMATCH" };
+    }
+    const spots = rows.map(row => Number(row.underlyingSpotPrice));
+    const strikes = rows.map(row => Number(row.strikePrice));
+    if (spots.some(value => !Number.isFinite(value) || value <= 0) ||
+        strikes.some(value => !Number.isFinite(value) || value <= 0)) {
+      return { valid: false, reason: "OPTION_CHAIN_INVALID_PRICE" };
+    }
+    const spot = spots[0];
+    if (spots.some(value => Math.abs(value - spot) / spot > 0.002)) {
+      return { valid: false, reason: "OPTION_CHAIN_SPOT_INCONSISTENT" };
+    }
+    if (Math.abs(spot - Number(chain.expectedSpot)) / spot > 0.005) {
+      return { valid: false, reason: "OPTION_CHAIN_SPOT_MISMATCH" };
+    }
+    const callOi = rows.reduce((sum, row) => sum + Math.max(0, Number(row.call?.oi) || 0), 0);
+    const putOi = rows.reduce((sum, row) => sum + Math.max(0, Number(row.put?.oi) || 0), 0);
+    const callOiChange = rows.reduce((sum, row) => sum +
+      ((Number(row.call?.oi) || 0) - (Number(row.call?.previousOi) || 0)), 0);
+    const putOiChange = rows.reduce((sum, row) => sum +
+      ((Number(row.put?.oi) || 0) - (Number(row.put?.previousOi) || 0)), 0);
+    if (callOi <= 0 || putOi <= 0) return { valid: false, reason: "OPTION_OI_NOT_READY" };
+    const pcr = putOi / callOi;
+    if (!Number.isFinite(pcr) || pcr <= 0) return { valid: false, reason: "OPTION_PCR_NOT_READY" };
+    return { valid: true, rows, expiry, spot, pcr, callOi, putOi, callOiChange, putOiChange };
+  }
+
+  function evaluate(input = {}) {
+    const technical = input.technical || {};
+    const side = technical.status === "BULLISH BIAS" ? "BULLISH" :
+      technical.status === "BEARISH BIAS" ? "BEARISH" : null;
+    if (!side) return { action: "WAIT", reason: "NO_CLEAR_TECHNICAL_DIRECTION" };
+    const futures = String(input.futuresStatus || "");
+    if (futures !== (side === "BULLISH" ? "BULLISH VWAP CONFIRM" : "BEARISH VWAP CONFIRM")) {
+      return { action: "WAIT", reason: "FUTURES_CONFIRMATION_MISSING_OR_CONFLICTING" };
+    }
+    const chains = Array.isArray(input.chains) ? input.chains : [];
+    const summaries = chains.map(summarizeChain).filter(item => item.valid);
+    if (!summaries.length) return { action: "WAIT", reason: "VALID_OPTION_CHAIN_NOT_READY" };
+    const directional = summaries.filter(item => side === "BULLISH"
+      ? item.pcr > 1 && item.putOiChange > item.callOiChange
+      : item.pcr < 1 && item.callOiChange > item.putOiChange);
+    if (!directional.length) return { action: "WAIT", reason: "PCR_AND_CHANGE_IN_OI_NOT_ALIGNED" };
+    const rows = directional.flatMap(item => item.rows);
+    const spot = Number(input.spot);
+    if (!Number.isFinite(spot) || spot <= 0 ||
+        directional.some(item => Math.abs(item.spot - spot) / spot > 0.005)) {
+      return { action: "WAIT", reason: "SPOT_REFERENCE_MISMATCH" };
+    }
+    const selection = root.MarketMath?.selectOptionContract(rows, side, spot, {
+      maxSpreadPct: 3,
+      maxStrikeDistancePct: 1.25
+    });
+    if (!selection?.available) {
+      return { action: "WAIT", reason: selection?.reason || "NO_LIQUID_OPTION_CONTRACT" };
+    }
+    const contract = selection.contract;
+    if (contract.greeksAvailable && (contract.delta == null ||
+        Math.abs(contract.delta) < 0.30 || Math.abs(contract.delta) > 0.70)) {
+      return { action: "WAIT", reason: "OPTION_DELTA_OUTSIDE_0_30_TO_0_70" };
+    }
+    return {
+      action: "PAPER_CANDIDATE",
+      side,
+      optionType: side === "BULLISH" ? "CE" : "PE",
+      contract,
+      pcr: Number((directional.reduce((sum, item) => sum + item.pcr, 0) / directional.length).toFixed(2)),
+      oiChange: {
+        call: directional.reduce((sum, item) => sum + item.callOiChange, 0),
+        put: directional.reduce((sum, item) => sum + item.putOiChange, 0)
+      },
+      expiriesCompared: [...new Set(directional.map(item => item.expiry))],
+      reason: contract.greeksAvailable ? "TECHNICAL + FUTURES + PCR + CHANGE IN OI + LIQUIDITY CONFIRMED" :
+        "CONFIRMED; GREEKS NOT PROVIDED BY FEED"
+    };
+  }
+
+  root.MultiIndexOptionEngine = Object.freeze({ evaluate, summarizeChain });
+})(typeof window !== "undefined" ? window : globalThis);
