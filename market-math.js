@@ -186,17 +186,29 @@
     if (bars.length < 60) add("Need at least 60 completed 5-minute candles");
     if (bars.some(bar => bar.provisional || bar.localLive)) add("Only exchange-confirmed completed candles are allowed");
     const last = bars[bars.length - 1];
-    if (!last || !Number.isFinite(Date.parse(last.timestamp)) || now - Date.parse(last.timestamp) > 10 * 60 * 1000) {
+    const validBars = bars.every((bar, index) => {
+      if (!bar || !Number.isFinite(Date.parse(bar.timestamp)) ||
+          ![bar.open, bar.high, bar.low, bar.close].every(value => Number.isFinite(value) && value > 0) ||
+          bar.high < Math.max(bar.open, bar.close) ||
+          bar.low > Math.min(bar.open, bar.close) ||
+          bar.high < bar.low) return false;
+      return index === 0 || Date.parse(bar.timestamp) > Date.parse(bars[index - 1].timestamp);
+    });
+    if (!validBars) add("Spot candle OHLC / timestamp sequence is invalid");
+    const latestTime = last ? Date.parse(last.timestamp) : NaN;
+    if (!last || !Number.isFinite(latestTime) ||
+        now - latestTime > 10 * 60 * 1000 || latestTime - now > 30 * 1000) {
       add("Spot candle data is stale or unavailable");
     }
     if (![ind.e9, ind.e20, ind.e50, ind.rsi, ind.adx, ind.vwap].every(Number.isFinite) ||
         !ind.macd || !Number.isFinite(ind.macd.hist)) add("Indicator warm-up / data incomplete");
     if (ind.vwap == null || !ind.volumeAvailable || !ind.volumeOK) add("Futures volume / VWAP confirmation unavailable");
     if (!oi || !Number.isFinite(oi.pcr) || !Number.isFinite(oi.callDelta) ||
-        !Number.isFinite(oi.putDelta) || !Number.isFinite(Date.parse(oi.receivedAt)) ||
+        !Number.isFinite(oi.putDelta) || !Number.isFinite(oi.spot) || oi.spot <= 0 ||
+        !Number.isFinite(Date.parse(oi.receivedAt)) ||
         now - Date.parse(oi.receivedAt) > 120000 || now < Date.parse(oi.receivedAt) - 30000) {
       add("Option-chain OI / PCR snapshot missing or stale");
-    } else if (last && Number.isFinite(oi.spot) && Math.abs(oi.spot - last.close) / last.close > 0.005) {
+    } else if (last && Math.abs(oi.spot - last.close) / last.close > 0.005) {
       add("Option-chain spot reference does not match NIFTY spot");
     }
     if (!hw || hw.available !== true) {
