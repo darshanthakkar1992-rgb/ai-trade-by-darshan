@@ -31,6 +31,23 @@ function json(data, status, headers) {
   });
 }
 
+function istDateString(date) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).formatToParts(date);
+  const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  return values.year + "-" + values.month + "-" + values.day;
+}
+
+function subtractCalendarDays(dateString, days) {
+  const date = new Date(dateString + "T00:00:00.000Z");
+  date.setUTCDate(date.getUTCDate() - days);
+  return date.toISOString().slice(0, 10);
+}
+
 export default {
   async fetch(request, env) {
     const headers = corsHeaders(request, env);
@@ -63,39 +80,74 @@ export default {
 
       const instrumentKey = url.searchParams.get("instrument_key");
       const interval = url.searchParams.get("interval") || "5";
-      if (!instrumentKey || instrumentKey.length > 400 ||
+      if (!instrumentKey || instrumentKey.length > 400 || 
           !/^[A-Za-z0-9_|,: -]+$/.test(instrumentKey) ||
           !/^([1-9]|[1-9][0-9]|[12][0-9]{2}|300)$/.test(interval)) {
         return json({ ok: false, error: "INVALID_CANDLE_PARAMETERS" }, 400, headers);
       }
 
-      const candleUrl = new URL(
-        "https://api.upstox.com/v3/historical-candle/intraday/" +
-        encodeURIComponent(instrumentKey) + "/minutes/" + interval
-      );
+      // Fetch up to one month of 1–15 minute history (or one quarter for larger intervals),
+      // then merge today's intraday candles. This keeps the chart populated when the market is closed.
+      const today = istDateString(new Date());
+      const lookbackDays = Number(interval) <= 15 ? 29 : 89;
+      const fromDate = subtractCalendarDays(today, lookbackDays);
+      const encodedKey = encodeURIComponent(instrumentKey);
+      const historicalUrl = "https://api.upstox.com/v3/historical-candle/" +
+        encodedKey + "/minutes/" + interval + "/" + today + "/" + fromDate;
+      const intradayUrl = "https://api.upstox.com/v3/historical-candle/intraday/" +
+        encodedKey + "/minutes/" + interval;
 
       try {
-        const upstream = await fetch(candleUrl.toString(), {
-          method: "GET",
-          headers: {
-            "Accept": "application/json",
-            "Authorization": "Bearer " + env.UPSTOX_ACCESS_TOKEN
-          }
-        });
-        const body = await upstream.text();
-        let data;
-        try { data = JSON.parse(body); }
-        catch { data = { message: "Unexpected response from Upstox." }; }
+        const authHeaders = {
+          "Accept": "application/json",
+          "Authorization": "Bearer " + env.UPSTOX_ACCESS_TOKEN
+        };
+        const [historicalResponse, intradayResponse] = await Promise.all([
+          fetch(historicalUrl, { method: "GET", headers: authHeaders }),
+          fetch(intradayUrl, { method: "GET", headers: authHeaders })
+        ]);
 
-        if (!upstream.ok) {
+        const historicalBody = await historicalResponse.text();
+        let historicalData;
+        try { historicalData = JSON.parse(historicalBody); }
+        catch { historicalData = { message: "Unexpected historical response from Upstox." }; }
+
+        if (!historicalResponse.ok) {
           return json({
             ok: false,
             provider: "UPSTOX",
-            upstreamStatus: upstream.status,
-            error: "UPSTOX_CANDLE_REQUEST_FAILED",
-            details: data
-          }, upstream.status >= 400 && upstream.status < 600 ? upstream.status : 502, headers);
+            upstreamStatus: historicalResponse.status,
+            error: "UPSTOX_HISTORICAL_CANDLE_REQUEST_FAILED",
+            details: historicalData
+          }, historicalResponse.status >= 400 && historicalResponse.status < 600 ? historicalResponse.status : 502, headers);
         }
+
+        const intradayBody = await intradayResponse.text();
+        let intradayData;
+        try { intradayData = JSON.parse(intradayBody); }
+        catch { intradayData = { message: "Unexpected intraday response from Upstox." }; }
+
+        if (!intradayResponse.ok) {
+          return json({
+            ok: false,
+            provider: "UPSTOX",
+            upstreamStatus: intradayResponse.status,
+            error: "UPSTOX_INTRADAY_CANDLE_REQUEST_FAILED",
+            details: intradayData
+          }, intradayResponse.status >= 400 && intradayResponse.status < 600 ? intradayResponse.status : 502, headers);
+        }
+
+        const historicalCandles = historicalData?.data?.candles || [];
+        const intradayCandles = intradayData?.data?.candles || [];
+        const candleMap = new Map();
+        for (const candle of [...historicalCandles, ...intradayCandles]) {
+          if (Array.isArray(candle) && candle.length >= 5 && candle[0]) {
+            candleMap.set(String(candle[0]), candle);
+          }
+        }
+        const candles = Array.from(candleMap.values()).sort(
+          (a, b) => new Date(a[0]).getTime() - new Date(b[0]).getTime()
+        );
 
         return json({
           ok: true,
@@ -103,7 +155,16 @@ export default {
           interval: Number(interval),
           instrumentKey,
           receivedAt: new Date().toISOString(),
-          data
+          source: "HISTORICAL_PLUS_INTRADAY",
+          historyFrom: fromDate,
+          historyTo: today,
+          data: {
+            status: "success",
+            data: { candles }
+          },
+          candleCount: candles.length,
+          historicalCandleCount: historicalCandles.length,
+          intradayCandleCount: intradayCandles.length
         }, 200, headers);
       } catch {
         return json({ ok: false, provider: "UPSTOX", error: "UPSTREAM_UNAVAILABLE" }, 502, headers);
@@ -152,7 +213,6 @@ export default {
       catch { data = { message: "Unexpected response from Upstox." }; }
 
       if (!upstream.ok) {
-        // Do not forward upstream headers or expose credentials.
         return json({
           ok: false,
           provider: "UPSTOX",
