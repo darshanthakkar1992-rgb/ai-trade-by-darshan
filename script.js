@@ -1249,7 +1249,10 @@ function updateFromWebSocketTick(ltp, timestamp) {
     bar = { timestamp: bucketTime, open: ltp, high: ltp, low: ltp, close: ltp, volume: 0, provisional: true, localLive: true };
     candles.push(bar);
   }
-  if (bar && (bar.localLive || bar.provisional)) {
+  if (bar) {
+    // The official Upstox candle may already exist for the active 5-minute
+    // bucket. Continue sampling it from WebSocket ticks instead of leaving
+    // its displayed close frozen until the next historical-candle poll.
     bar.high = Math.max(Number(bar.high) || ltp, ltp);
     bar.low = Math.min(Number(bar.low) || ltp, ltp);
     bar.close = ltp;
