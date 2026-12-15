@@ -148,8 +148,10 @@
     } else if (last && Number.isFinite(oi.spot) && Math.abs(oi.spot - last.close) / last.close > 0.005) {
       add("Option-chain spot reference does not match NIFTY spot");
     }
-    if (!hw || hw.available !== true || !["BULLISH", "BEARISH"].includes(hw.confirmedSide)) {
-      add("NIFTY heavyweight-stock confirmation feed is not connected");
+    if (!hw || hw.available !== true) {
+      add("NIFTY heavyweight-stock quote feed is missing or stale");
+    } else if (!["BULLISH", "BEARISH"].includes(hw.confirmedSide)) {
+      add("Heavyweight-stock breadth is mixed; no direction confirmation");
     }
 
     if (reasons.length) return { action: "WAIT", side: null, reasons, entry: null, target: null, stopLoss: null };
