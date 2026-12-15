@@ -1,0 +1,146 @@
+"use strict";
+
+(function (root) {
+  const INDEXES = ["NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "SENSEX", "BANKEX"];
+  const TIMEFRAMES = [1, 2, 3, 5, 10, 15, 30, 60, 120, 240];
+  const API = "https://ai-trade-by-darshan-server.darshanthakkar1992.workers.dev";
+  const REFRESH_MS = 5 * 60 * 1000;
+  const CONCURRENCY = 5;
+  let timer = null;
+  let running = false;
+  let lastResults = [];
+  let lastScanAt = null;
+
+  function biasFromCandles(rawCandles) {
+    const now = Date.now();
+    const bars = rawCandles.map(row => ({
+      timestamp: row[0],
+      open: Number(row[1]), high: Number(row[2]),
+      low: Number(row[3]), close: Number(row[4]),
+      volume: Number(row[5]) || 0
+    })).filter(bar => {
+      const time = Date.parse(bar.timestamp);
+      return Number.isFinite(time) && time + 60000 <= now &&
+        [bar.open, bar.high, bar.low, bar.close].every(value => Number.isFinite(value) && value > 0) &&
+        bar.high >= Math.max(bar.open, bar.close) &&
+        bar.low <= Math.min(bar.open, bar.close) && bar.high >= bar.low;
+    });
+    if (bars.length < 60) return { bias: "DATA NOT READY", rsi: null, close: null, count: bars.length };
+    const closes = bars.map(bar => bar.close);
+    const e20 = root.MarketMath?.ema(closes, 20);
+    const e50 = root.MarketMath?.ema(closes, 50);
+    const rsi = root.MarketMath?.rsi(closes, 14);
+    const macd = root.MarketMath?.macd(closes);
+    const adx = root.MarketMath?.adx(bars, 14);
+    if (![e20, e50, rsi, adx].every(Number.isFinite) || !macd || !Number.isFinite(macd.hist)) {
+      return { bias: "DATA NOT READY", rsi: null, close: closes.at(-1), count: bars.length };
+    }
+    const close = closes.at(-1);
+    const bullish = close > e20 && e20 > e50 && rsi >= 52 && macd.hist > 0 && adx >= 15;
+    const bearish = close < e20 && e20 < e50 && rsi <= 48 && macd.hist < 0 && adx >= 15;
+    return {
+      bias: bullish ? "BULLISH BIAS" : bearish ? "BEARISH BIAS" : "SIDEWAYS / MIXED",
+      rsi: Number(rsi.toFixed(1)), close, count: bars.length
+    };
+  }
+
+  async function fetchOne(index, interval) {
+    const query = new URLSearchParams({ index, interval: String(interval) });
+    const response = await fetch(API + "/api/index-candles?" + query.toString(), { cache: "no-store" });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || payload?.ok !== true || payload.provider !== "UPSTOX" ||
+        payload.index !== index || Number(payload.interval) !== interval ||
+        !Array.isArray(payload.data?.data?.candles)) {
+      return { index, interval, status: "DATA NOT READY", reason: payload.error || "FEED_UNAVAILABLE" };
+    }
+    const validation = root.MultiMarketConfig?.validateCandleSnapshot(payload, payload.instrumentKey, interval);
+    if (!validation?.valid) {
+      return { index, interval, status: "DATA NOT READY", reason: validation?.reason || "VALIDATION_FAILED" };
+    }
+    const result = biasFromCandles(payload.data.data.candles);
+    return {
+      index, interval, status: result.bias, rsi: result.rsi, close: result.close,
+      candleCount: result.count, instrumentKey: payload.instrumentKey,
+      receivedAt: payload.receivedAt, reason: null
+    };
+  }
+
+  async function runPool(tasks, concurrency) {
+    const output = new Array(tasks.length);
+    let cursor = 0;
+    async function worker() {
+      while (cursor < tasks.length) {
+        const index = cursor++;
+        try { output[index] = await tasks[index](); }
+        catch (error) {
+          output[index] = { index: "—", interval: "—", status: "DATA NOT READY",
+            reason: String(error?.message || error).slice(0, 100) };
+        }
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(concurrency, tasks.length) }, worker));
+    return output;
+  }
+
+  function render(results, scanAt) {
+    const body = document.getElementById("multiIndexScanRows");
+    const status = document.getElementById("multiIndexScanStatus");
+    const summary = document.getElementById("multiIndexScanSummary");
+    if (status) status.textContent = "LAST SCAN: " + scanAt.toLocaleTimeString();
+    if (summary) {
+      const ready = results.filter(item => item.status !== "DATA NOT READY").length;
+      const bull = results.filter(item => item.status === "BULLISH BIAS").length;
+      const bear = results.filter(item => item.status === "BEARISH BIAS").length;
+      summary.textContent = ready + "/60 feeds validated • " + bull + " bullish bias • " + bear + " bearish bias";
+    }
+    if (!body) return;
+    body.replaceChildren();
+    for (const item of results) {
+      const tr = document.createElement("tr");
+      const values = [
+        item.index, item.interval + "m", item.status,
+        item.rsi == null ? "--" : item.rsi.toFixed(1),
+        item.close == null ? "--" : Number(item.close).toLocaleString("en-IN", { maximumFractionDigits: 2 }),
+        item.candleCount == null ? (item.reason || "WAIT") : item.candleCount + " candles"
+      ];
+      for (const value of values) {
+        const td = document.createElement("td");
+        td.textContent = String(value);
+        td.style.cssText = "padding:7px 6px;border-top:1px solid #294563;white-space:nowrap";
+        tr.appendChild(td);
+      }
+      body.appendChild(tr);
+    }
+  }
+
+  async function refresh() {
+    if (running) return;
+    running = true;
+    const status = document.getElementById("multiIndexScanStatus");
+    if (status) status.textContent = "SCANNING 6 INDEXES × 10 TIMEFRAMES...";
+    try {
+      const tasks = INDEXES.flatMap(index => TIMEFRAMES.map(interval => () => fetchOne(index, interval)));
+      const results = await runPool(tasks, CONCURRENCY);
+      lastResults = results;
+      lastScanAt = new Date();
+      render(results, lastScanAt);
+    } catch (error) {
+      if (status) status.textContent = "SCAN ERROR • " + String(error?.message || error).slice(0, 90);
+    } finally {
+      running = false;
+    }
+  }
+
+  function start() {
+    if (timer) return;
+    refresh();
+    timer = setInterval(refresh, REFRESH_MS);
+  }
+
+  function stop() {
+    if (timer) clearInterval(timer);
+    timer = null;
+  }
+
+  root.MultiIndexScanner = Object.freeze({ start, stop, refresh, getResults: () => lastResults, getLastScanAt: () => lastScanAt });
+})(typeof window !== "undefined" ? window : globalThis);
