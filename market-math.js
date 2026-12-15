@@ -122,6 +122,57 @@
     };
   }
 
+  // Paper-position exit evaluator. Called once per completed 5-minute candle.
+  function evaluatePaperExit(position, candle, indicators = {}) {
+    if (!position || !candle || !["BULLISH", "BEARISH"].includes(position.side)) {
+      return { action: "HOLD", reason: null, adverseBars: Number(position?.adverseBars) || 0 };
+    }
+    const entry = Number(position.entry);
+    const target = Number(position.target);
+    const stopLoss = Number(position.stopLoss);
+    const high = Number(candle.high);
+    const low = Number(candle.low);
+    const close = Number(candle.close);
+    const priorAdverse = Number(position.adverseBars) || 0;
+    if (![entry, target, stopLoss, high, low, close].every(Number.isFinite)) {
+      return { action: "HOLD", reason: null, adverseBars: priorAdverse, detail: "Invalid candle; no exit decision." };
+    }
+
+    // If target and stop are both crossed in one OHLC candle, assume the stop was hit first.
+    if (position.side === "BULLISH") {
+      if (low <= stopLoss) return { action: "EXIT", reason: "STOP_LOSS", exitPrice: stopLoss, adverseBars: 0, detail: "Stop-loss level touched." };
+      if (high >= target) return { action: "EXIT", reason: "TARGET", exitPrice: target, adverseBars: 0, detail: "Target level touched." };
+    } else {
+      if (high >= stopLoss) return { action: "EXIT", reason: "STOP_LOSS", exitPrice: stopLoss, adverseBars: 0, detail: "Stop-loss level touched." };
+      if (low <= target) return { action: "EXIT", reason: "TARGET", exitPrice: target, adverseBars: 0, detail: "Target level touched." };
+    }
+
+    const macdHist = Number(indicators.macd?.hist);
+    const adverseChecks = position.side === "BULLISH"
+      ? [
+          close < Number(candle.open),
+          Number.isFinite(indicators.e9) && close < indicators.e9,
+          Number.isFinite(indicators.e9) && Number.isFinite(indicators.e20) && indicators.e9 < indicators.e20,
+          Number.isFinite(indicators.vwap) && close < indicators.vwap,
+          Number.isFinite(indicators.rsi) && indicators.rsi < 45,
+          Number.isFinite(macdHist) && macdHist < 0
+        ]
+      : [
+          close > Number(candle.open),
+          Number.isFinite(indicators.e9) && close > indicators.e9,
+          Number.isFinite(indicators.e9) && Number.isFinite(indicators.e20) && indicators.e9 > indicators.e20,
+          Number.isFinite(indicators.vwap) && close > indicators.vwap,
+          Number.isFinite(indicators.rsi) && indicators.rsi > 55,
+          Number.isFinite(macdHist) && macdHist > 0
+        ];
+    const votes = adverseChecks.filter(Boolean).length;
+    const adverseBars = votes >= 4 ? priorAdverse + 1 : 0;
+    if (adverseBars >= 2) {
+      return { action: "EXIT", reason: "EARLY_EXIT", exitPrice: close, adverseBars, detail: "Reversal confirmed on two consecutive completed candles (" + votes + "/6 checks)." };
+    }
+    return { action: "HOLD", reason: null, adverseBars, detail: votes + "/6 reversal checks." };
+  }
+
   // Conservative 5-minute signal gate. Missing confirmations always produce WAIT.
   function evaluateLiveSetup(input = {}) {
     const reasons = [];
@@ -203,5 +254,5 @@
     return { action: "PAPER_CANDIDATE", side, reasons: [], entry, target, stopLoss };
   }
 
-  return { ema, rsi, macd, adx, evaluateLiveSetup, heavyweightConfirmation };
+  return { ema, rsi, macd, adx, evaluateLiveSetup, evaluatePaperExit, heavyweightConfirmation };
 });
