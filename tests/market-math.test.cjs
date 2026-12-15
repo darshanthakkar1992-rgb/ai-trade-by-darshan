@@ -211,9 +211,9 @@ test("option contract selector rejects missing or illiquid bid-ask quotes", () =
 test("option contract selector prefers tighter spread and near-ATM liquid contracts", () => {
   const { selectOptionContract } = require("../market-math.js");
   const rows = [
-    { strikePrice: 25900, call: { instrumentKey: "A", ltp: 100, bidPrice: 95, askPrice: 105,
+    { expiry: "2026-12-17", strikePrice: 25900, call: { instrumentKey: "A", ltp: 100, bidPrice: 95, askPrice: 105,
       bidQty: 10, askQty: 10, volume: 10000, oi: 100000 }, put: {} },
-    { strikePrice: 25950, call: { instrumentKey: "B", ltp: 80, bidPrice: 79, askPrice: 81,
+    { expiry: "2026-12-17", strikePrice: 25950, call: { instrumentKey: "B", ltp: 80, bidPrice: 79, askPrice: 81,
       bidQty: 100, askQty: 100, volume: 20000, oi: 200000 }, put: {} }
   ];
   const result = selectOptionContract(rows, "BULLISH", 25948);
