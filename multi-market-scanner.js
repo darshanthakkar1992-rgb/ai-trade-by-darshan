@@ -65,7 +65,7 @@
     const result = biasFromCandles(payload.data.data.candles, interval);
     return {
       index, interval, status: result.bias, rsi: result.rsi, close: result.close,
-      candleCount: result.count, candles: payload.data.data.candles, instrumentKey: payload.instrumentKey,
+      candleCount: result.count, candles: interval === 5 ? payload.data.data.candles : undefined, instrumentKey: payload.instrumentKey,
       receivedAt: payload.receivedAt, reason: null
     };
   }
