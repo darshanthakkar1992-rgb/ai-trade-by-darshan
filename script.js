@@ -52,6 +52,8 @@ let futureCandles = [];
 let futureInstrumentKey = null;
 let futureTradingSymbol = null;
 let futureReceivedAt = null;
+let futureCandleTotalCount = 0;
+let futureVolumeCandleCount = 0;
 let futureFeedConnected = false;
 let futureFeedError = null;
 let liveConnected = false;
@@ -898,9 +900,9 @@ function updateIndicatorPanel(x) {
   setIndicatorText("indDataType", isLiveMode ? "SPOT + FUTURES" : "SYNTHETIC DEMO");
   const futuresStatus = x.futuresStatus || (futureFeedConnected ? "WAITING FOR SPOT ALIGNMENT" : "WAITING FOR FUTURES DATA");
   setIndicatorText("futureFeedStatus", !isLiveMode ? "DEMO SYNTHETIC VOLUME" : (futureFeedConnected ? "CONNECTED • " + futuresStatus : (futureFeedError ? "ERROR • " + futureFeedError : "WAITING")));
-  setIndicatorText("futureFeedInstrument", futureInstrumentKey || "--");
+  setIndicatorText("futureFeedInstrument", futureTradingSymbol ? futureTradingSymbol + " • " + (futureInstrumentKey || "") : (futureInstrumentKey || "--"));
   setIndicatorText("futureFeedLastUpdate", futureReceivedAt ? new Date(futureReceivedAt).toLocaleTimeString() : "--");
-  setIndicatorText("futureFeedCandles", futureCandles.length ? futureCandles.length + " CANDLES • " + futureCandles.filter(c => c.volume > 0).length + " WITH VOLUME" : "--");
+  setIndicatorText("futureFeedCandles", futureCandleTotalCount ? futureCandleTotalCount + " CANDLES • " + futureVolumeCandleCount + " WITH VOLUME" : "--");
 }
 
 /* MARKET DISPLAY */
@@ -1339,6 +1341,8 @@ function switchToDemo() {
   futureInstrumentKey = null;
   futureTradingSymbol = null;
   futureReceivedAt = null;
+  futureCandleTotalCount = 0;
+  futureVolumeCandleCount = 0;
   if (liveWsReconnectTimer) { clearTimeout(liveWsReconnectTimer); liveWsReconnectTimer = null; }
   if (liveWs) { const socket = liveWs; liveWs = null; socket.close(); }
   liveWsConnected = false;
@@ -1578,6 +1582,8 @@ async function refreshNiftyFutureCandles() {
     futureInstrumentKey = payload.instrumentKey || null;
     futureTradingSymbol = payload.tradingSymbol || null;
     futureReceivedAt = payload.receivedAt || new Date().toISOString();
+    futureCandleTotalCount = Number(payload.candleCount) || rows.length;
+    futureVolumeCandleCount = Number(payload.volumeCandleCount) || unique.filter(row => row.volume > 0).length;
     futureFeedConnected = true;
     futureFeedError = null;
 
@@ -1915,6 +1921,8 @@ function switchToLive() {
   futureInstrumentKey = null;
   futureTradingSymbol = null;
   futureReceivedAt = null;
+  futureCandleTotalCount = 0;
+  futureVolumeCandleCount = 0;
   refreshLiveCandles();
   refreshNiftyFutureCandles();
   refreshLiveQuote();
