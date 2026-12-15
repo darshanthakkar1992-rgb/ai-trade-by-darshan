@@ -55,3 +55,26 @@ test("live setup remains WAIT when required heavyweight confirmation is missing"
   assert.equal(result.action, "WAIT");
   assert.ok(result.reasons.some(reason => reason.includes("heavyweight")));
 });
+
+
+test("live setup produces a paper candidate only when every confirmation agrees", () => {
+  const now = Date.now();
+  const candles = Array.from({ length: 60 }, (_, i) => ({
+    timestamp: new Date(now - (60 - i) * 5 * 60 * 1000).toISOString(),
+    open: 100, high: 100, low: 99.5, close: 99.8
+  }));
+  candles[58] = { ...candles[58], open: 100, high: 101, low: 100, close: 100.5 };
+  candles[59] = { ...candles[59], open: 100.2, high: 101, low: 100, close: 100.8 };
+  const result = evaluateLiveSetup({
+    now, candles,
+    indicators: { e9: 100.7, e20: 100.5, e50: 100.3, rsi: 58, adx: 24,
+      vwap: 100.1, macd: { hist: 0.2 }, volumeAvailable: true, volumeOK: true },
+    optionChain: { pcr: 1.2, callDelta: -100, putDelta: 300,
+      receivedAt: new Date(now).toISOString(), spot: 100.8 },
+    heavyweights: { available: true, confirmedSide: "BULLISH" }
+  });
+  assert.equal(result.action, "PAPER_CANDIDATE");
+  assert.equal(result.side, "BULLISH");
+  assert.ok(result.target > result.entry);
+  assert.ok(result.stopLoss < result.entry);
+});
