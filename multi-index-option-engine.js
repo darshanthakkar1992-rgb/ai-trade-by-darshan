@@ -55,8 +55,8 @@
     const summaries = chains.map(summarizeChain).filter(item => item.valid);
     if (!summaries.length) return { action: "WAIT", reason: "VALID_OPTION_CHAIN_NOT_READY" };
     const directional = summaries.filter(item => side === "BULLISH"
-      ? item.pcr > 1 && item.putOiChange > item.callOiChange
-      : item.pcr < 1 && item.callOiChange > item.putOiChange);
+      ? item.pcr >= 1.05 && item.putOiChange > 0 && item.putOiChange > item.callOiChange
+      : item.pcr <= 0.95 && item.callOiChange > 0 && item.callOiChange > item.putOiChange);
     if (!directional.length) return { action: "WAIT", reason: "PCR_AND_CHANGE_IN_OI_NOT_ALIGNED" };
     const rows = directional.flatMap(item => item.rows);
     const spot = Number(input.spot);
