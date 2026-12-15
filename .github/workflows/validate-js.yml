@@ -14,6 +14,8 @@ on:
     paths:
       - "script.js"
       - "cloudflare/worker.js"
+      - "market-math.js"
+      - "tests/market-math.test.cjs"
       - ".github/workflows/validate-js.yml"
 
 jobs:
