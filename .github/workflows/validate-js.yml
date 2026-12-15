@@ -10,7 +10,9 @@ on:
       - "multi-market-config.js"
       - "multi-market-scanner.js"
       - "multi-index-option-engine.js"
-      - "tests/multi-index-option-engine.test.cjs"
+      - "multi-index-price-action.js"
+      - "tests/multi-index-option-engine.test.cjs tests/multi-index-price-action.test.cjs"
+      - "tests/multi-index-price-action.test.cjs"
       - "tests/multi-market-config.test.cjs"
       - "tests/multi-market-scanner.test.cjs"
       - "tests/market-math.test.cjs"
@@ -46,6 +48,8 @@ jobs:
         run: node --check multi-market-config.js
       - name: Check multi-index scanner runtime
         run: node --check multi-market-scanner.js
+      - name: Check multi-index price-action engine
+        run: node --check multi-index-price-action.js
       - name: Check multi-index option engine
         run: node --check multi-index-option-engine.js
       - name: Run indicator unit tests
