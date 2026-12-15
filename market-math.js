@@ -211,7 +211,9 @@
     } else if (last && Math.abs(oi.spot - last.close) / last.close > 0.005) {
       add("Option-chain spot reference does not match NIFTY spot");
     }
-    if (!hw || hw.available !== true) {
+    const heavyweightTime = hw ? Date.parse(hw.receivedAt || "") : NaN;
+    if (!hw || hw.available !== true || !Number.isFinite(heavyweightTime) ||
+        now - heavyweightTime > 60000 || heavyweightTime - now > 30000) {
       add("NIFTY heavyweight-stock quote feed is missing or stale");
     } else if (!["BULLISH", "BEARISH"].includes(hw.confirmedSide)) {
       add("Heavyweight-stock breadth is mixed; no direction confirmation");
