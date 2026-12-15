@@ -70,6 +70,40 @@
     };
   }
 
+  async function fetchFutureConfirmation(index, expectedSpot, spotBias) {
+    if (!Number.isFinite(expectedSpot) || expectedSpot <= 0 || !spotBias) return "SPOT DATA NOT READY";
+    const query = new URLSearchParams({ index, interval: "5" });
+    const response = await fetch(API + "/api/index-futures-candles?" + query.toString(), { cache: "no-store" });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || payload?.ok !== true || payload.provider !== "UPSTOX" ||
+        payload.index !== index || Number(payload.interval) !== 5 ||
+        !Array.isArray(payload.data?.data?.candles)) return "FUTURES DATA NOT READY";
+    const receivedAt = Date.parse(payload.receivedAt || "");
+    if (!Number.isFinite(receivedAt) || Date.now() - receivedAt > 120000 || receivedAt - Date.now() > 30000) return "FUTURES DATA STALE";
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+    const bars = payload.data.data.candles.filter(row => {
+      const time = Date.parse(row[0]);
+      return Number.isFinite(time) && new Date(time).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) === today &&
+        time + 5 * 60000 <= Date.now() && Number(row[5]) > 0;
+    });
+    if (bars.length < 10) return "FUTURES VOLUME NOT READY";
+    const latest = bars[bars.length - 1];
+    if (Date.now() - Date.parse(latest[0]) > 10 * 60000) return "FUTURES DATA STALE";
+    let totalVolume = 0, totalPriceVolume = 0;
+    for (const row of bars) {
+      const high = Number(row[2]), low = Number(row[3]), close = Number(row[4]), volume = Number(row[5]);
+      if (![high, low, close, volume].every(Number.isFinite) || volume <= 0) continue;
+      totalVolume += volume;
+      totalPriceVolume += ((high + low + close) / 3) * volume;
+    }
+    if (totalVolume <= 0) return "FUTURES VOLUME NOT READY";
+    const vwap = totalPriceVolume / totalVolume;
+    const futureClose = Number(latest[4]);
+    if (spotBias === "BULLISH BIAS") return futureClose > vwap ? "BULLISH VWAP CONFIRM" : "FUTURES DIRECTION CONFLICT";
+    if (spotBias === "BEARISH BIAS") return futureClose < vwap ? "BEARISH VWAP CONFIRM" : "FUTURES DIRECTION CONFLICT";
+    return "NO CLEAR SPOT TREND";
+  }
+
   async function fetchOptionExpiry(index, expiry, expectedSpot) {
     const query = new URLSearchParams({ index, expiry });
     const response = await fetch(API + "/api/index-option-chain?" + query.toString(), { cache: "no-store" });
@@ -153,7 +187,8 @@
         item.rsi == null ? "--" : item.rsi.toFixed(1),
         item.close == null ? "--" : Number(item.close).toLocaleString("en-IN", { maximumFractionDigits: 2 }),
         item.candleCount == null ? (item.reason || "WAIT") : item.candleCount + " candles",
-        item.optionStatus || "CHECKING"
+        item.optionStatus || "CHECKING",
+        item.futuresStatus || "CHECKING"
       ];
       for (const value of values) {
         const td = document.createElement("td");
@@ -185,7 +220,17 @@
         return { index, status: await fetchOptionStatus(index, validSpot) };
       }), 3);
       const optionMap = new Map(optionStatuses.map(item => [item.index, item.status]));
-      for (const item of results) item.optionStatus = optionMap.get(item.index) || "OPTIONS NOT READY";
+      const futuresStatuses = await runPool(INDEXES.map(index => async () => {
+        const fiveMinute = results.find(item => item.index === index && item.interval === 5);
+        const spotBias = fiveMinute && ["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(fiveMinute.status)
+          ? fiveMinute.status : null;
+        return { index, status: await fetchFutureConfirmation(index, fiveMinute?.close, spotBias) };
+      }), 3);
+      const futuresMap = new Map(futuresStatuses.map(item => [item.index, item.status]));
+      for (const item of results) {
+        item.optionStatus = optionMap.get(item.index) || "OPTIONS NOT READY";
+        item.futuresStatus = futuresMap.get(item.index) || "FUTURES DATA NOT READY";
+      }
       lastResults = results;
       lastScanAt = new Date();
       render(results, lastScanAt);
