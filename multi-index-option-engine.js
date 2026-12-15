@@ -65,9 +65,14 @@
       return { action: "WAIT", reason: "SPOT_REFERENCE_MISMATCH" };
     }
     const priceAction = input.priceAction;
-    if (!priceAction?.valid || priceAction.side !== side ||
-        ![priceAction.entry, priceAction.stopLoss, priceAction.target, priceAction.riskPct, priceAction.rewardRisk].every(Number.isFinite)) {
+    if (!priceAction?.valid || priceAction.side !== side) {
       return { action: "WAIT", reason: priceAction?.reason || "PRICE_ACTION_RETEST_NOT_CONFIRMED" };
+    }
+    if (![priceAction.entry, priceAction.stopLoss, priceAction.target, priceAction.riskPct, priceAction.rewardRisk].every(Number.isFinite) ||
+        priceAction.riskPct <= 0 || priceAction.riskPct > 1 || priceAction.rewardRisk < 1.5 ||
+        !(side === "BULLISH" ? priceAction.stopLoss < priceAction.entry && priceAction.target > priceAction.entry :
+          priceAction.stopLoss > priceAction.entry && priceAction.target < priceAction.entry)) {
+      return { action: "WAIT", reason: "PRICE_RISK_LIMIT_EXCEEDED_OR_PLAN_INVALID" };
     }
     const selection = root.MarketMath?.selectOptionContract(rows, side, spot, {
       maxSpreadPct: 3,
