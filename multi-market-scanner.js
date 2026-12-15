@@ -200,5 +200,5 @@
     timer = null;
   }
 
-  root.MultiIndexScanner = Object.freeze({ start, stop, refresh, getResults: () => lastResults, getLastScanAt: () => lastScanAt });
+  root.MultiIndexScanner = Object.freeze({ start, stop, refresh, getResults: () => lastResults, getLastScanAt: () => lastScanAt, analyzeCandles: biasFromCandles });
 })(typeof window !== "undefined" ? window : globalThis);
