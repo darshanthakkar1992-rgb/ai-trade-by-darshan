@@ -368,6 +368,163 @@ export default {
       }
     }
 
+
+    // Generic index option-chain endpoint. Availability is verified by Upstox per underlying;
+    // unsupported or unlisted contracts return DATA NOT READY rather than a guessed chain.
+    if (url.pathname === "/api/index-option-chain") {
+      if (!env.UPSTOX_ACCESS_TOKEN) {
+        return json({ ok: false, provider: "UPSTOX", error: "TOKEN_NOT_CONFIGURED" }, 503, headers);
+      }
+      const indexId = String(url.searchParams.get("index") || "").toUpperCase();
+      const expiry = url.searchParams.get("expiry") || "current_week";
+      const definitions = {
+        NIFTY: { exchange: "NSE", aliases: ["NIFTY 50", "NIFTY50"] },
+        BANKNIFTY: { exchange: "NSE", aliases: ["NIFTY BANK", "BANKNIFTY"] },
+        FINNIFTY: { exchange: "NSE", aliases: ["NIFTY FIN SERVICE", "NIFTY FINANCIAL SERVICES", "FINNIFTY"] },
+        MIDCPNIFTY: { exchange: "NSE", aliases: ["NIFTY MID SELECT", "NIFTY MIDCAP SELECT", "MIDCPNIFTY"] },
+        SENSEX: { exchange: "BSE", aliases: ["SENSEX", "BSE SENSEX"] },
+        BANKEX: { exchange: "BSE", aliases: ["BANKEX", "BSE BANKEX"] }
+      };
+      if (!definitions[indexId] ||
+          !/^(current_week|next_week|far_week|current_month|next_month|far_month|\\d{4}-\\d{2}-\\d{2})$/.test(expiry)) {
+        return json({ ok: false, error: "INVALID_INDEX_OPTION_CHAIN_PARAMETERS" }, 400, headers);
+      }
+      try {
+        const target = definitions[indexId];
+        const cache = typeof caches !== "undefined" ? caches.default : null;
+        const cacheKey = new Request("https://ai-trade-by-darshan.internal/instrument-master-v2-" + target.exchange);
+        let rows = null;
+        if (cache) {
+          const cached = await cache.match(cacheKey);
+          if (cached) rows = await cached.json();
+        }
+        if (!rows) {
+          const masterHeaders = {
+            "Accept": "application/json, text/plain, */*",
+            "User-Agent": "Mozilla/5.0 (compatible; AITradeByDarshan/1.0)",
+            "Referer": "https://upstox.com/developer/api-documentation/instruments/"
+          };
+          let masterResponse = await fetch(
+            "https://assets.upstox.com/market-quote/instruments/exchange/complete.json.gz",
+            { headers: masterHeaders }
+          );
+          if (!masterResponse.ok) {
+            masterResponse = await fetch(
+              "https://assets.upstox.com/market-quote/instruments/exchange/" + target.exchange + ".json.gz",
+              { headers: masterHeaders }
+            );
+          }
+          if (!masterResponse.ok) throw new Error("INSTRUMENT_MASTER_UNAVAILABLE_HTTP_" + masterResponse.status);
+          const parsed = await parseInstrumentMasterResponse(masterResponse);
+          rows = Array.isArray(parsed) ? parsed : parsed?.data;
+          if (!Array.isArray(rows)) throw new Error("INVALID_INSTRUMENT_MASTER");
+          if (cache) await cache.put(cacheKey, new Response(JSON.stringify(rows), {
+            headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=3600" }
+          }));
+        }
+        const aliases = new Set(target.aliases.map(value => value.toUpperCase().replace(/[^A-Z0-9]/g, "")));
+        const matches = rows.filter(row =>
+          String(row?.segment || "").toUpperCase() === target.exchange + "_INDEX" &&
+          typeof row?.instrument_key === "string" &&
+          [row.trading_symbol, row.name, row.short_name, row.underlying_symbol]
+            .some(value => aliases.has(String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "")))
+        );
+        if (matches.length !== 1) {
+          return json({
+            ok: false, provider: "UPSTOX", index: indexId,
+            error: matches.length ? "AMBIGUOUS_INDEX_INSTRUMENT" : "INDEX_INSTRUMENT_NOT_FOUND",
+            matchCount: matches.length
+          }, 422, headers);
+        }
+        const upstreamUrl = new URL("https://api.upstox.com/v2/option/chain");
+        upstreamUrl.searchParams.set("instrument_key", matches[0].instrument_key);
+        upstreamUrl.searchParams.set("expiry_date", expiry);
+        const upstream = await fetch(upstreamUrl.toString(), {
+          headers: { "Accept": "application/json", "Authorization": "Bearer " + env.UPSTOX_ACCESS_TOKEN }
+        });
+        const body = await upstream.json().catch(() => ({}));
+        if (!upstream.ok || body?.status !== "success" || !Array.isArray(body?.data) || !body.data.length) {
+          return json({
+            ok: false, provider: "UPSTOX", index: indexId,
+            error: "OPTION_CHAIN_NOT_AVAILABLE_FOR_INDEX",
+            upstreamStatus: upstream.status,
+            details: body
+          }, upstream.ok ? 422 : upstream.status, headers);
+        }
+        const data = body.data.map(row => ({
+          expiry: row.expiry,
+          strikePrice: Number(row.strike_price),
+          underlyingSpotPrice: Number(row.underlying_spot_price),
+          pcr: Number(row.pcr),
+          call: {
+            instrumentKey: row.call_options?.instrument_key || null,
+            ltp: Number(row.call_options?.market_data?.ltp) || 0,
+            volume: Number(row.call_options?.market_data?.volume) || 0,
+            oi: Number(row.call_options?.market_data?.oi) || 0,
+            previousOi: Number(row.call_options?.market_data?.prev_oi) || 0,
+            delta: Number(row.call_options?.option_greeks?.delta),
+            theta: Number(row.call_options?.option_greeks?.theta),
+            gamma: Number(row.call_options?.option_greeks?.gamma),
+            vega: Number(row.call_options?.option_greeks?.vega),
+            iv: Number(row.call_options?.option_greeks?.iv),
+            bidPrice: Number(row.call_options?.market_data?.bid_price) || 0,
+            bidQty: Number(row.call_options?.market_data?.bid_qty) || 0,
+            askPrice: Number(row.call_options?.market_data?.ask_price) || 0,
+            askQty: Number(row.call_options?.market_data?.ask_qty) || 0
+          },
+          put: {
+            instrumentKey: row.put_options?.instrument_key || null,
+            ltp: Number(row.put_options?.market_data?.ltp) || 0,
+            volume: Number(row.put_options?.market_data?.volume) || 0,
+            oi: Number(row.put_options?.market_data?.oi) || 0,
+            previousOi: Number(row.put_options?.market_data?.prev_oi) || 0,
+            delta: Number(row.put_options?.option_greeks?.delta),
+            theta: Number(row.put_options?.option_greeks?.theta),
+            gamma: Number(row.put_options?.option_greeks?.gamma),
+            vega: Number(row.put_options?.option_greeks?.vega),
+            iv: Number(row.put_options?.option_greeks?.iv),
+            bidPrice: Number(row.put_options?.market_data?.bid_price) || 0,
+            bidQty: Number(row.put_options?.market_data?.bid_qty) || 0,
+            askPrice: Number(row.put_options?.market_data?.ask_price) || 0,
+            askQty: Number(row.put_options?.market_data?.ask_qty) || 0
+          }
+        })).filter(row => Number.isFinite(row.strikePrice) && row.strikePrice > 0);
+        const spots = data.map(row => row.underlyingSpotPrice).filter(value => Number.isFinite(value) && value > 0);
+        const referenceSpot = spots[0];
+        const consistentSpot = spots.length === data.length && spots.every(value =>
+          Math.abs(value - referenceSpot) / Math.max(value, referenceSpot) <= 0.002
+        );
+        const nearestStrikeDistance = referenceSpot
+          ? Math.min(...data.map(row => Math.abs(row.strikePrice - referenceSpot) / referenceSpot))
+          : Infinity;
+        if (!consistentSpot || nearestStrikeDistance > 0.03) {
+          return json({
+            ok: false, provider: "UPSTOX", index: indexId,
+            error: "OPTION_CHAIN_SPOT_STRIKE_MISMATCH",
+            nearestStrikeDistancePct: Number.isFinite(nearestStrikeDistance)
+              ? Number((nearestStrikeDistance * 100).toFixed(2)) : null
+          }, 502, headers);
+        }
+        const callOi = data.reduce((sum, row) => sum + row.call.oi, 0);
+        const putOi = data.reduce((sum, row) => sum + row.put.oi, 0);
+        return json({
+          ok: true, provider: "UPSTOX", index: indexId,
+          instrumentKey: matches[0].instrument_key,
+          expiry: data[0]?.expiry || expiry,
+          underlyingSpotPrice: referenceSpot,
+          receivedAt: new Date().toISOString(),
+          totals: { callOi, putOi, pcr: callOi > 0 ? putOi / callOi : null },
+          data
+        }, 200, headers);
+      } catch (error) {
+        return json({
+          ok: false, provider: "UPSTOX", index: indexId,
+          error: "INDEX_OPTION_CHAIN_UNAVAILABLE",
+          details: String(error?.message || error).slice(0, 160)
+        }, 502, headers);
+      }
+    }
+
     // NIFTY option-chain snapshot. Relative expiry keywords roll forward automatically.
     if (url.pathname === "/api/option-chain") {
       if (!env.UPSTOX_ACCESS_TOKEN) {
