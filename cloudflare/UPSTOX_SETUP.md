@@ -12,7 +12,8 @@ This folder contains the read-only Cloudflare Worker source for the app.
 - `GET /` or `GET /health`: server/provider/token-configuration status (never returns the token).
 - `GET /api/status`: same status payload.
 - `GET /api/ltp?instrument_key=NSE_INDEX%7CNifty%2050`: read-only Upstox LTP V3 proxy.
-- `GET /api/candles?instrument_key=NSE_INDEX%7CNifty%2050&interval=5`: read-only historical/intraday candle proxy (1–300 minute interval).
+- `GET /api/candles?instrument_key=NSE_INDEX%7CNifty%2050&interval=5`: read-only historical/intraday NIFTY index candle proxy (1–300 minute interval).
+- `GET /api/nifty-future-candles?interval=5`: resolves the nearest unexpired NIFTY futures contract from Upstox's current instrument master and returns its historical/intraday candles with actual traded volume (1–15 minute interval). Futures data is a separate volume/VWAP confirmation feed; it must not be treated as the NIFTY spot price.
 - `GET /api/market-feed/authorize`: returns a one-time Upstox Market Data Feed V3 WebSocket URL; the access token stays inside the Worker.
 - `GET /api/option-chain?underlying=NIFTY&expiry=current_week`: read-only NIFTY option-chain snapshot with strike-wise CE/PE OI, previous OI, volume, LTP and PCR. Supported expiry values: `current_week`, `next_week`, `far_week`, `current_month`, `next_month`, `far_month`, or `YYYY-MM-DD`.
 - `OPTIONS`: CORS preflight.
@@ -27,6 +28,7 @@ The Worker accepts up to 100 comma-separated instrument keys per request. Use ex
 5. Test one confirmed instrument key through `/api/ltp`. A valid response has `ok: true` and Upstox quote data.
 6. Test `/api/market-feed/authorize`; it should return `ok: true` and a one-time `wss://` URL. Never share or reuse the URL.
 7. Test `/api/option-chain?underlying=NIFTY&expiry=current_week`; it should return `ok: true`, a real expiry date, and non-empty strike rows.
+8. Test `/api/nifty-future-candles?interval=5`; it should return `ok: true`, a current NIFTY futures `instrumentKey`, `tradingSymbol`, candle rows, and a positive `volumeCandleCount` during an active session. If the count is zero or the endpoint errors, do not enable volume/VWAP confirmations.
 
 If Upstox approval/token generation is still pending, leave the secret unset. The Worker will report `NOT_CONFIGURED` and will not fabricate prices.
 
@@ -43,3 +45,7 @@ The current PWA chart and indicators are still synthetic-demo logic. After the s
 - The NIFTY option-chain panel refreshes every 30 seconds. The total PCR shown is total Put OI divided by total Call OI. Highest-OI strikes are reference levels only, not guaranteed support/resistance.
 - NIFTY index feed does not provide traded volume in the same way as an equity/derivative contract. Do not fabricate index volume or claim a volume-based VWAP is valid when the source volume is zero.
 - GitHub Pages deployment does not deploy this Worker. Deploy `cloudflare/worker.js` separately in Cloudflare Workers & Pages. Live WebSocket and option-chain data must be tested after that deployment.
+
+
+## NIFTY futures volume feed
+The Worker dynamically resolves the nearest unexpired NIFTY futures contract from Upstox's compressed BOD instrument master. It does not hardcode an expiry-specific instrument key. The futures candles supply actual derivative traded volume for a separate VWAP/volume confirmation stream. The NIFTY index remains the underlying spot reference; do not compare spot directly against futures VWAP without an explicit basis adjustment or a matching futures live price.
