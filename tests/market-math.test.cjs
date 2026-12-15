@@ -72,7 +72,7 @@ test("live setup produces a paper candidate only when every confirmation agrees"
       vwap: 100.1, macd: { hist: 0.2 }, volumeAvailable: true, volumeOK: true },
     optionChain: { pcr: 1.2, callDelta: -100, putDelta: 300,
       receivedAt: new Date(now).toISOString(), spot: 100.8 },
-    heavyweights: { available: true, confirmedSide: "BULLISH" }
+    heavyweights: { available: true, confirmedSide: "BULLISH", receivedAt: new Date(now).toISOString() }
   });
   assert.equal(result.action, "PAPER_CANDIDATE", JSON.stringify(result));
   assert.equal(result.side, "BULLISH");
@@ -158,4 +158,24 @@ test("live setup rejects an option-chain snapshot without a valid spot reference
   });
   assert.equal(result.action, "WAIT");
   assert.ok(result.reasons.includes("Option-chain OI / PCR snapshot missing or stale"));
+});
+
+
+test("live setup rejects stale heavyweight confirmation snapshots", () => {
+  const now = Date.now();
+  const candles = Array.from({ length: 60 }, (_, i) => ({
+    timestamp: new Date(now - (60 - i) * 5 * 60 * 1000).toISOString(),
+    open: 100, high: 101, low: 99, close: 100
+  }));
+  const result = evaluateLiveSetup({
+    now, candles,
+    indicators: { e9: 101, e20: 100.8, e50: 100.5, rsi: 58, adx: 24,
+      vwap: 99.8, macd: { hist: 0.2 }, volumeAvailable: true, volumeOK: true },
+    optionChain: { pcr: 1.2, callDelta: -100, putDelta: 300,
+      receivedAt: new Date(now).toISOString(), spot: 100 },
+    heavyweights: { available: true, confirmedSide: "BULLISH",
+      receivedAt: new Date(now - 61000).toISOString() }
+  });
+  assert.equal(result.action, "WAIT");
+  assert.ok(result.reasons.includes("NIFTY heavyweight-stock quote feed is missing or stale"));
 });
