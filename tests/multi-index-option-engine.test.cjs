@@ -32,7 +32,7 @@ const bullish = globalThis.MultiIndexOptionEngine.evaluate({
   spot: 25400,
   chains: [bullishChain]
 });
-assert.equal(bullish.action, "PAPER_CANDIDATE", JSON.stringify(bullish));
+assert.equal(bullish.action, "PRELIMINARY_CANDIDATE", JSON.stringify(bullish));
 assert.equal(bullish.optionType, "CE");
 assert.equal(bullish.contract.optionType, "CE");
 
