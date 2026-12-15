@@ -616,6 +616,71 @@ function updateLiveAnalysis() {
     return;
   }
 
+  // Option paper positions are evaluated on the option's bid quote (conservative exit side).
+  if (activePaperTrade?.optionType) {
+    const chainTime = Date.parse(optionChainSnapshot?.receivedAt || "");
+    const chainFresh = Number.isFinite(chainTime) && now - chainTime <= 120000 && chainTime - now <= 30000;
+    const row = optionChainSnapshot?.rows?.find(item => item[activePaperTrade.optionType === "CE" ? "call" : "put"]?.instrumentKey === activePaperTrade.instrumentKey);
+    const leg = row?.[activePaperTrade.optionType === "CE" ? "call" : "put"];
+    const exitQuote = Number(leg?.bidPrice);
+    if (!chainFresh || !Number.isFinite(exitQuote) || exitQuote <= 0) {
+      $("mainEvent").textContent = "OPTION PAPER MONITOR PAUSED";
+      $("mainMessage").textContent = "WAITING FOR FRESH OPTION BID QUOTE";
+      $("mainDetail").textContent = activePaperTrade.optionType + " " + activePaperTrade.strikePrice +
+        " • Last known premium " + money(activePaperTrade.lastKnownPrice) +
+        " • No exit decision without a fresh valid bid quote.";
+      setDashboardStatus("UPSTOX ANALYTICS", "OPTION QUOTE STALE", "PAPER MONITOR PAUSED • NO ORDER", "#ffb52e");
+      return;
+    }
+    activePaperTrade.lastKnownPrice = exitQuote;
+    activePaperTrade.lastKnownAt = optionChainSnapshot.receivedAt;
+    let premiumExit = MarketMath.evaluateOptionPremiumExit(activePaperTrade, exitQuote);
+    let underlyingExit = null;
+    if (latest && latest.timestamp !== activePaperTrade.lastEvaluatedAt) {
+      const finalParts = indiaTimeParts(new Date(latest.timestamp));
+      const latestDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(latest.timestamp));
+      const todayDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(now));
+      const marketClosed = latestDay === todayDay && finalParts.hour === 15 && finalParts.minute === 25 &&
+        indiaTimeParts(new Date(now)).hour * 60 + indiaTimeParts(new Date(now)).minute >= 930;
+      underlyingExit = MarketMath.evaluatePaperExit({
+        side: activePaperTrade.side,
+        entry: activePaperTrade.underlyingEntry,
+        target: activePaperTrade.underlyingTarget,
+        stopLoss: activePaperTrade.underlyingStopLoss,
+        adverseBars: activePaperTrade.adverseBars
+      }, latest, x, { marketClosed });
+      activePaperTrade.adverseBars = underlyingExit.adverseBars;
+      activePaperTrade.lastEvaluatedAt = latest.timestamp;
+    }
+    const shouldCloseForUnderlying = underlyingExit?.action === "EXIT";
+    if (premiumExit.action === "EXIT" || shouldCloseForUnderlying) {
+      const reason = premiumExit.action === "EXIT" ? premiumExit.reason :
+        (underlyingExit.reason === "MARKET_CLOSE" ? "MARKET_CLOSE" : "UNDERLYING_" + underlyingExit.reason);
+      const closed = activePaperTrade;
+      recordPaperTrade(closed, { exitPrice: exitQuote, reason, exitTime: new Date(now).toISOString() });
+      activePaperTrade = null;
+      persistPaperState();
+      renderOptionBuyerCandidate(null, "OPTION PAPER TRADE CLOSED • " + reason, "Closed using the latest valid option bid quote. Paper only.");
+      $("mainEvent").textContent = "OPTION PAPER TRADE CLOSED • " + reason;
+      $("mainMessage").textContent = "BUY " + closed.optionType + " " + closed.strikePrice + " • EXIT";
+      $("mainDetail").textContent = "Entry " + money(closed.entryPremium) + " • Exit bid " + money(exitQuote) +
+        " • Target " + money(closed.targetPremium) + " • SL " + money(closed.stopLossPremium) +
+        " • Paper journal updated; no order.";
+      setDashboardStatus("UPSTOX ANALYTICS", "OPTION PAPER EXIT", reason + " • NO ORDER", "#ffb52e");
+      return;
+    }
+    persistPaperState();
+    $("mainEvent").textContent = "OPTION PAPER POSITION • MONITORING";
+    $("mainMessage").textContent = "BUY " + activePaperTrade.optionType + " " + activePaperTrade.strikePrice + " • PAPER ACTIVE";
+    $("mainDetail").textContent = "Entry " + money(activePaperTrade.entryPremium) +
+      " • Current bid " + money(exitQuote) +
+      " • Target " + money(activePaperTrade.targetPremium) +
+      " • SL " + money(activePaperTrade.stopLossPremium) +
+      " • Underlying reversal checks " + activePaperTrade.adverseBars + "/2 • No order.";
+    setDashboardStatus("UPSTOX ANALYTICS", "LIVE OPTION CHAIN", "OPTION PAPER POSITION • NO ORDER", "#ffb52e");
+    return;
+  }
+
   // Monitor an existing paper position once per newly completed exchange candle.
   if (activePaperTrade && latest && latest.timestamp !== activePaperTrade.lastEvaluatedAt) {
     const nowParts = indiaTimeParts(new Date(now));
