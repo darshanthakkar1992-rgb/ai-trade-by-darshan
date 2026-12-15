@@ -65,7 +65,7 @@
     const result = biasFromCandles(payload.data.data.candles, interval);
     return {
       index, interval, status: result.bias, rsi: result.rsi, close: result.close,
-      candleCount: result.count, instrumentKey: payload.instrumentKey,
+      candleCount: result.count, candles: payload.data.data.candles, instrumentKey: payload.instrumentKey,
       receivedAt: payload.receivedAt, reason: null
     };
   }
@@ -246,7 +246,8 @@
             technical: item,
             futuresStatus: item.futuresStatus,
             chains: optionData.chains,
-            spot: item.close
+            spot: item.close,
+            priceAction: root.MultiIndexPriceAction?.analyze(item.candles, item.status === "BULLISH BIAS" ? "BULLISH" : item.status === "BEARISH BIAS" ? "BEARISH" : null)
           }) || { action: "WAIT", reason: "OPTION_ENGINE_NOT_LOADED" };
           item.signalStatus = analysis.action === "PRELIMINARY_CANDIDATE"
             ? "PRELIMINARY • BUY " + analysis.optionType : "WAIT • " + analysis.reason;
