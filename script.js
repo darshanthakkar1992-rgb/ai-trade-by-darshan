@@ -916,12 +916,23 @@ function drawChart() {
     const fmt = value => Number(value).toLocaleString("en-IN", {
       minimumFractionDigits: 2, maximumFractionDigits: 2
     });
+    const currentIndex = candles.length - 1;
+    const previousOhlc = currentIndex > 0 ? candles[currentIndex - 1] : null;
+    const candleDelta = previousOhlc
+      ? Number(latestOhlc.close) - Number(previousOhlc.close)
+      : Number(latestOhlc.close) - Number(latestOhlc.open);
+    const candlePercent = previousOhlc && Number(previousOhlc.close) !== 0
+      ? candleDelta / Number(previousOhlc.close) * 100
+      : null;
+    const candleTone = candleDelta > 0 ? "ohlc-bullish" : candleDelta < 0 ? "ohlc-bearish" : "ohlc-neutral";
+    ohlcPanel.classList.remove("ohlc-bullish", "ohlc-bearish", "ohlc-neutral");
+    ohlcPanel.classList.add(candleTone);
+    const signedDelta = (candleDelta > 0 ? "+" : "") + fmt(candleDelta);
     ohlcPanel.innerHTML =
-      '<span class="ohlc-open">O: ' + fmt(latestOhlc.open) + '</span>' +
-      '<span class="ohlc-high">H: ' + fmt(latestOhlc.high) + '</span>' +
-      '<span class="ohlc-low">L: ' + fmt(latestOhlc.low) + '</span>' +
-      '<span class="ohlc-close">C: ' + fmt(latestOhlc.close) + '</span>' +
-      '<span>' + (latestOhlc.provisional ? 'LIVE • PROVISIONAL' : 'CANDLE DATA') + '</span>';
+      '<span class="ohlc-open">O' + fmt(latestOhlc.open) + '</span>' +
+      '<span class="ohlc-high">H' + fmt(latestOhlc.high) + '</span>' +
+      '<span class="ohlc-low">L' + fmt(latestOhlc.low) + '</span>' +
+      '<span class="ohlc-change">' + signedDelta + (candlePercent === null ? '' : ' (' + (candlePercent > 0 ? '+' : '') + candlePercent.toFixed(2) + '%)') + '</span>';
 
     // Candle movement and the immediately preceding candle's key levels.
     const currentIndex = candles.length - 1;
