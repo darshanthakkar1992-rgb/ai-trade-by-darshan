@@ -567,6 +567,29 @@ function updateLiveAnalysis() {
     const entryDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(activePaperTrade.entryTime));
     const todayDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(now));
     if (entryDay !== todayDay) {
+      if (activePaperTrade.optionType) {
+        const chainTime = Date.parse(optionChainSnapshot?.receivedAt || "");
+        const chainFresh = Number.isFinite(chainTime) && now - chainTime <= 120000 && chainTime - now <= 30000;
+        const row = optionChainSnapshot?.rows?.find(item => item[activePaperTrade.optionType === "CE" ? "call" : "put"]?.instrumentKey === activePaperTrade.instrumentKey);
+        const leg = row?.[activePaperTrade.optionType === "CE" ? "call" : "put"];
+        const recoveryBid = Number(leg?.bidPrice);
+        if (chainFresh && Number.isFinite(recoveryBid) && recoveryBid > 0) {
+          const recovered = activePaperTrade;
+          recordPaperTrade(recovered, { exitPrice: recoveryBid, reason: "SESSION_RECOVERY_EXIT", exitTime: new Date(now).toISOString() });
+          activePaperTrade = null;
+          persistPaperState();
+          $("mainEvent").textContent = "OPTION PAPER SESSION RECOVERED";
+          $("mainMessage").textContent = "PREVIOUS OPTION POSITION CLOSED • PAPER ONLY";
+          $("mainDetail").textContent = "The app was offline across sessions. The option position was reconciled at the first fresh bid quote available after restart; this is not a guaranteed executable fill.";
+          setDashboardStatus("UPSTOX ANALYTICS", "OPTION SESSION RECOVERY", "RECOVERED • NO ORDER", "#ffb52e");
+          return;
+        }
+        $("mainEvent").textContent = "OPTION PAPER SESSION • RECOVERY PENDING";
+        $("mainMessage").textContent = "NO NEW ENTRY • WAITING FOR VALID OPTION BID";
+        $("mainDetail").textContent = "An earlier option paper position cannot be replayed from NIFTY candles. The app will wait for a fresh quote on the exact contract before reconciling it.";
+        setDashboardStatus("UPSTOX ANALYTICS", "OPTION SESSION RECOVERY", "NO NEW ENTRY • WAITING FOR QUOTE", "#ffb52e");
+        return;
+      }
       const priorSession = completedCandles.filter(c => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(c.timestamp)) === entryDay);
       const finalBar = priorSession[priorSession.length - 1];
       const finalParts = finalBar ? indiaTimeParts(new Date(finalBar.timestamp)) : null;
@@ -801,11 +824,11 @@ function updateLiveAnalysis() {
     const bull = side === "BULLISH";
     const activePrefix = bull ? "ce" : "pe";
     const inactivePrefix = bull ? "pe" : "ce";
-    $("ceStatus").textContent = bull ? "PAPER BUY ACTIVE" : "WAIT";
-    $("peStatus").textContent = bull ? "WAIT" : "PAPER SELL ACTIVE";
-    $(activePrefix + "Entry").textContent = money(result.entry);
-    $(activePrefix + "Target").textContent = money(result.target);
-    $(activePrefix + "SL").textContent = money(result.stopLoss);
+    $("ceStatus").textContent = bull ? "PAPER BUY CE ACTIVE" : "WAIT";
+    $("peStatus").textContent = bull ? "WAIT" : "PAPER BUY PE ACTIVE";
+    $(activePrefix + "Entry").textContent = money(activePaperTrade.entryPremium);
+    $(activePrefix + "Target").textContent = money(activePaperTrade.targetPremium);
+    $(activePrefix + "SL").textContent = money(activePaperTrade.stopLossPremium);
     $(inactivePrefix + "Entry").textContent = $(inactivePrefix + "Target").textContent = $(inactivePrefix + "SL").textContent = "--";
     $("mainEvent").textContent = "PAPER POSITION • OPENED";
     $("mainMessage").textContent = "BUY " + selectedOption.optionType + " • " + selectedOption.strikePrice + " (PAPER)";
