@@ -55,6 +55,6 @@ assert.equal(globalThis.MultiIndexBreadth.evaluate(mismatch, now).reason, "INSTR
 
 const partialBreadth = snapshot();
 partialBreadth.quotes.forEach((quote, i) => { quote.lastPrice = i < 5 ? 101 : 99; });
-assert.equal(globalThis.MultiIndexBreadth.evaluate(partialBreadth, now).status, "MIXED / NO BREADTH CONFIRM");
+assert.equal(globalThis.MultiIndexBreadth.evaluate(partialBreadth, now).status, "MIXED / NO BREADTH CONFIRMATION");
 
 console.log("Multi-index breadth tests passed.");
