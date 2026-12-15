@@ -46,6 +46,14 @@ let lastWsTickAt = 0;
 let wsWatchdogTimer = null;
 let optionChainTimer = null;
 let optionChainInFlight = false;
+let futureCandleTimer = null;
+let futureCandleInFlight = false;
+let futureCandles = [];
+let futureInstrumentKey = null;
+let futureTradingSymbol = null;
+let futureReceivedAt = null;
+let futureFeedConnected = false;
+let futureFeedError = null;
 let liveConnected = false;
 let liveRefreshInFlight = false;
 let lastLivePollAt = null;
@@ -105,7 +113,7 @@ function setDashboardStatus(source, chart, scenario, scenarioColor) {
 
 function updateScenarioStatus() {
   if (isLiveMode) {
-    setDashboardStatus(liveConnected ? "UPSTOX ANALYTICS" : "UPSTOX • RECONNECTING", liveConnected ? "LIVE SAMPLED 5-MIN CANDLE" : "LIVE DATA UNAVAILABLE", liveConnected ? "SIGNALS DISABLED • VOLUME UNAVAILABLE" : "WAITING FOR LIVE DATA", "#ffb52e");
+    setDashboardStatus(liveConnected ? "UPSTOX ANALYTICS" : "UPSTOX • RECONNECTING", liveConnected ? "LIVE 5-MIN SPOT + FUTURES" : "LIVE DATA UNAVAILABLE", liveConnected ? (futureFeedConnected ? "SIGNALS DISABLED • DATA VALIDATION" : "SIGNALS DISABLED • FUTURES WAITING") : "WAITING FOR LIVE DATA", "#ffb52e");
     return;
   }
 
@@ -362,35 +370,66 @@ function adx(period = 14) {
   return adxValue;
 }
 
+function futureVolumeMetrics() {
+  if (!isLiveMode || !futureFeedConnected || futureCandles.length < 2 || !candles.length) {
+    return { vwap: null, volumeAvailable: false, volumeOK: false, basis: null, status: "WAITING FOR FUTURES DATA" };
+  }
+
+  const latestFuture = futureCandles[futureCandles.length - 1];
+  const latestSpot = candles[candles.length - 1];
+  const futureTime = Date.parse(latestFuture.timestamp);
+  const spotTime = Date.parse(latestSpot.timestamp || "");
+  if (!Number.isFinite(futureTime) || !Number.isFinite(spotTime)) {
+    return { vwap: null, volumeAvailable: false, volumeOK: false, basis: null, status: "INVALID CANDLE TIME" };
+  }
+
+  const timeGap = Math.abs(futureTime - spotTime);
+  const marketOpen = isIndianMarketSession(new Date());
+  const feedAge = Date.now() - futureTime;
+  const fresh = timeGap <= 5 * 60 * 1000 && (!marketOpen || (feedAge >= -5 * 60 * 1000 && feedAge <= 10 * 60 * 1000));
+  if (!fresh) {
+    return { vwap: null, volumeAvailable: false, volumeOK: false, basis: null, status: "FUTURES / SPOT TIME MISMATCH" };
+  }
+
+  // Convert Futures VWAP to a comparable Spot reference using the live
+  // Futures-minus-Spot basis from the same 5-minute candle.
+  const basis = latestFuture.close - latestSpot.close;
+  const sessionDate = String(latestFuture.timestamp).slice(0, 10);
+  const sessionRows = futureCandles.filter(row =>
+    String(row.timestamp || "").slice(0, 10) === sessionDate && Number(row.volume) > 0
+  );
+
+  let pv = 0;
+  let totalVolume = 0;
+  for (const row of sessionRows) {
+    const volume = Number(row.volume) || 0;
+    const typical = (row.high + row.low + row.close) / 3;
+    if (volume > 0 && Number.isFinite(typical)) {
+      pv += typical * volume;
+      totalVolume += volume;
+    }
+  }
+
+  const last21 = futureCandles.slice(-21);
+  const volumeAvailable = last21.length === 21 && last21.every(row => Number(row.volume) > 0);
+  const previous20 = volumeAvailable ? last21.slice(0, 20).map(row => Number(row.volume)) : [];
+  const averageVolume = previous20.length
+    ? previous20.reduce((sum, value) => sum + value, 0) / previous20.length
+    : null;
+  const latestVolume = Number(latestFuture.volume) || 0;
+
+  return {
+    vwap: totalVolume > 0 ? (pv / totalVolume) - basis : null,
+    volumeAvailable,
+    volumeOK: volumeAvailable && latestVolume > averageVolume,
+    basis,
+    status: totalVolume > 0 ? "LIVE FUTURES VOLUME" : "VWAP NOT AVAILABLE"
+  };
+}
+
 function indicators() {
   const closes = candles.map(x => x.close);
-  const volumes = candles.map(x => Number(x.volume) || 0);
-  const recentVolumes = volumes.slice(-20);
-  const validVolumeCount = recentVolumes.filter(v => v > 0).length;
-  const volumeAvailable = validVolumeCount === recentVolumes.length && recentVolumes.length === 20;
-  const averageVolume = volumeAvailable
-    ? recentVolumes.reduce((a, b) => a + b, 0) / recentVolumes.length
-    : null;
-
-  // Intraday VWAP resets at the latest candle's trading-session date.
-  // If Upstox provides no usable volume, VWAP correctly remains unavailable.
-  const latestCandle = candles[candles.length - 1];
-  const sessionDate = latestCandle?.timestamp
-    ? String(latestCandle.timestamp).slice(0, 10)
-    : null;
-  const sessionCandles = sessionDate
-    ? candles.filter(c => String(c.timestamp || "").slice(0, 10) === sessionDate)
-    : candles;
-
-  let sessionPV = 0;
-  let sessionVolume = 0;
-  for (const candle of sessionCandles) {
-    const volume = Number(candle.volume) || 0;
-    if (volume <= 0) continue;
-    const typicalPrice = (candle.high + candle.low + candle.close) / 3;
-    sessionPV += typicalPrice * volume;
-    sessionVolume += volume;
-  }
+  const futures = futureVolumeMetrics();
 
   return {
     e9: ema(closes, 9),
@@ -399,9 +438,11 @@ function indicators() {
     rsi: rsi(closes),
     macd: macd(closes),
     adx: adx(14),
-    vwap: sessionVolume > 0 ? sessionPV / sessionVolume : null,
-    volumeAvailable,
-    volumeOK: volumeAvailable && volumes[volumes.length - 1] > averageVolume
+    vwap: futures.vwap,
+    volumeAvailable: futures.volumeAvailable,
+    volumeOK: futures.volumeOK,
+    futuresStatus: futures.status,
+    futuresBasis: futures.basis
   };
 }
 
@@ -797,7 +838,11 @@ function updateIndicatorPanel(x) {
   setIndicatorText("indAdx", x.adx == null ? "--" : x.adx.toFixed(2));
   setIndicatorText("indVwap", fmt(x.vwap));
   setIndicatorText("indVolume", !x.volumeAvailable ? "UNAVAILABLE" : (x.volumeOK ? "ABOVE AVG" : "AT / BELOW AVG"));
-  setIndicatorText("indDataType", isLiveMode ? "LIVE UPSTOX" : "SYNTHETIC DEMO");
+  setIndicatorText("indDataType", isLiveMode ? "SPOT + FUTURES" : "SYNTHETIC DEMO");
+  setIndicatorText("futureFeedStatus", futureFeedConnected ? "CONNECTED • " + (futureTradingSymbol || "NIFTY FUT") : (futureFeedError ? "ERROR • " + futureFeedError : "WAITING"));
+  setIndicatorText("futureFeedInstrument", futureInstrumentKey || "--");
+  setIndicatorText("futureFeedLastUpdate", futureReceivedAt ? new Date(futureReceivedAt).toLocaleTimeString() : "--");
+  setIndicatorText("futureFeedCandles", futureCandles.length ? futureCandles.length + " CANDLES • " + futureCandles.filter(c => c.volume > 0).length + " WITH VOLUME" : "--");
 }
 
 /* MARKET DISPLAY */
@@ -1229,6 +1274,13 @@ function switchToDemo() {
   if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
   if (liveQuoteTimer) { clearInterval(liveQuoteTimer); liveQuoteTimer = null; }
   if (optionChainTimer) { clearInterval(optionChainTimer); optionChainTimer = null; }
+  if (futureCandleTimer) { clearInterval(futureCandleTimer); futureCandleTimer = null; }
+  futureCandles = [];
+  futureFeedConnected = false;
+  futureFeedError = null;
+  futureInstrumentKey = null;
+  futureTradingSymbol = null;
+  futureReceivedAt = null;
   if (liveWsReconnectTimer) { clearTimeout(liveWsReconnectTimer); liveWsReconnectTimer = null; }
   if (liveWs) { const socket = liveWs; liveWs = null; socket.close(); }
   liveWsConnected = false;
@@ -1415,6 +1467,65 @@ async function connectUpstoxWebSocket() {
       connectUpstoxWebSocket();
     }, liveWsRetryDelay);
     liveWsRetryDelay = Math.min(liveWsRetryDelay * 2, 30000);
+  }
+}
+
+async function refreshNiftyFutureCandles() {
+  if (!isLiveMode || futureCandleInFlight || indexName !== "NIFTY" || timeframeMinutes !== 5) return;
+  futureCandleInFlight = true;
+  try {
+    const response = await fetch(LIVE_API + "/api/nifty-future-candles?interval=5", { cache: "no-store" });
+    const payload = await response.json().catch(() => ({}));
+    const rows = payload?.data?.data?.candles;
+    if (!response.ok || !payload.ok || payload.provider !== "UPSTOX" || !Array.isArray(rows)) {
+      throw new Error(payload?.details || payload?.error || "Invalid NIFTY Futures response");
+    }
+
+    const parsed = rows.map(row => ({
+      timestamp: row[0],
+      open: Number(row[1]),
+      high: Number(row[2]),
+      low: Number(row[3]),
+      close: Number(row[4]),
+      volume: Number(row[5]) || 0
+    })).filter(row =>
+      typeof row.timestamp === "string" &&
+      Number.isFinite(Date.parse(row.timestamp)) &&
+      [row.open, row.high, row.low, row.close].every(Number.isFinite) &&
+      row.high >= Math.max(row.open, row.close) &&
+      row.low <= Math.min(row.open, row.close) &&
+      row.volume >= 0
+    ).sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
+
+    const unique = [];
+    const seen = new Set();
+    for (const row of parsed) {
+      const key = Date.parse(row.timestamp);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      unique.push(row);
+    }
+    if (unique.length < 21 || !unique.some(row => row.volume > 0)) {
+      throw new Error("Not enough valid Futures candles with traded volume");
+    }
+
+    futureCandles = unique.slice(-500);
+    futureInstrumentKey = payload.instrumentKey || null;
+    futureTradingSymbol = payload.tradingSymbol || null;
+    futureReceivedAt = payload.receivedAt || new Date().toISOString();
+    futureFeedConnected = true;
+    futureFeedError = null;
+
+    const metrics = futureVolumeMetrics();
+    setIndicatorText("futureFeedStatus", metrics.vwap !== null ? "CONNECTED • VWAP READY" : "CONNECTED • CHECKING ALIGNMENT");
+    updateMarket(indicators());
+  } catch (error) {
+    futureFeedConnected = false;
+    futureFeedError = String(error?.message || error).slice(0, 90);
+    setIndicatorText("futureFeedStatus", "ERROR • " + futureFeedError);
+    updateMarket(indicators());
+  } finally {
+    futureCandleInFlight = false;
   }
 }
 
@@ -1658,7 +1769,7 @@ async function refreshLiveCandles() {
       ? lastCandle.timestamp
       : lastCandleTime.toLocaleString();
 
-    $("indexChange").textContent = "Upstox • " + comparisonLabel + " • volume " + lastCandle.volume;
+    $("indexChange").textContent = "NIFTY SPOT • " + comparisonLabel + " • spot index volume not supplied";
     $("trendValue").textContent = price > candles[Math.max(0, candles.length - 2)].close ? "UP" :
       price < candles[Math.max(0, candles.length - 2)].close ? "DOWN" : "SIDEWAYS";
     $("lastUpdate").textContent = pollTime;
@@ -1674,9 +1785,9 @@ async function refreshLiveCandles() {
     $("coverageNiftyState").style.color = "#19e65c";
     $("mainEvent").textContent = "UPSTOX DATA RECEIVED";
     $("mainMessage").textContent = "NIFTY 5-MIN CANDLES CONNECTED";
-    $("mainDetail").textContent = candles.length + " actual candles • Last candle: " + candleTime +
-      " • Last successful fetch: " + pollTime + " • No trade signal generated.";
-    setDashboardStatus("UPSTOX ANALYTICS", "LIVE SAMPLED 5-MIN CANDLE", "SIGNALS DISABLED • VOLUME UNAVAILABLE", "#ffb52e");
+    $("mainDetail").textContent = candles.length + " actual NIFTY Spot candles • Last candle: " + candleTime +
+      " • Last successful fetch: " + pollTime + " • Futures volume is checked separately • No trade signal generated.";
+    setDashboardStatus("UPSTOX ANALYTICS", "LIVE 5-MIN SPOT + FUTURES", "SIGNALS DISABLED • VALIDATING DATA", "#ffb52e");
     drawChart();
   } catch (error) {
     liveConnected = false;
@@ -1733,11 +1844,20 @@ function switchToLive() {
   if (tests) tests.hidden = true;
   $("dataSourceStatus").textContent = "UPSTOX ANALYTICS • CONNECTING";
   $("chartStatus").textContent = "CONNECTING";
+  futureCandles = [];
+  futureFeedConnected = false;
+  futureFeedError = null;
+  futureInstrumentKey = null;
+  futureTradingSymbol = null;
+  futureReceivedAt = null;
   refreshLiveCandles();
+  refreshNiftyFutureCandles();
   refreshLiveQuote();
   connectUpstoxWebSocket();
   refreshOptionChain();
   liveTimer = setInterval(refreshLiveCandles, 60000);
+  if (futureCandleTimer) clearInterval(futureCandleTimer);
+  futureCandleTimer = setInterval(refreshNiftyFutureCandles, 60000);
   if (optionChainTimer) clearInterval(optionChainTimer);
   optionChainTimer = setInterval(refreshOptionChain, 30000);
   if (liveQuoteTimer) clearInterval(liveQuoteTimer);
