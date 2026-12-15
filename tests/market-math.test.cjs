@@ -193,3 +193,40 @@ test("paper position closes at the final completed candle when the market sessio
   assert.equal(result.reason, "MARKET_CLOSE");
   assert.equal(result.exitPrice, 106);
 });
+
+
+test("option contract selector rejects missing or illiquid bid-ask quotes", () => {
+  const { selectOptionContract } = require("../market-math.js");
+  const rows = [{
+    expiry: "2026-12-17", strikePrice: 25900,
+    call: { instrumentKey: "NSE_FO|CE1", ltp: 100, bidPrice: 99, askPrice: 101,
+      bidQty: 10, askQty: 12, volume: 5000, oi: 100000, previousOi: 90000 },
+    put: { instrumentKey: "NSE_FO|PE1", ltp: 90, bidPrice: 0, askPrice: 0,
+      bidQty: 0, askQty: 0, volume: 5000, oi: 100000, previousOi: 90000 }
+  }];
+  assert.equal(selectOptionContract(rows, "BULLISH", 25910).contract.optionType, "CE");
+  assert.equal(selectOptionContract(rows, "BEARISH", 25910).available, false);
+});
+
+test("option contract selector prefers tighter spread and near-ATM liquid contracts", () => {
+  const { selectOptionContract } = require("../market-math.js");
+  const rows = [
+    { strikePrice: 25900, call: { instrumentKey: "A", ltp: 100, bidPrice: 95, askPrice: 105,
+      bidQty: 10, askQty: 10, volume: 10000, oi: 100000 }, put: {} },
+    { strikePrice: 25950, call: { instrumentKey: "B", ltp: 80, bidPrice: 79, askPrice: 81,
+      bidQty: 100, askQty: 100, volume: 20000, oi: 200000 }, put: {} }
+  ];
+  const result = selectOptionContract(rows, "BULLISH", 25948);
+  assert.equal(result.available, true);
+  assert.equal(result.contract.instrumentKey, "B");
+  assert.ok(result.contract.spreadPct < 3);
+});
+
+test("option premium exit uses premium levels and underlying reversal", () => {
+  const { evaluateOptionPremiumExit } = require("../market-math.js");
+  const position = { entryPremium: 100, targetPremium: 130, stopLossPremium: 80 };
+  assert.equal(evaluateOptionPremiumExit(position, 79).reason, "STOP_LOSS");
+  assert.equal(evaluateOptionPremiumExit(position, 131).reason, "TARGET");
+  assert.equal(evaluateOptionPremiumExit(position, 95, { underlyingReversal: true }).reason, "EARLY_EXIT");
+  assert.equal(evaluateOptionPremiumExit(position, 95).action, "HOLD");
+});
