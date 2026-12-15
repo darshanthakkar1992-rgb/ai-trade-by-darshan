@@ -544,7 +544,7 @@ function renderOptionBuyerCandidate(candidate, status, reason = "") {
   set("optionBuyerPremium", money(candidate.ltp));
   set("optionBuyerSpread", candidate.spreadPct.toFixed(2) + "%");
   set("optionBuyerLiquidity", candidate.volume.toLocaleString("en-IN") + " / " + candidate.oi.toLocaleString("en-IN"));
-  set("optionBuyerReason", reason || "Selected from live chain using near-ATM distance, bid/ask spread, volume and OI. Paper only.");
+  set("optionBuyerReason", reason || "Compared current + next expiry using strike distance, spread, volume, OI and available Greeks. Paper only.");
 }
 
 function updateLiveAnalysis() {
@@ -773,7 +773,7 @@ function updateLiveAnalysis() {
   });
   let selectedOption = null;
   if (result.action === "PAPER_CANDIDATE") {
-    const selection = MarketMath.selectOptionContract(optionChainSnapshot?.rows || [], result.side, optionChainSnapshot?.spot);
+    const selection = MarketMath.selectOptionContract(optionChainSnapshot?.contractRows || optionChainSnapshot?.rows || [], result.side, optionChainSnapshot?.spot);
     if (!selection.available) {
       result.action = "WAIT";
       result.reasons = [selection.reason || "No valid option contract"];
@@ -2051,72 +2051,76 @@ async function refreshOptionChain() {
   if (!isLiveMode || optionChainInFlight) return;
   optionChainInFlight = true;
   try {
-    const response = await fetch(LIVE_API + "/api/option-chain?underlying=NIFTY&expiry=current_week", { cache: "no-store" });
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok || !payload.ok || payload.provider !== "UPSTOX" ||
-        payload.underlying !== "NIFTY" || !Array.isArray(payload.data) || payload.data.length < 5) {
-      throw new Error(payload.error || "Invalid NIFTY option-chain response");
-    }
-    const receivedAtMs = Date.parse(payload.receivedAt || "");
-    if (!Number.isFinite(receivedAtMs) || Date.now() - receivedAtMs > 120000 || receivedAtMs - Date.now() > 30000) {
-      throw new Error("Option-chain snapshot timestamp is missing or stale");
-    }
-    const rows = payload.data.map(row => ({
-      ...row,
-      strikePrice: Number(row.strikePrice),
-      underlyingSpotPrice: Number(row.underlyingSpotPrice),
-      call: {
-        ...row.call,
-        oi: Number(row.call?.oi),
-        previousOi: Number(row.call?.previousOi),
-        ltp: Number(row.call?.ltp),
-        volume: Number(row.call?.volume),
-        bidPrice: Number(row.call?.bidPrice),
-        bidQty: Number(row.call?.bidQty),
-        askPrice: Number(row.call?.askPrice),
-        askQty: Number(row.call?.askQty)
-      },
-      put: {
-        ...row.put,
-        oi: Number(row.put?.oi),
-        previousOi: Number(row.put?.previousOi),
-        ltp: Number(row.put?.ltp),
-        volume: Number(row.put?.volume),
-        bidPrice: Number(row.put?.bidPrice),
-        bidQty: Number(row.put?.bidQty),
-        askPrice: Number(row.put?.askPrice),
-        askQty: Number(row.put?.askQty)
+    const fetchExpiry = async expiry => {
+      const response = await fetch(LIVE_API + "/api/option-chain?underlying=NIFTY&expiry=" + encodeURIComponent(expiry), { cache: "no-store" });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload.ok || payload.provider !== "UPSTOX" ||
+          payload.underlying !== "NIFTY" || !Array.isArray(payload.data) || payload.data.length < 5) {
+        throw new Error(payload.error || "Invalid NIFTY " + expiry + " option-chain response");
       }
-    }));
-    if (rows.some(row =>
-      !Number.isFinite(row.strikePrice) || row.strikePrice <= 0 ||
-      !Number.isFinite(row.underlyingSpotPrice) || row.underlyingSpotPrice <= 0 ||
-      ![row.call.oi, row.call.previousOi, row.call.ltp, row.call.volume,
-        row.put.oi, row.put.previousOi, row.put.ltp, row.put.volume].every(value => Number.isFinite(value) && value >= 0)
-    )) throw new Error("Option-chain contains invalid strike / OI / market values");
-    const spot = rows[0].underlyingSpotPrice;
+      const receivedAtMs = Date.parse(payload.receivedAt || "");
+      if (!Number.isFinite(receivedAtMs) || Date.now() - receivedAtMs > 120000 || receivedAtMs - Date.now() > 30000) {
+        throw new Error(expiry + " option-chain snapshot is stale");
+      }
+      const rows = payload.data.map(row => ({
+        ...row,
+        strikePrice: Number(row.strikePrice),
+        underlyingSpotPrice: Number(row.underlyingSpotPrice),
+        call: {
+          ...row.call,
+          oi: Number(row.call?.oi), previousOi: Number(row.call?.previousOi),
+          ltp: Number(row.call?.ltp), volume: Number(row.call?.volume),
+          bidPrice: Number(row.call?.bidPrice), bidQty: Number(row.call?.bidQty),
+          askPrice: Number(row.call?.askPrice), askQty: Number(row.call?.askQty)
+        },
+        put: {
+          ...row.put,
+          oi: Number(row.put?.oi), previousOi: Number(row.put?.previousOi),
+          ltp: Number(row.put?.ltp), volume: Number(row.put?.volume),
+          bidPrice: Number(row.put?.bidPrice), bidQty: Number(row.put?.bidQty),
+          askPrice: Number(row.put?.askPrice), askQty: Number(row.put?.askQty)
+        }
+      }));
+      if (rows.some(row =>
+        !Number.isFinite(row.strikePrice) || row.strikePrice <= 0 ||
+        !Number.isFinite(row.underlyingSpotPrice) || row.underlyingSpotPrice <= 0 ||
+        ![row.call.oi,row.call.previousOi,row.call.ltp,row.call.volume,
+          row.put.oi,row.put.previousOi,row.put.ltp,row.put.volume].every(value => Number.isFinite(value) && value >= 0)
+      )) throw new Error(expiry + " option-chain contains invalid market values");
+      const spot = rows[0].underlyingSpotPrice;
+      if (rows.some(row => Math.abs(row.underlyingSpotPrice - spot) / spot > 0.001)) {
+        throw new Error(expiry + " option-chain has inconsistent underlying spot values");
+      }
+      const nearestDistance = Math.min(...rows.map(row => Math.abs(row.strikePrice - spot) / spot * 100));
+      if (nearestDistance > 1.25) {
+        throw new Error(expiry + " option-chain strikes do not cover the current NIFTY spot (possible symbol/data mismatch)");
+      }
+      return { payload, rows, spot };
+    };
+    const [current, next] = await Promise.all([fetchExpiry("current_week"), fetchExpiry("next_week")]);
+    if (Math.abs(current.spot - next.spot) / current.spot > 0.001) {
+      throw new Error("Current and next expiry spot references do not match");
+    }
+    const rows = current.rows;
+    const contractRows = [...current.rows, ...next.rows];
+    const spot = current.spot;
     const near = [...rows].sort((a,b) => Math.abs(a.strikePrice-spot)-Math.abs(b.strikePrice-spot)).slice(0,11).sort((a,b)=>a.strikePrice-b.strikePrice);
-    // Recalculate totals from validated strike rows rather than trusting a separate summary.
     const callOi = rows.reduce((sum, row) => sum + row.call.oi, 0);
     const putOi = rows.reduce((sum, row) => sum + row.put.oi, 0);
     const pcr = callOi > 0 ? putOi / callOi : null;
     const nearCallDelta = near.reduce((sum, row) => sum + (row.call.oi - row.call.previousOi), 0);
     const nearPutDelta = near.reduce((sum, row) => sum + (row.put.oi - row.put.previousOi), 0);
     optionChainSnapshot = {
-      pcr,
-      callDelta: nearCallDelta,
-      putDelta: nearPutDelta,
-      spot,
-      receivedAt: payload.receivedAt,
-      expiry: payload.expiry || null,
-      rows
+      pcr, callDelta: nearCallDelta, putDelta: nearPutDelta, spot,
+      receivedAt: current.payload.receivedAt,
+      expiry: current.payload.expiry || "CURRENT WEEK",
+      rows, contractRows,
+      comparedExpiries: [current.payload.expiry || "CURRENT WEEK", next.payload.expiry || "NEXT WEEK"]
     };
-    $("optionChainStatus").textContent = "LIVE SNAPSHOT • " + (payload.expiry || "CURRENT WEEK");
+    $("optionChainStatus").textContent = "LIVE • CURRENT + NEXT EXPIRY";
     $("optionChainPcr").textContent = Number.isFinite(pcr) ? pcr.toFixed(2) : "--";
     $("optionChainCallOi").textContent = callOi.toLocaleString("en-IN");
     $("optionChainPutOi").textContent = putOi.toLocaleString("en-IN");
-    // Use only the 11 strikes nearest spot for local support/resistance estimates.
-    // Full-chain extremes can be far ITM/OTM and are not useful nearby levels.
     const maxCall = [...near].sort((a,b)=>b.call.oi-a.call.oi)[0];
     const maxPut = [...near].sort((a,b)=>b.put.oi-a.put.oi)[0];
     $("optionChainResistance").textContent = maxCall ? String(maxCall.strikePrice) : "--";
@@ -2138,10 +2142,9 @@ async function refreshOptionChain() {
       }
       body.appendChild(tr);
     }
-    $("optionChainUpdated").textContent = new Date(payload.receivedAt || Date.now()).toLocaleTimeString();
+    $("optionChainUpdated").textContent = new Date(current.payload.receivedAt).toLocaleTimeString();
     updateLiveAnalysis();
   } catch (error) {
-    // Do not leave an old successful snapshot looking current after a failed refresh.
     optionChainSnapshot = null;
     $("optionChainStatus").textContent = "OPTION CHAIN UNAVAILABLE";
     $("optionChainPcr").textContent = "--";
@@ -2150,266 +2153,11 @@ async function refreshOptionChain() {
     $("optionChainResistance").textContent = "--";
     $("optionChainSupport").textContent = "--";
     $("optionChainRows").replaceChildren();
-    $("optionChainUpdated").textContent = String(error?.message || error).slice(0, 90);
+    $("optionChainUpdated").textContent = "--";
+    renderOptionBuyerCandidate(null, "WAIT • EXPIRY COMPARISON FAILED", String(error?.message || error).slice(0, 160));
     updateLiveAnalysis();
   } finally {
     optionChainInFlight = false;
-  }
-}
-
-async function refreshLiveQuote() {
-  if (liveWsConnected) return;
-  if (!isLiveMode || liveQuoteInFlight || indexName !== "NIFTY" || timeframeMinutes !== 5) return;
-  liveQuoteInFlight = true;
-  try {
-    const response = await fetch(
-      LIVE_API + "/api/ltp?instrument_key=NSE_INDEX%7CNifty%2050",
-      { cache: "no-store" }
-    );
-    if (!response.ok) throw new Error("LTP HTTP " + response.status);
-    const payload = await response.json();
-    const quote = payload?.data?.data?.["NSE_INDEX:Nifty 50"];
-    const quoteReceivedAt = Date.parse(payload.receivedAt || "");
-    if (!Number.isFinite(quoteReceivedAt) || Date.now() - quoteReceivedAt > 120000 || quoteReceivedAt - Date.now() > 30000) {
-      throw new Error("Upstox LTP response timestamp is missing or stale");
-    }
-    const ltp = Number(quote?.last_price);
-    if (!payload.ok || payload.provider !== "UPSTOX" || !Number.isFinite(ltp) || ltp <= 0) {
-      throw new Error("Invalid Upstox LTP response");
-    }
-
-    const now = new Date();
-    lastLivePollAt = now;
-    liveConnected = true;
-    price = ltp;
-
-    // Only construct a provisional sampled bar during regular Indian market hours.
-    // It is not an exchange tick-by-tick OHLC candle; official candle history replaces it.
-    if (isIndianMarketSession(now)) {
-      const bucket = currentFiveMinuteBucket(now);
-      const bucketTime = bucket.toISOString();
-      let liveBar = candles.find(c => Date.parse(c.timestamp) === bucket.getTime());
-      const latest = candles[candles.length - 1];
-
-      if (!liveBar && (!latest || Date.parse(latest.timestamp) < bucket.getTime())) {
-        liveBar = {
-          timestamp: bucketTime,
-          open: ltp,
-          high: ltp,
-          low: ltp,
-          close: ltp,
-          volume: 0,
-          provisional: true
-        };
-        candles.push(liveBar);
-      }
-
-      if (liveBar) {
-        liveBar.high = Math.max(liveBar.high, ltp);
-        liveBar.low = Math.min(liveBar.low, ltp);
-        liveBar.close = ltp;
-        liveBar.provisional = true;
-      }
-      candles = candles.slice(-110);
-    }
-
-    const previousClose = Number(quote?.cp);
-    if (Number.isFinite(previousClose) && previousClose > 0) startPrice = previousClose;
-    updateMarket(indicators());
-    const quoteTime = now.toLocaleTimeString();
-    $("indexPrice").textContent = money(ltp);
-    $("coverageNiftyPrice").textContent = money(ltp);
-    $("lastUpdate").textContent = quoteTime;
-    $("liveLastUpdate").textContent = quoteTime;
-    $("indexChange").textContent = "UPSTOX LIVE LTP • 5-SEC SAMPLED CANDLE • VOLUME UNAVAILABLE";
-    $("mainDetail").textContent = "Live quote " + money(ltp) + " • current 5-minute candle updated from 5-second LTP samples • " + quoteTime + ". Sampled OHLC is provisional; exchange OHLC refreshes separately. No orders are placed.";
-    $("liveConnectionState").textContent = "CONNECTED • LTP POLLING";
-    $("liveDataReceived").textContent = candles.length + " CANDLES • LTP UPDATED";
-    $("coverageNiftyState").textContent = "LTP polling • provisional 5-min bar";
-    drawChart();
-  } catch (error) {
-    $("liveConnectionState").textContent = "LTP UPDATE ERROR • RETRYING";
-    $("mainDetail").textContent = "Live quote update failed: " + String(error?.message || error).slice(0, 180);
-  } finally {
-    liveQuoteInFlight = false;
-  }
-}
-
-async function refreshLiveCandles() {
-  if (!isLiveMode || liveRefreshInFlight) return;
-  if (indexName !== "NIFTY" || timeframeMinutes !== 5) {
-    liveConnected = false;
-    candles = [];
-    price = 0;
-    showNoLiveData();
-    $("liveConnectionState").textContent = "SCOPE NOT AVAILABLE";
-    $("liveDataReceived").textContent = "NO DATA";
-    $("indexCoverageStatus").textContent = "NIFTY 5-MIN ONLY";
-    $("coverageNiftyPrice").textContent = "--";
-    $("coverageNiftyState").textContent = "Select NIFTY • 5 Min";
-    $("mainEvent").textContent = "LIVE SCOPE LIMITED";
-    $("mainMessage").textContent = "NIFTY 5-MIN ONLY";
-    $("mainDetail").textContent = "Other indices and timeframes are not connected yet.";
-    return;
-  }
-
-  liveRefreshInFlight = true;
-  $("liveConnectionState").textContent = "CONNECTING";
-  try {
-    const url = LIVE_API + "/api/candles?instrument_key=NSE_INDEX%7CNifty%2050&interval=5";
-    const response = await fetch(url, { cache: "no-store" });
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      const upstreamMessage = payload?.details?.errors?.[0]?.message ||
-        payload?.details?.message || payload?.error || ("HTTP " + response.status);
-      throw new Error("Worker " + response.status + ": " + upstreamMessage);
-    }
-    const rows = payload?.data?.data?.candles;
-    if (!payload.ok || payload.provider !== "UPSTOX" || !Array.isArray(rows)) {
-      throw new Error(payload?.error || "Invalid Upstox candle response");
-    }
-    const responseTime = Date.parse(payload.receivedAt || "");
-    if (!Number.isFinite(responseTime) || Date.now() - responseTime > 120000 || responseTime - Date.now() > 30000) {
-      throw new Error("Upstox candle response timestamp is missing or stale");
-    }
-    if (rows.length < 1) {
-      throw new Error("Upstox returned no candles for the current trading day. The live chart will appear after the market starts and the first candle is available.");
-    }
-
-    // Worker returns candles in chronological order, but sort defensively here too.
-    // Do NOT reverse this array: reversing then taking the final 110 bars selected old data.
-    const nextCandles = rows.map(row => ({
-      timestamp: row[0],
-      open: Number(row[1]), high: Number(row[2]), low: Number(row[3]),
-      close: Number(row[4]), volume: Number(row[5]) || 0
-    })).filter(c =>
-      typeof c.timestamp === "string" &&
-      Number.isFinite(Date.parse(c.timestamp)) &&
-      [c.open, c.high, c.low, c.close].every(Number.isFinite) &&
-      c.high >= Math.max(c.open, c.close) &&
-      c.low <= Math.min(c.open, c.close)
-    ).sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
-
-    const uniqueCandles = [];
-    const seenCandleTimes = new Set();
-    for (const candle of nextCandles) {
-      if (seenCandleTimes.has(candle.timestamp)) continue;
-      seenCandleTimes.add(candle.timestamp);
-      uniqueCandles.push(candle);
-    }
-    if (uniqueCandles.length < 1) throw new Error("Upstox returned no valid OHLC candles.");
-    const latestOfficialTime = Date.parse(uniqueCandles[uniqueCandles.length - 1].timestamp);
-    const nowForFreshness = new Date();
-    if (isIndianMarketSession(nowForFreshness)) {
-      const candleAge = nowForFreshness.getTime() - latestOfficialTime;
-      if (candleAge < -300000 || candleAge > 600000) {
-        throw new Error("Latest official NIFTY candle is outside the 10-minute live freshness window");
-      }
-    }
-    // Keep the locally sampled in-progress candle when the slower OHLC
-    // refresh arrives. Otherwise the 60-second history poll can erase the
-    // candle being built from the latest Upstox LTP samples.
-    // Only preserve the currently forming sampled bar. Once a 5-minute bucket
-    // closes, the next official Upstox candle response is the source of truth;
-    // never overwrite completed exchange OHLC with an old sampled LTP value.
-    const activeBucketTime = currentFiveMinuteBucket(new Date()).getTime();
-    const sampledBars = isIndianMarketSession(new Date())
-      ? candles.filter(c => c.localLive && c.provisional && c.timestamp &&
-          Date.parse(c.timestamp) === activeBucketTime)
-      : [];
-    const candleByTime = new Map(uniqueCandles.map(c => [Date.parse(c.timestamp), c]));
-    for (const sampled of sampledBars) {
-      const sampledTime = Date.parse(sampled.timestamp);
-      const official = candleByTime.get(sampledTime);
-      if (official) {
-        official.high = Math.max(official.high, sampled.high);
-        official.low = Math.min(official.low, sampled.low);
-        official.close = sampled.close;
-        official.provisional = Boolean(sampled.provisional);
-        official.localLive = true;
-      } else {
-        candleByTime.set(sampledTime, { ...sampled, localLive: true });
-      }
-    }
-    candles = Array.from(candleByTime.values())
-      .sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp))
-      .slice(-110);
-    markers = [];
-    price = candles[candles.length - 1].close;
-
-    // Previous close is used for the daily change when Upstox supplies it.
-    // If the quote endpoint is temporarily unavailable, clearly fall back to session open.
-    let comparisonLabel = "vs session open";
-    startPrice = candles[0].open;
-    try {
-      const quoteResponse = await fetch(
-        LIVE_API + "/api/ltp?instrument_key=NSE_INDEX%7CNifty%2050",
-        { cache: "no-store" }
-      );
-      if (quoteResponse.ok) {
-        const quotePayload = await quoteResponse.json();
-        const quote = quotePayload?.data?.data?.["NSE_INDEX:Nifty 50"];
-        const previousClose = Number(quote?.cp);
-        if (quotePayload.ok && Number.isFinite(previousClose) && previousClose > 0) {
-          startPrice = previousClose;
-          comparisonLabel = "vs previous close";
-        }
-      }
-    } catch (_) {
-      // Candle data remains usable; the dashboard labels the fallback basis.
-    }
-    liveConnected = true;
-    lastLivePollAt = new Date();
-
-    updateMarket(indicators());
-    const lastCandle = candles[candles.length - 1];
-    const lastCandleTime = new Date(lastCandle.timestamp);
-    const pollTime = lastLivePollAt.toLocaleTimeString();
-    const candleTime = Number.isNaN(lastCandleTime.getTime())
-      ? lastCandle.timestamp
-      : lastCandleTime.toLocaleString();
-
-    $("indexChange").textContent = "NIFTY SPOT • " + comparisonLabel + " • spot index volume not supplied";
-    $("trendValue").textContent = price > candles[Math.max(0, candles.length - 2)].close ? "UP" :
-      price < candles[Math.max(0, candles.length - 2)].close ? "DOWN" : "SIDEWAYS";
-    $("lastUpdate").textContent = pollTime;
-    $("liveConnectionState").textContent = "CONNECTED • READ ONLY";
-    $("liveConnectionState").style.color = "#19e65c";
-    $("liveDataReceived").textContent = candles.length + " CANDLES • LTP SAMPLE UPDATING";
-    $("liveDataReceived").style.color = "#19e65c";
-    $("liveLastUpdate").textContent = pollTime;
-    $("indexCoverageStatus").textContent = "NIFTY 5-MIN CONNECTED";
-    $("indexCoverageStatus").style.color = "#19e65c";
-    $("coverageNiftyPrice").textContent = money(price);
-    $("coverageNiftyState").textContent = "Upstox • 5-min candles";
-    $("coverageNiftyState").style.color = "#19e65c";
-    $("mainEvent").textContent = "UPSTOX DATA RECEIVED";
-    $("mainMessage").textContent = "NIFTY 5-MIN CANDLES CONNECTED";
-    $("mainDetail").textContent = candles.length + " actual NIFTY Spot candles • Last candle: " + candleTime +
-      " • Last successful fetch: " + pollTime + " • Futures volume is checked separately • No trade signal generated.";
-    setDashboardStatus("UPSTOX ANALYTICS", "LIVE 5-MIN SPOT + FUTURES", "PAPER SIGNAL VALIDATION", "#ffb52e");
-    drawChart();
-    // Keep the final analysis visible after the feed-refresh status text.
-    updateLiveAnalysis();
-  } catch (error) {
-    liveConnected = false;
-    candles = [];
-    price = 0;
-    showNoLiveData();
-    $("liveConnectionState").textContent = "CONNECTION ERROR • RETRYING";
-    $("liveConnectionState").style.color = "#ffb52e";
-    $("liveDataReceived").textContent = "NO DATA RECEIVED";
-    $("liveLastUpdate").textContent = lastLivePollAt ? lastLivePollAt.toLocaleTimeString() : "--";
-    $("indexCoverageStatus").textContent = "FEED ERROR";
-    $("coverageNiftyPrice").textContent = "--";
-    $("coverageNiftyState").textContent = "Waiting for feed";
-    $("mainEvent").textContent = "LIVE DATA ERROR";
-    $("mainMessage").textContent = "UPSTOX CANDLES NOT AVAILABLE";
-    $("mainDetail").textContent = "Feed error: " + String(error?.message || error).slice(0, 220) + ". Automatic retry is enabled. No demo data is used in Live mode.";
-    setDashboardStatus("UPSTOX CONNECTION ERROR", "LIVE CHART UNAVAILABLE", "NO SIGNAL • CHECK FEED", "#ffb52e");
-    drawChart();
-  } finally {
-    liveRefreshInFlight = false;
   }
 }
 
