@@ -1921,14 +1921,22 @@ async function refreshOptionChain() {
         oi: Number(row.call?.oi),
         previousOi: Number(row.call?.previousOi),
         ltp: Number(row.call?.ltp),
-        volume: Number(row.call?.volume)
+        volume: Number(row.call?.volume),
+        bidPrice: Number(row.call?.bidPrice),
+        bidQty: Number(row.call?.bidQty),
+        askPrice: Number(row.call?.askPrice),
+        askQty: Number(row.call?.askQty)
       },
       put: {
         ...row.put,
         oi: Number(row.put?.oi),
         previousOi: Number(row.put?.previousOi),
         ltp: Number(row.put?.ltp),
-        volume: Number(row.put?.volume)
+        volume: Number(row.put?.volume),
+        bidPrice: Number(row.put?.bidPrice),
+        bidQty: Number(row.put?.bidQty),
+        askPrice: Number(row.put?.askPrice),
+        askQty: Number(row.put?.askQty)
       }
     }));
     if (rows.some(row =>
@@ -1950,7 +1958,9 @@ async function refreshOptionChain() {
       callDelta: nearCallDelta,
       putDelta: nearPutDelta,
       spot,
-      receivedAt: payload.receivedAt
+      receivedAt: payload.receivedAt,
+      expiry: payload.expiry || null,
+      rows
     };
     $("optionChainStatus").textContent = "LIVE SNAPSHOT • " + (payload.expiry || "CURRENT WEEK");
     $("optionChainPcr").textContent = Number.isFinite(pcr) ? pcr.toFixed(2) : "--";
