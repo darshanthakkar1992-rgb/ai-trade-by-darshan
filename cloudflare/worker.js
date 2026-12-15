@@ -644,13 +644,15 @@ export default {
             "User-Agent": "Mozilla/5.0 (compatible; AITradeByDarshan/1.0)",
             "Referer": "https://upstox.com/developer/api-documentation/instruments/"
           };
+          // Load the exchange-specific instrument master first to keep cold-start
+          // parsing within Cloudflare Worker CPU and memory limits.
           let masterResponse = await fetch(
-            "https://assets.upstox.com/market-quote/instruments/exchange/complete.json.gz",
+            "https://assets.upstox.com/market-quote/instruments/exchange/" + target.exchange + ".json.gz",
             { headers: masterHeaders }
           );
           if (!masterResponse.ok) {
             masterResponse = await fetch(
-              "https://assets.upstox.com/market-quote/instruments/exchange/" + target.exchange + ".json.gz",
+              "https://assets.upstox.com/market-quote/instruments/exchange/complete.json.gz",
               { headers: masterHeaders }
             );
           }
@@ -663,22 +665,75 @@ export default {
           }));
         }
         const aliases = new Set(target.aliases.map(value => value.toUpperCase().replace(/[^A-Z0-9]/g, "")));
-        const matches = rows.filter(row =>
-          String(row?.segment || "").toUpperCase() === target.exchange + "_INDEX" &&
-          typeof row?.instrument_key === "string" &&
-          [row.trading_symbol, row.name, row.short_name, row.underlying_symbol]
-            .some(value => aliases.has(String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "")))
-        );
-        if (matches.length !== 1) {
+        let indexKey = null;
+        let indexMatchCount = 0;
+        for (const row of rows) {
+          if (String(row?.segment || "").toUpperCase() !== target.exchange + "_INDEX" ||
+              typeof row?.instrument_key !== "string") continue;
+          if ([row.trading_symbol, row.name, row.short_name, row.underlying_symbol]
+            .some(value => aliases.has(String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "")))) {
+            indexKey = row.instrument_key;
+            indexMatchCount++;
+          }
+        }
+        if (indexMatchCount !== 1) {
           return json({
             ok: false, provider: "UPSTOX", index: indexId,
-            error: matches.length ? "AMBIGUOUS_INDEX_INSTRUMENT" : "INDEX_INSTRUMENT_NOT_FOUND",
-            matchCount: matches.length
+            error: indexMatchCount ? "AMBIGUOUS_INDEX_INSTRUMENT" : "INDEX_INSTRUMENT_NOT_FOUND",
+            matchCount: indexMatchCount
+          }, 422, headers);
+        }
+
+        const toIstDate = value => {
+          const parts = new Intl.DateTimeFormat("en-CA", {
+            timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit"
+          }).formatToParts(new Date(Number(value)));
+          const part = type => parts.find(item => item.type === type)?.value || "";
+          return part("year") + "-" + part("month") + "-" + part("day");
+        };
+        const todayIst = istDateString(new Date());
+        const expirySet = new Set();
+        for (const row of rows) {
+          const segment = String(row?.segment || "").toUpperCase();
+          const instrumentType = String(row?.instrument_type || row?.option_type || "").toUpperCase();
+          const expiryMs = Number(row?.expiry);
+          if (segment !== target.exchange + "_FO" ||
+              row?.underlying_key !== indexKey ||
+              !["CE", "PE"].includes(instrumentType) ||
+              !Number.isFinite(expiryMs)) continue;
+          const expiryDate = toIstDate(expiryMs);
+          if (expiryDate >= todayIst) expirySet.add(expiryDate);
+        }
+        const availableExpiries = [...expirySet].sort();
+        let resolvedExpiry = expiry;
+        if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(expiry)) {
+          const byMonth = new Map();
+          for (const date of availableExpiries) {
+            const month = date.slice(0, 7);
+            if (!byMonth.has(month)) byMonth.set(month, []);
+            byMonth.get(month).push(date);
+          }
+          const monthExpiries = [...byMonth.values()].map(dates => dates[dates.length - 1]);
+          const selectors = {
+            current_week: availableExpiries[0],
+            next_week: availableExpiries[1],
+            far_week: availableExpiries[2],
+            current_month: monthExpiries[0],
+            next_month: monthExpiries[1],
+            far_month: monthExpiries[2]
+          };
+          resolvedExpiry = selectors[expiry];
+        }
+        if (!resolvedExpiry || !availableExpiries.includes(resolvedExpiry)) {
+          return json({
+            ok: false, provider: "UPSTOX", index: indexId,
+            error: "OPTION_EXPIRY_NOT_AVAILABLE",
+            requestedExpiry: expiry, availableExpiries: availableExpiries.slice(0, 8)
           }, 422, headers);
         }
         const upstreamUrl = new URL("https://api.upstox.com/v2/option/chain");
-        upstreamUrl.searchParams.set("instrument_key", matches[0].instrument_key);
-        upstreamUrl.searchParams.set("expiry_date", expiry);
+        upstreamUrl.searchParams.set("instrument_key", indexKey);
+        upstreamUrl.searchParams.set("expiry_date", resolvedExpiry);
         const upstream = await fetch(upstreamUrl.toString(), {
           headers: { "Accept": "application/json", "Authorization": "Bearer " + env.UPSTOX_ACCESS_TOKEN }
         });
@@ -749,8 +804,8 @@ export default {
         const putOi = data.reduce((sum, row) => sum + row.put.oi, 0);
         return json({
           ok: true, provider: "UPSTOX", index: indexId,
-          instrumentKey: matches[0].instrument_key,
-          expiry: data[0]?.expiry || expiry,
+          instrumentKey: indexKey,
+          expiry: data[0]?.expiry || resolvedExpiry,
           underlyingSpotPrice: referenceSpot,
           receivedAt: new Date().toISOString(),
           totals: { callOi, putOi, pcr: callOi > 0 ? putOi / callOi : null },
