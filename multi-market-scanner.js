@@ -27,39 +27,61 @@
   let lastResults = [];
   let lastScanAt = null;
 
+  const IST_CANDLE_FORMATTER = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Kolkata", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+  });
+
+  function isRegularCashSessionCandle(timestamp, interval) {
+    const start = Date.parse(timestamp || "");
+    const minutes = Number(interval);
+    if (!Number.isFinite(start) || !Number.isFinite(minutes) || minutes <= 0) return false;
+    const end = start + minutes * 60000;
+    const parts = time => Object.fromEntries(IST_CANDLE_FORMATTER.formatToParts(new Date(time)).map(p => [p.type, p.value]));
+    const from = parts(start);
+    const to = parts(end - 1);
+    if (!["Mon", "Tue", "Wed", "Thu", "Fri"].includes(from.weekday) || from.weekday !== to.weekday) return false;
+    const fromMinute = Number(from.hour) * 60 + Number(from.minute);
+    const toMinute = Number(to.hour) * 60 + Number(to.minute);
+    return fromMinute >= 555 && toMinute < 930;
+  }
+
   function biasFromCandles(rawCandles, interval, options = {}) {
     const historical = options.historical === true;
     const now = Number.isFinite(options.now) ? options.now : Date.now();
-    const bars = (Array.isArray(rawCandles) ? rawCandles : []).map(row => ({
-      timestamp: row[0],
-      open: Number(row[1]), high: Number(row[2]),
-      low: Number(row[3]), close: Number(row[4]),
-      volume: Number(row[5]) || 0
+    const validBars = (Array.isArray(rawCandles) ? rawCandles : []).map(row => ({
+      timestamp: row[0], open: Number(row[1]), high: Number(row[2]),
+      low: Number(row[3]), close: Number(row[4]), volume: Number(row[5]) || 0
     })).filter(bar => {
       const time = Date.parse(bar.timestamp);
-      return Number.isFinite(time) && time + Number(interval) * 60000 <= now &&
+      return Number.isFinite(time) &&
         [bar.open, bar.high, bar.low, bar.close].every(value => Number.isFinite(value) && value > 0) &&
         bar.high >= Math.max(bar.open, bar.close) &&
         bar.low <= Math.min(bar.open, bar.close) && bar.high >= bar.low;
     });
-    if (bars.length < 60) return { bias: "DATA NOT READY", rsi: null, close: null, count: bars.length };
+    const completedBars = validBars.filter(bar => Date.parse(bar.timestamp) + Number(interval) * 60000 <= now);
+    // Upstox candle timestamps identify the start time. Index spot candles
+    // must fit entirely inside the regular 09:15–15:30 IST cash session.
+    const bars = completedBars.filter(bar => isRegularCashSessionCandle(bar.timestamp, interval));
+    const excludedSessionCandles = completedBars.length - bars.length;
+    if (bars.length < 60) return {
+      bias: "DATA NOT READY", rsi: null, close: null, count: bars.length, excludedSessionCandles
+    };
     const latestBarTime = Date.parse(bars[bars.length - 1].timestamp);
     const lastCandleAt = new Date(latestBarTime).toISOString();
     const ageMs = now - latestBarTime;
     const maxAgeDays = Number.isFinite(options.maxAgeDays)
-      ? options.maxAgeDays
-      : Number(interval) <= 5 ? 7 : Number(interval) <= 15 ? 14 : 89;
+      ? options.maxAgeDays : Number(interval) <= 5 ? 7 : Number(interval) <= 15 ? 14 : 89;
     if (!Number.isFinite(latestBarTime) || ageMs < -30000) {
-      return { bias: historical ? "HISTORICAL DATA INVALID" : "STALE DATA", rsi: null, close: bars[bars.length - 1].close, count: bars.length };
+      return { bias: historical ? "HISTORICAL DATA INVALID" : "STALE DATA", rsi: null, close: bars[bars.length - 1].close, count: bars.length, lastCandleAt, excludedSessionCandles };
     }
     if (historical) {
       if (ageMs > maxAgeDays * 86400000) {
-        return { bias: "HISTORICAL DATA TOO OLD", rsi: null, close: bars[bars.length - 1].close, count: bars.length, lastCandleAt };
+        return { bias: "HISTORICAL DATA TOO OLD", rsi: null, close: bars[bars.length - 1].close, count: bars.length, lastCandleAt, excludedSessionCandles };
       }
     } else {
       const maxAgeMs = Math.max(10, Number(interval) * 2) * 60000;
       if (ageMs > maxAgeMs) {
-        return { bias: "STALE DATA", rsi: null, close: bars[bars.length - 1].close, count: bars.length };
+        return { bias: "STALE DATA", rsi: null, close: bars[bars.length - 1].close, count: bars.length, lastCandleAt, excludedSessionCandles };
       }
     }
     const closes = bars.map(bar => bar.close);
@@ -69,14 +91,14 @@
     const macd = root.MarketMath?.macd(closes);
     const adx = root.MarketMath?.adx(bars, 14);
     if (![e20, e50, rsi, adx].every(Number.isFinite) || !macd || !Number.isFinite(macd.hist)) {
-      return { bias: "DATA NOT READY", rsi: null, close: closes.at(-1), count: bars.length, lastCandleAt };
+      return { bias: "DATA NOT READY", rsi: null, close: closes.at(-1), count: bars.length, lastCandleAt, excludedSessionCandles };
     }
     const close = closes.at(-1);
     const bullish = close > e20 && e20 > e50 && rsi >= 52 && macd.hist > 0 && adx >= 15;
     const bearish = close < e20 && e20 < e50 && rsi <= 48 && macd.hist < 0 && adx >= 15;
     return {
       bias: bullish ? "BULLISH BIAS" : bearish ? "BEARISH BIAS" : "SIDEWAYS / MIXED",
-      rsi: Number(rsi.toFixed(1)), close, count: bars.length, lastCandleAt
+      rsi: Number(rsi.toFixed(1)), close, count: bars.length, lastCandleAt, excludedSessionCandles
     };
   }
 
@@ -99,6 +121,7 @@
     return {
       index, interval, status: result.bias, rsi: result.rsi, close: result.close,
       candleCount: result.count, lastCandleAt: result.lastCandleAt,
+      excludedSessionCandles: result.excludedSessionCandles || 0,
       candles: payload.data.data.candles, instrumentKey: payload.instrumentKey,
       receivedAt: payload.receivedAt, reason: null
     };
@@ -458,9 +481,10 @@
     for (const item of results) {
       const tr = document.createElement("tr");
       const candleDetails = item.candleCount == null ? (item.reason || "WAIT") :
-        item.candleCount + " candles" + (item.lastCandleAt
+        item.candleCount + " cash-session candles" + (item.lastCandleAt
           ? " • " + new Date(item.lastCandleAt).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })
-          : "");
+          : "") + (item.excludedSessionCandles
+            ? " • " + item.excludedSessionCandles + " out-of-session excluded" : "");
       const values = [
         item.index, item.interval + "m", item.status,
         item.rsi == null ? "--" : item.rsi.toFixed(1),
@@ -786,7 +810,7 @@
   root.MultiIndexScanner = Object.freeze({
     start, startHistorical, stop, refresh, refreshHistorical, fetchBreadth, evaluateFutureVwap,
     getResults: () => lastResults, getLastScanAt: () => lastScanAt, getMode: () => scannerMode,
-    analyzeCandles: biasFromCandles, evaluateMultiTimeframeAlignment,
+    analyzeCandles: biasFromCandles, isRegularCashSessionCandle, evaluateMultiTimeframeAlignment,
     makeUnavailableRows, countGatedSetups
   });
 })(typeof window !== "undefined" ? window : globalThis);
