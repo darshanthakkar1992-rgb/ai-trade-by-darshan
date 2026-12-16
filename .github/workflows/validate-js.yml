@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - "script.js"
+      - "sw.js"
       - "cloudflare/worker.js"
       - "market-math.js"
       - "multi-market-config.js"
@@ -28,6 +29,7 @@ on:
     branches: [main]
     paths:
       - "script.js"
+      - "sw.js"
       - "cloudflare/worker.js"
       - "market-math.js"
       - "multi-market-config.js"
@@ -55,6 +57,8 @@ jobs:
         uses: actions/checkout@v4
       - name: Check dashboard JavaScript
         run: node --check script.js
+      - name: Check PWA service worker
+        run: node --check sw.js
       - name: Check Cloudflare Worker JavaScript
         run: node --check cloudflare/worker.js
       - name: Check market math JavaScript
