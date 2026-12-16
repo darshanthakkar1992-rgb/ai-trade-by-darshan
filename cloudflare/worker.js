@@ -268,6 +268,39 @@ export default {
     // has passed Cloudflare Access at the Worker edge. Protect this Worker
     // (including its workers.dev hostname) in Workers & Pages > Access.
     if (!ctx?.access) {
+      if (url.pathname === "/" || url.pathname === "/index.html") {
+        return new Response(`<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#080e1c">
+<title>AI TRADE BY DARSHAN • Private Access Required</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#080e1c;color:#e5efff;font:16px/1.5 system-ui,sans-serif;padding:24px}
+main{max-width:620px;background:#0d2036;border:1px solid #294563;border-radius:16px;padding:26px}
+h1{font-size:22px;margin:0 0 12px}p,li{color:#b9cbe0}strong{color:#fff}
+code{color:#8bd6ff;background:#10243b;padding:2px 5px;border-radius:4px}
+</style>
+</head>
+<body>
+<main>
+<h1>AI TRADE BY DARSHAN • Private access required</h1>
+<p>Market data is locked until Cloudflare Access is enabled for this Worker.</p>
+<ol>
+<li>Open Cloudflare Dashboard → <strong>Workers & Pages</strong>.</li>
+<li>Select <code>ai-trade-by-darshan-server</code> → <strong>Access</strong>.</li>
+<li>Choose <strong>Protect this Worker behind Access</strong> for <strong>All traffic</strong>.</li>
+<li>Allow only your own verified email address. Do not enable public access.</li>
+</ol>
+<p>After saving the policy, reload this page and sign in with the allowed email.</p>
+</main>
+</body>
+</html>`, {
+          status: 401,
+          headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" }
+        });
+      }
       return json({
         ok: false, error: "ACCESS_REQUIRED",
         message: "This private dashboard requires Cloudflare Access sign-in."
