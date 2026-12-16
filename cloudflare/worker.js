@@ -996,12 +996,22 @@ export default {
         ]);
         if (!historicalResponse.ok || !intradayResponse.ok ||
             historicalData?.status !== "success" || intradayData?.status !== "success") {
+          const summarizeUpstreamError = body => {
+            const first = Array.isArray(body?.errors) ? body.errors[0] : null;
+            const message = first?.message || first?.error || body?.message ||
+              body?.error || body?.status || "UNKNOWN_UPSTREAM_ERROR";
+            return String(message).replace(/\\s+/g, " ").trim().slice(0, 120);
+          };
+          const historicalError = summarizeUpstreamError(historicalData);
+          const intradayError = summarizeUpstreamError(intradayData);
           return json({
             ok: false, provider: "UPSTOX", index: indexId, instrumentKey,
             error: "INDEX_CANDLE_UPSTREAM_FAILED",
             historicalStatus: historicalResponse.status,
             intradayStatus: intradayResponse.status,
-            details: !historicalResponse.ok ? historicalData : intradayData
+            historicalError,
+            intradayError,
+            details: "Historical: " + historicalError + " • Intraday: " + intradayError
           }, 502, headers);
         }
         const historicalCandles = historicalData?.data?.candles || [];
