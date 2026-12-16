@@ -502,18 +502,38 @@ export default {
         });
         const quotePayload = await quoteResponse.json().catch(() => ({}));
         if (!quoteResponse.ok || quotePayload?.status !== "success") throw new Error("LIVE_CONSTITUENT_QUOTES_UNAVAILABLE");
+        const quoteProblems = [];
         const quoteRows = mapped.map(member => {
           const quoteKey = member.instrumentKey.replace("|", ":");
           const quote = quotePayload?.data?.[quoteKey];
-          const quoteTime = Date.parse(quote?.timestamp || quote?.last_trade_time || "");
+          const timestampValue = quote?.timestamp ?? quote?.last_trade_time ?? null;
+          const numericTimestamp = typeof timestampValue === "number" ||
+            (typeof timestampValue === "string" && /^\\d{13}$/.test(timestampValue.trim()))
+            ? Number(timestampValue) : NaN;
+          const quoteTime = Number.isFinite(numericTimestamp)
+            ? numericTimestamp : Date.parse(timestampValue || "");
           const lastPrice = Number(quote?.last_price);
           const previousClose = Number(quote?.prev_close_price);
-          if (!quote || !Number.isFinite(quoteTime) || Date.now() - quoteTime > 60000 ||
-              quoteTime - Date.now() > 30000 || !Number.isFinite(lastPrice) || lastPrice <= 0 ||
-              !Number.isFinite(previousClose) || previousClose <= 0) return null;
+          const reasons = [];
+          if (!quote) reasons.push("QUOTE_MISSING");
+          if (!Number.isFinite(quoteTime)) reasons.push("QUOTE_TIMESTAMP_INVALID");
+          else if (Date.now() - quoteTime > 60000 || quoteTime - Date.now() > 30000) reasons.push("QUOTE_TIMESTAMP_STALE");
+          if (!Number.isFinite(lastPrice) || lastPrice <= 0) reasons.push("LAST_PRICE_INVALID");
+          if (!Number.isFinite(previousClose) || previousClose <= 0) reasons.push("PREVIOUS_CLOSE_INVALID");
+          if (reasons.length) {
+            quoteProblems.push({
+              symbol: member.symbol, instrumentKey: member.instrumentKey,
+              quoteKey, reasons,
+              availableQuoteFields: quote ? Object.keys(quote).slice(0, 35) : []
+            });
+            return null;
+          }
           return { ...member, lastPrice, previousClose, quoteTimestamp: new Date(quoteTime).toISOString() };
         });
-        if (quoteRows.some(item => !item)) throw new Error("LIVE_CONSTITUENT_QUOTE_STALE_OR_INCOMPLETE");
+        if (quoteRows.some(item => !item)) {
+          throw new Error("LIVE_CONSTITUENT_QUOTE_STALE_OR_INCOMPLETE: " +
+            JSON.stringify(quoteProblems.slice(0, 5)));
+        }
         return json({
           ok: true, provider: "UPSTOX", index: indexId, exchange: source.exchange,
           source: source.exchange + "_OFFICIAL_CONSTITUENT_FILE",
