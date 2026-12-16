@@ -1975,7 +1975,7 @@ async function connectUpstoxWebSocket() {
       wsWatchdogTimer = setInterval(() => {
         if (!isLiveMode || !liveWs || liveWs.readyState !== WebSocket.OPEN) return;
         if (!isIndianMarketSession(new Date())) return;
-        if (lastWsTickAt && Date.now() - lastWsTickAt > 60000) {
+        if (Math.max(lastWsTickAt, lastWsMessageAt) && Date.now() - Math.max(lastWsTickAt, lastWsMessageAt) > 60000) {
           liveWsConnected = false;
           $("liveConnectionState").textContent = "STALE WEBSOCKET • RECONNECTING";
           $("mainDetail").textContent = "No fresh NIFTY tick received for 60 seconds. Reconnecting; official candle polling remains separate and no new signal is allowed from stale ticks.";
@@ -2000,7 +2000,7 @@ async function connectUpstoxWebSocket() {
         const feedKeys = Object.keys(feeds);
         wsLastFeedKey = feedKeys.slice(0, 3).join(", ") || "NO INSTRUMENT KEY IN MESSAGE";
         const feed = feeds["NSE_INDEX|Nifty 50"] ||
-          Object.entries(feeds).find(([key]) => /nifty\\s*50/i.test(key))?.[1];
+          Object.entries(feeds).find(([key]) => /nifty\s*50/i.test(key))?.[1];
         const ltpc = feed?.ltpc ||
           feed?.fullFeed?.indexFF?.ltpc ||
           feed?.fullFeed?.marketFF?.ltpc ||
