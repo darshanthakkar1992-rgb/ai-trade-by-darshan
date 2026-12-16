@@ -1999,7 +1999,7 @@ async function refreshUpstoxMarketStatus() {
     if (!payload.open) {
       if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
       stopIntradayLivePolling();
-      if (window.MultiIndexScanner) window.MultiIndexScanner.stop();
+      if (window.MultiIndexScanner) window.MultiIndexScanner.startHistorical();
       liveWsConnected = false;
       if (liveWsReconnectTimer) { clearTimeout(liveWsReconnectTimer); liveWsReconnectTimer = null; }
       if (liveWs) { const socket = liveWs; liveWs = null; try { socket.close(1000, "Upstox reports market closed"); } catch (_) {} }
@@ -2042,7 +2042,7 @@ async function refreshUpstoxMarketStatus() {
     if (!isLiveMode || exchange !== marketExchangeForIndex()) return;
     if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
     stopIntradayLivePolling();
-    if (window.MultiIndexScanner) window.MultiIndexScanner.stop();
+    if (window.MultiIndexScanner) window.MultiIndexScanner.startHistorical();
     upstoxMarketStatus = null; upstoxMarketExchange = exchange; upstoxMarketCheckedAt = 0; liveWsConnected = false;
     if (liveWsReconnectTimer) { clearTimeout(liveWsReconnectTimer); liveWsReconnectTimer = null; }
     if (liveWs) { const socket = liveWs; liveWs = null; try { socket.close(1000, "Upstox market status unavailable"); } catch (_) {} }
