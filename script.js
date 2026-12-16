@@ -1268,8 +1268,22 @@ function updateMarket(x) {
 
   $("indexChange").style.color = ch >= 0 ? "#19e65c" : "#ff3949";
 
-  const prev = candles[Math.max(0, candles.length - 12)].close;
-  const trend = price > prev ? "BULLISH" : price < prev ? "BEARISH" : "SIDEWAYS";
+  let trend;
+  if (isLiveMode) {
+    const confirmed = candles.filter(c => !c.provisional && !c.localLive);
+    const bias = indicators(confirmed);
+    const liveClose = confirmed.length ? confirmed[confirmed.length - 1].close : NaN;
+    const ready = [liveClose, bias.e9, bias.e20, bias.e50, bias.rsi, bias.adx, bias.vwap, bias.macd?.hist]
+      .every(Number.isFinite);
+    const bullish = ready && bias.e9 > bias.e20 && bias.e20 > bias.e50 &&
+      liveClose > bias.vwap && bias.rsi >= 53 && bias.macd.hist > 0 && bias.adx >= 18;
+    const bearish = ready && bias.e9 < bias.e20 && bias.e20 < bias.e50 &&
+      liveClose < bias.vwap && bias.rsi <= 47 && bias.macd.hist < 0 && bias.adx >= 18;
+    trend = bullish ? "BULLISH" : bearish ? "BEARISH" : ready ? "MIXED / WAIT" : "WAIT";
+  } else {
+    const prev = candles[Math.max(0, candles.length - 12)].close;
+    trend = price > prev ? "BULLISH" : price < prev ? "BEARISH" : "SIDEWAYS";
+  }
 
   $("trendValue").textContent = trend;
   $("trendValue").style.color =
@@ -2187,7 +2201,7 @@ async function refreshHeavyweights() {
 async function refreshOptionChain() {
   if (!isLiveMode || optionChainInFlight) return;
   if (indexName !== "NIFTY") {
-    setIndicatorText("optionChainStatus", "NO VERIFIED OPTION-CHAIN DISPLAY FOR " + indexName);
+    setIndicatorText("optionChainStatus", "NIFTY OPTION CHAIN ONLY");
     renderOptionBuyerCandidate(null, "WAIT • OPTION CHAIN NOT VERIFIED", "Current option-chain UI is NIFTY-only.");
     liveAnalysisResult = null;
     updateScenarioStatus();
@@ -2196,77 +2210,106 @@ async function refreshOptionChain() {
   optionChainInFlight = true;
   try {
     const fetchExpiry = async expiry => {
-      const response = await fetch(LIVE_API + "/api/option-chain?underlying=NIFTY&expiry=" + encodeURIComponent(expiry), { cache: "no-store" });
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok || !payload.ok || payload.provider !== "UPSTOX" ||
-          payload.underlying !== "NIFTY" || !Array.isArray(payload.data) || payload.data.length < 5) {
-        throw new Error(payload.error || "Invalid NIFTY " + expiry + " option-chain response");
-      }
-      const receivedAtMs = Date.parse(payload.receivedAt || "");
-      if (!Number.isFinite(receivedAtMs) || Date.now() - receivedAtMs > 120000 || receivedAtMs - Date.now() > 30000) {
-        throw new Error(expiry + " option-chain snapshot is stale");
-      }
-      const rows = payload.data.map(row => ({
-        ...row,
-        strikePrice: Number(row.strikePrice),
-        underlyingSpotPrice: Number(row.underlyingSpotPrice),
-        call: {
-          ...row.call,
-          oi: Number(row.call?.oi), previousOi: Number(row.call?.previousOi),
-          ltp: Number(row.call?.ltp), volume: Number(row.call?.volume),
-          bidPrice: Number(row.call?.bidPrice), bidQty: Number(row.call?.bidQty),
-          askPrice: Number(row.call?.askPrice), askQty: Number(row.call?.askQty)
-        },
-        put: {
-          ...row.put,
-          oi: Number(row.put?.oi), previousOi: Number(row.put?.previousOi),
-          ltp: Number(row.put?.ltp), volume: Number(row.put?.volume),
-          bidPrice: Number(row.put?.bidPrice), bidQty: Number(row.put?.bidQty),
-          askPrice: Number(row.put?.askPrice), askQty: Number(row.put?.askQty)
+      try {
+        const response = await fetch(LIVE_API + "/api/option-chain?underlying=NIFTY&expiry=" + encodeURIComponent(expiry), {
+          cache: "no-store"
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok || !payload.ok || payload.provider !== "UPSTOX" ||
+            payload.underlying !== "NIFTY" || !Array.isArray(payload.data) || payload.data.length < 5) {
+          throw new Error(payload.details?.message || payload.error || "Invalid " + expiry + " option-chain response");
         }
-      }));
-      if (rows.some(row =>
-        !Number.isFinite(row.strikePrice) || row.strikePrice <= 0 ||
-        !Number.isFinite(row.underlyingSpotPrice) || row.underlyingSpotPrice <= 0 ||
-        ![row.call.oi,row.call.previousOi,row.call.ltp,row.call.volume,
-          row.put.oi,row.put.previousOi,row.put.ltp,row.put.volume].every(value => Number.isFinite(value) && value >= 0)
-      )) throw new Error(expiry + " option-chain contains invalid market values");
-      const spot = rows[0].underlyingSpotPrice;
-      if (rows.some(row => Math.abs(row.underlyingSpotPrice - spot) / spot > 0.001)) {
-        throw new Error(expiry + " option-chain has inconsistent underlying spot values");
+        const receivedAtMs = Date.parse(payload.receivedAt || "");
+        if (!Number.isFinite(receivedAtMs) || Date.now() - receivedAtMs > 120000 ||
+            receivedAtMs - Date.now() > 30000) {
+          throw new Error(expiry + " option-chain snapshot is stale");
+        }
+        const rows = payload.data.map(row => ({
+          ...row,
+          strikePrice: Number(row.strikePrice),
+          underlyingSpotPrice: Number(row.underlyingSpotPrice),
+          call: {
+            ...row.call,
+            oi: Number(row.call?.oi), previousOi: Number(row.call?.previousOi),
+            ltp: Number(row.call?.ltp), volume: Number(row.call?.volume),
+            bidPrice: Number(row.call?.bidPrice), bidQty: Number(row.call?.bidQty),
+            askPrice: Number(row.call?.askPrice), askQty: Number(row.call?.askQty)
+          },
+          put: {
+            ...row.put,
+            oi: Number(row.put?.oi), previousOi: Number(row.put?.previousOi),
+            ltp: Number(row.put?.ltp), volume: Number(row.put?.volume),
+            bidPrice: Number(row.put?.bidPrice), bidQty: Number(row.put?.bidQty),
+            askPrice: Number(row.put?.askPrice), askQty: Number(row.put?.askQty)
+          }
+        }));
+        if (rows.some(row =>
+          !Number.isFinite(row.strikePrice) || row.strikePrice <= 0 ||
+          !Number.isFinite(row.underlyingSpotPrice) || row.underlyingSpotPrice <= 0 ||
+          ![row.call.oi, row.call.previousOi, row.call.ltp, row.call.volume,
+            row.put.oi, row.put.previousOi, row.put.ltp, row.put.volume]
+            .every(value => Number.isFinite(value) && value >= 0)
+        )) throw new Error(expiry + " option-chain contains invalid market values");
+        const spot = rows[0].underlyingSpotPrice;
+        if (rows.some(row => Math.abs(row.underlyingSpotPrice - spot) / spot > 0.001)) {
+          throw new Error(expiry + " option-chain has inconsistent underlying spot values");
+        }
+        const nearestDistance = Math.min(...rows.map(row => Math.abs(row.strikePrice - spot) / spot * 100));
+        if (nearestDistance > 1.25) {
+          throw new Error(expiry + " option-chain strikes do not cover current NIFTY spot");
+        }
+        return { requested: expiry, payload, rows, spot, ready: true };
+      } catch (error) {
+        return { requested: expiry, ready: false, reason: String(error?.message || error).slice(0, 120) };
       }
-      const nearestDistance = Math.min(...rows.map(row => Math.abs(row.strikePrice - spot) / spot * 100));
-      if (nearestDistance > 1.25) {
-        throw new Error(expiry + " option-chain strikes do not cover the current NIFTY spot (possible symbol/data mismatch)");
-      }
-      return { payload, rows, spot };
     };
-    const [current, next] = await Promise.all([fetchExpiry("current_week"), fetchExpiry("next_week")]);
-    if (Math.abs(current.spot - next.spot) / current.spot > 0.001) {
-      throw new Error("Current and next expiry spot references do not match");
+
+    let requested = ["current_week", "next_week"];
+    let available = (await Promise.all(requested.map(fetchExpiry))).filter(item => item.ready);
+    let coverageLabel = "WEEKLY";
+    if (!available.length) {
+      requested = ["current_month", "next_month"];
+      available = (await Promise.all(requested.map(fetchExpiry))).filter(item => item.ready);
+      coverageLabel = "MONTHLY FALLBACK";
     }
-    const rows = current.rows;
-    const contractRows = [...current.rows, ...next.rows];
-    const spot = current.spot;
-    const near = [...rows].sort((a,b) => Math.abs(a.strikePrice-spot)-Math.abs(b.strikePrice-spot)).slice(0,11).sort((a,b)=>a.strikePrice-b.strikePrice);
+    if (!available.length) {
+      const reason = "Weekly and monthly option-chain snapshots unavailable";
+      throw new Error(reason);
+    }
+
+    const primary = available[0];
+    const spot = primary.spot;
+    if (available.some(item => Math.abs(item.spot - spot) / spot > 0.001)) {
+      throw new Error("Available expiry spot references do not match");
+    }
+    const rows = primary.rows;
+    const contractRows = available.flatMap(item => item.rows);
+    const near = [...rows]
+      .sort((a, b) => Math.abs(a.strikePrice - spot) - Math.abs(b.strikePrice - spot))
+      .slice(0, 11)
+      .sort((a, b) => a.strikePrice - b.strikePrice);
     const callOi = rows.reduce((sum, row) => sum + row.call.oi, 0);
     const putOi = rows.reduce((sum, row) => sum + row.put.oi, 0);
     const pcr = callOi > 0 ? putOi / callOi : null;
     const nearCallDelta = near.reduce((sum, row) => sum + (row.call.oi - row.call.previousOi), 0);
     const nearPutDelta = near.reduce((sum, row) => sum + (row.put.oi - row.put.previousOi), 0);
+    const comparedExpiries = available.map(item => item.payload.expiry || item.requested);
+    const expiryCoverageReady = comparedExpiries.length >= 2;
+
     optionChainSnapshot = {
       pcr, callDelta: nearCallDelta, putDelta: nearPutDelta, spot,
-      receivedAt: current.payload.receivedAt,
-      expiry: current.payload.expiry || "CURRENT WEEK",
-      rows, contractRows,
-      comparedExpiries: [current.payload.expiry || "CURRENT WEEK", next.payload.expiry || "NEXT WEEK"]
+      receivedAt: primary.payload.receivedAt,
+      expiry: primary.payload.expiry || primary.requested,
+      rows, contractRows, comparedExpiries, expiryCoverageReady
     };
-    $("optionChainStatus").textContent = "LIVE • CURRENT + NEXT EXPIRY";
+    $("optionChainStatus").textContent = expiryCoverageReady
+      ? "LIVE • CURRENT + NEXT EXPIRY"
+      : "LIVE • SINGLE EXPIRY • SIGNAL LOCKED";
     $("optionChainPcr").textContent = Number.isFinite(pcr) ? pcr.toFixed(2) : "--";
     $("optionChainCallOi").textContent = callOi.toLocaleString("en-IN");
     $("optionChainPutOi").textContent = putOi.toLocaleString("en-IN");
-    const maxCall = [...near].sort((a,b)=>b.call.oi-a.call.oi)[0];
-    const maxPut = [...near].sort((a,b)=>b.put.oi-a.put.oi)[0];
+    const maxCall = [...near].sort((a, b) => b.call.oi - a.call.oi)[0];
+    const maxPut = [...near].sort((a, b) => b.put.oi - a.put.oi)[0];
     $("optionChainResistance").textContent = maxCall ? String(maxCall.strikePrice) : "--";
     $("optionChainSupport").textContent = maxPut ? String(maxPut.strikePrice) : "--";
     const body = $("optionChainRows");
@@ -2275,10 +2318,10 @@ async function refreshOptionChain() {
       const tr = document.createElement("tr");
       for (const value of [
         row.call.oi.toLocaleString("en-IN"),
-        row.call.previousOi ? (row.call.oi-row.call.previousOi).toLocaleString("en-IN") : "--",
+        row.call.previousOi ? (row.call.oi - row.call.previousOi).toLocaleString("en-IN") : "--",
         row.strikePrice.toLocaleString("en-IN"),
         row.put.oi.toLocaleString("en-IN"),
-        row.put.previousOi ? (row.put.oi-row.put.previousOi).toLocaleString("en-IN") : "--"
+        row.put.previousOi ? (row.put.oi - row.put.previousOi).toLocaleString("en-IN") : "--"
       ]) {
         const td = document.createElement("td");
         td.textContent = value;
@@ -2286,7 +2329,11 @@ async function refreshOptionChain() {
       }
       body.appendChild(tr);
     }
-    $("optionChainUpdated").textContent = new Date(current.payload.receivedAt).toLocaleTimeString();
+    $("optionChainUpdated").textContent = new Date(primary.payload.receivedAt).toLocaleTimeString();
+    if (!expiryCoverageReady) {
+      renderOptionBuyerCandidate(null, "WAIT • EXPIRY COMPARISON INCOMPLETE",
+        coverageLabel + " option data is visible, but two separate expiries are required before any paper signal.");
+    }
     updateLiveAnalysis();
   } catch (error) {
     optionChainSnapshot = null;
