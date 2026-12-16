@@ -1950,7 +1950,12 @@ function updateFromWebSocketTick(ltp, timestamp) {
 }
 
 async function connectUpstoxWebSocket() {
-  if (!isLiveMode || (liveWs && (liveWs.readyState === WebSocket.OPEN || liveWs.readyState === WebSocket.CONNECTING))) return;
+  if (!isLiveMode) return;
+  if (!isIndianMarketSession(new Date())) {
+    $("liveConnectionState").textContent = "MARKET CLOSED • HISTORICAL CANDLES ONLY";
+    return;
+  }
+  if (liveWs && (liveWs.readyState === WebSocket.OPEN || liveWs.readyState === WebSocket.CONNECTING)) return;
   try {
     $("liveConnectionState").textContent = "AUTHORIZING WEBSOCKET";
     const response = await fetch(LIVE_API + "/api/market-feed/authorize", { cache: "no-store" });
@@ -2164,17 +2169,21 @@ async function refreshLiveQuote() {
   liveQuoteInFlight = true;
   try {
     const now = Date.now();
+    if (!isIndianMarketSession(new Date(now))) {
+      liveWsConnected = false;
+      $("liveConnectionState").textContent = "MARKET CLOSED • HISTORICAL CANDLES ONLY";
+      if (liveWs && liveWs.readyState === WebSocket.OPEN) {
+        try { liveWs.close(1000, "Market session ended"); } catch (_) {}
+      }
+      return;
+    }
     if (liveWsConnected && lastWsTickAt && now - lastWsTickAt <= 60000) {
       $("liveConnectionState").textContent = "CONNECTED • WEBSOCKET V3";
       return;
     }
-    if (isIndianMarketSession(new Date())) {
-      $("liveConnectionState").textContent = "WAITING FOR WEBSOCKET TICK";
-      if (!liveWs || (liveWs.readyState !== WebSocket.OPEN && liveWs.readyState !== WebSocket.CONNECTING)) {
-        connectUpstoxWebSocket();
-      }
-    } else if (!liveWsConnected) {
-      $("liveConnectionState").textContent = "MARKET CLOSED • HISTORICAL CANDLES ONLY";
+    $("liveConnectionState").textContent = "WAITING FOR WEBSOCKET TICK";
+    if (!liveWs || (liveWs.readyState !== WebSocket.OPEN && liveWs.readyState !== WebSocket.CONNECTING)) {
+      connectUpstoxWebSocket();
     }
   } catch (error) {
     $("liveConnectionState").textContent = "LIVE QUOTE CHECK ERROR";
