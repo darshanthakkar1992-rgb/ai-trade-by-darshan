@@ -79,6 +79,29 @@ assert.equal(bearish.optionType, "PE");
 assert.equal(bearish.contract.optionType, "PE");
 assert.equal(bearish.underlyingPlan.rewardRisk, 1.5);
 
+// Official-source provenance is mandatory even when direction and total weight look valid.
+const unverifiedWeightSource = {
+  ...bullishBreadth, weightSource: "UNVERIFIED_SOURCE"
+};
+assert.equal(globalThis.MultiIndexOptionEngine.evaluate({
+  technical: { status: "BULLISH BIAS", index: "NIFTY" },
+  breadth: unverifiedWeightSource,
+  futuresStatus: "BULLISH VWAP CONFIRM", spot: 25400,
+  priceAction: { valid: true, side: "BULLISH", level: 25420, entry: 25450, stopLoss: 25350, target: 25600, riskPct: 0.39, rewardRisk: 1.5 },
+  chains: [bullishChain]
+}).action, "WAIT");
+
+const staleWeightSource = {
+  ...bullishBreadth, weightAsOf: new Date(fixtureNow - 46 * 86400000).toISOString()
+};
+assert.equal(globalThis.MultiIndexOptionEngine.evaluate({
+  technical: { status: "BULLISH BIAS", index: "NIFTY" },
+  breadth: staleWeightSource,
+  futuresStatus: "BULLISH VWAP CONFIRM", spot: 25400,
+  priceAction: { valid: true, side: "BULLISH", level: 25420, entry: 25450, stopLoss: 25350, target: 25600, riskPct: 0.39, rewardRisk: 1.5 },
+  chains: [bullishChain]
+}).action, "WAIT");
+
 
 const unweightedPass = globalThis.MultiIndexOptionEngine.evaluate({
   technical: { status: "BULLISH BIAS", index: "NIFTY" },
