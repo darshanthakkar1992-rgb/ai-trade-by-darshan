@@ -4,7 +4,7 @@
  *
  * Required Worker secrets: UPSTOX_ACCESS_TOKEN, APP_PASSWORD, SESSION_SECRET
  * Private owner login uses a signed 8-hour session and a SQLite Durable Object limiter.
- * APP_PASSWORD must be at least 16 bytes; SESSION_SECRET must be at least 32 bytes.
+ * APP_PASSWORD must be at least 12 bytes; SESSION_SECRET must be at least 32 bytes.
  * Optional vars: APP_ORIGIN (defaults to the published GitHub Pages origin)
  */
 const DEFAULT_ORIGIN = "https://darshanthakkar1992-rgb.github.io";
@@ -286,7 +286,7 @@ async function sha256Bytes(value) {
 
 function authConfigured(env) {
   return typeof env.APP_PASSWORD === "string" &&
-    new TextEncoder().encode(env.APP_PASSWORD).byteLength >= 16 &&
+    new TextEncoder().encode(env.APP_PASSWORD).byteLength >= 12 &&
     typeof env.SESSION_SECRET === "string" &&
     new TextEncoder().encode(env.SESSION_SECRET).byteLength >= 32 &&
     Boolean(env.LOGIN_RATE_LIMITER);
