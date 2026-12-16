@@ -256,12 +256,49 @@ async function loadExchangeInstrumentMaster(exchange) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const headers = corsHeaders(request, env);
     const url = new URL(request.url);
 
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers });
+    }
+
+    // Upstox market data is private-use only. Fail closed unless the request
+    // has passed Cloudflare Access at the Worker edge. Protect this Worker
+    // (including its workers.dev hostname) in Workers & Pages > Access.
+    if (!ctx?.access) {
+      return json({
+        ok: false, error: "ACCESS_REQUIRED",
+        message: "This private dashboard requires Cloudflare Access sign-in."
+      }, 401, headers);
+    }
+
+    // Serve the static dashboard from the Worker origin so browser requests
+    // to the API are same-origin after the Access sign-in. GitHub Pages remains
+    // a static source mirror only; it must redirect visitors to this private app.
+    if (!url.pathname.startsWith("/api/") &&
+        url.pathname !== "/health" && url.pathname !== "/api/status") {
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        return json({ ok: false, error: "METHOD_NOT_ALLOWED" }, 405, headers);
+      }
+      const relativePath = url.pathname === "/" ? "" : url.pathname.replace(/^\\/+/, "");
+      if (relativePath.split("/").some(part => part === "..")) {
+        return json({ ok: false, error: "INVALID_STATIC_PATH" }, 400, headers);
+      }
+      const assetUrl = new URL(relativePath, "https://darshanthakkar1992-rgb.github.io/ai-trade-by-darshan/");
+      assetUrl.search = url.search;
+      const asset = await fetch(new Request(assetUrl.toString(), {
+        method: request.method,
+        headers: { "Accept": request.headers.get("Accept") || "*/*" }
+      }));
+      const assetHeaders = new Headers(asset.headers);
+      assetHeaders.set("Cache-Control", asset.headers.get("Cache-Control") || "public, max-age=60");
+      return new Response(asset.body, {
+        status: asset.status,
+        statusText: asset.statusText,
+        headers: assetHeaders
+      });
     }
     if (request.method !== "GET") {
       return json({ ok: false, error: "METHOD_NOT_ALLOWED" }, 405, headers);
