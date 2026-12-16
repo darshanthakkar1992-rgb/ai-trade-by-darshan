@@ -134,20 +134,20 @@ async function inspectNseMidcapPage() {
     const anchors = [...page.body.matchAll(/<a\b[^>]*>[\s\S]*?<\/a>/gi)]
       .map(match => match[0])
       .filter(anchor => /constituent|download|\.csv/i.test(anchor));
-    const scripts = unique([...page.body.matchAll(/<script\\b[^>]*src=["']([^"']+)["']/gi)].map(match => {
+    const scripts = unique([...page.body.matchAll(/<script\b[^>]*src=["']([^"']+)["']/gi)].map(match => {
       try { return new URL(match[1], page.finalUrl).href; } catch { return null; }
     }));
     console.log("NSE MIDCAP OFFICIAL PAGE LINKS:", JSON.stringify({
       status: page.status, finalUrl: page.finalUrl, links: anchors.slice(-25), scripts
     }));
     for (const src of scripts) {
-      if (!/niftyindices\\.com/i.test(src)) continue;
+      if (!/niftyindices\.com/i.test(src)) continue;
       const response = await fetchText(src);
       if (response.status !== 200) continue;
       const text = response.body;
       const snippets = [];
       for (const match of text.matchAll(/IndexConstituent|Index Constituent|MidcapSelect|midcapselect|constituentDownload/ig)) {
-        snippets.push(text.slice(Math.max(0, match.index - 260), Math.min(text.length, match.index + 520)).replace(/\\s+/g, " "));
+        snippets.push(text.slice(Math.max(0, match.index - 260), Math.min(text.length, match.index + 520)).replace(/\s+/g, " "));
         if (snippets.length >= 12) break;
       }
       if (snippets.length) console.log("NSE MIDCAP PAGE SCRIPT LINKS:", JSON.stringify({ src, snippets }));
