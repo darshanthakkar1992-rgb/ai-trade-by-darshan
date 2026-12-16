@@ -1997,6 +1997,7 @@ async function refreshUpstoxMarketStatus() {
     upstoxMarketExchange = exchange;
     upstoxMarketCheckedAt = Date.now();
     if (!payload.open) {
+      if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
       stopIntradayLivePolling();
       if (window.MultiIndexScanner) window.MultiIndexScanner.stop();
       liveWsConnected = false;
@@ -2029,6 +2030,7 @@ async function refreshUpstoxMarketStatus() {
     }
     $("liveConnectionState").textContent = "UPSTOX • MARKET OPEN • CHECKING FEEDS";
     $("mainDetail").textContent = exchange + " market status confirmed OPEN by Upstox. Waiting for fresh market data and strategy confirmations.";
+    if (!liveTimer) liveTimer = setInterval(refreshLiveCandles, 60000);
     if (window.MultiIndexScanner) window.MultiIndexScanner.start();
     if (indexName === "NIFTY") {
       startIntradayLivePolling();
@@ -2038,6 +2040,7 @@ async function refreshUpstoxMarketStatus() {
     }
   } catch (error) {
     if (!isLiveMode || exchange !== marketExchangeForIndex()) return;
+    if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
     stopIntradayLivePolling();
     if (window.MultiIndexScanner) window.MultiIndexScanner.stop();
     upstoxMarketStatus = null; upstoxMarketExchange = exchange; upstoxMarketCheckedAt = 0; liveWsConnected = false;
@@ -2846,9 +2849,8 @@ function switchToLive() {
   futureCandleTotalCount = 0;
   futureVolumeCandleCount = 0;
   refreshLiveCandles();
-  // Historical spot candles may refresh while closed; all intraday analytics start
-  // only after the official Upstox status endpoint confirms NORMAL_OPEN.
-  liveTimer = setInterval(refreshLiveCandles, 60000);
+  // A one-time historical candle request loads the chart. Recurring candle and
+  // intraday polling start only after Upstox verifies NORMAL_OPEN.
 }
 
 /* TIMEFRAME */
