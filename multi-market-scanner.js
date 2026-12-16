@@ -161,15 +161,19 @@
       const response = await fetchWithTimeout(API + "/api/index-breadth?index=" + encodeURIComponent(index), { cache: "no-store" });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || payload?.ok !== true || payload.provider !== "UPSTOX" ||
-          payload.index !== index || payload.mode !== "UNWEIGHTED_ADVANCE_DECLINE" ||
+          payload.index !== index ||
+          !["WEIGHTED_CONSTITUENT", "UNWEIGHTED_ADVANCE_DECLINE"].includes(payload.mode) ||
           !Array.isArray(payload.constituents) || !Array.isArray(payload.quotes)) {
         return { valid: false, status: "BREADTH NOT READY", reason: payload.details || payload.error || "BREADTH_FEED_UNAVAILABLE" };
       }
-      const evaluated = root.MultiIndexBreadth?.evaluateAdvanceDecline({
+      const snapshot = {
         index, exchange: payload.exchange, source: payload.source,
         asOf: payload.asOf, receivedAt: payload.receivedAt,
         constituents: payload.constituents, quotes: payload.quotes
-      });
+      };
+      const evaluated = payload.mode === "WEIGHTED_CONSTITUENT"
+        ? root.MultiIndexBreadth?.evaluate(snapshot)
+        : root.MultiIndexBreadth?.evaluateAdvanceDecline(snapshot);
       return evaluated?.valid ? evaluated : {
         valid: false, status: "BREADTH NOT READY", reason: evaluated?.reason || "BREADTH_VALIDATION_FAILED"
       };
