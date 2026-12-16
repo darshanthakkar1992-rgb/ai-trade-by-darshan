@@ -201,7 +201,7 @@
         !identityMatches || !Array.isArray(payload.data) || payload.data.length < 5) {
       return { requestedExpiry: expiry, ready: false, reason: payload.error || "OPTION_CHAIN_UNAVAILABLE" };
     }
-    const spot = Number(payload.underlyingSpotPrice);
+    const spot = Number(payload.underlyingSpotPrice ?? payload.data?.[0]?.underlyingSpotPrice);
     const receivedAt = Date.parse(payload.receivedAt || "");
     const resolvedExpiry = String(payload.expiry || payload.data[0]?.expiry || "");
     const validExpiry = /^\d{4}-\d{2}-\d{2}$/.test(resolvedExpiry);
