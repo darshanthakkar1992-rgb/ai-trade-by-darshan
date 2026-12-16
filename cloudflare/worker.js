@@ -462,7 +462,7 @@ export default {
           const config = allWeights?.[indexId];
           if (config) {
             const expectedWeightSource = source.exchange === "NSE"
-              ? "NSE_DATA_INTELLIGENCE_COMPONENT_STOCKS"
+              ? "NSE_INDICES_MONTHLY_REPORT_WEIGHTAGE"
               : "BSE_OFFICIAL_INDEX_COMPONENT_WEIGHTS";
             if (config.source !== expectedWeightSource || !Array.isArray(config.constituents)) {
               throw new Error("OFFICIAL_INDEX_WEIGHT_SOURCE_NOT_CONFIGURED_OR_UNVERIFIED");
