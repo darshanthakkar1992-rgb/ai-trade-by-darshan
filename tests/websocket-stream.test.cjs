@@ -66,3 +66,11 @@ test("late asynchronous live responses are ignored after switching out of live m
 test("closed-market futures status clearly labels retained volume and VWAP as historical", () => {
   assert.match(script, /closed \? \(futureFeedConnected \? "HISTORICAL • LAST SESSION " \+ futuresStatus/);
 });
+
+
+test("market close and unknown status start historical-only scanner instead of live scanning", () => {
+  assert.match(script, /if \(window\.MultiIndexScanner\) window\.MultiIndexScanner\.startHistorical\(\)/);
+  assert.match(script, /function startHistorical\(\)[\s\S]*?refreshHistorical\(\)[\s\S]*?15 \* 60 \* 1000/);
+  assert.match(script, /signalStatus: "HISTORICAL ONLY • NO SIGNAL"/);
+  assert.match(script, /NOT QUERIED • MARKET CLOSED/);
+});
