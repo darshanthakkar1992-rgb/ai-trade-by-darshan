@@ -15,34 +15,43 @@ const INDEXES = [
 
 async function getJson(path) {
   let lastError = null;
-  for (let attempt = 1; attempt <= 3; attempt++) {
+  for (let attempt = 1; attempt <= 5; attempt++) {
     try {
       const response = await fetch(BASE + path, {
         headers: { Accept: "application/json" },
         signal: AbortSignal.timeout(45000),
         cache: "no-store"
       });
-      const body = await response.json().catch(() => null);
+      const raw = await response.text();
+      let body = null;
+      try { body = raw ? JSON.parse(raw) : null; } catch {}
       if (response.ok) {
         if (!body || typeof body !== "object") {
-          throw new Error(path + " returned invalid JSON");
+          throw new Error(path + " returned invalid JSON: " + raw.slice(0, 220));
         }
         return body;
       }
       const detail = body?.details == null ? "" :
-        " details=" + JSON.stringify(body.details).slice(0, 180);
-      lastError = new Error(path + " returned HTTP " + response.status +
-        (body?.error ? " (" + body.error + ")" : "") + detail);
-      if (![429, 500, 502, 503, 504].includes(response.status) || attempt === 3) {
+        " details=" + JSON.stringify(body.details).slice(0, 220);
+      const diagnostics = [
+        "HTTP " + response.status,
+        body?.error ? String(body.error) : "",
+        detail,
+        "cf-ray=" + (response.headers.get("cf-ray") || "--"),
+        "retry-after=" + (response.headers.get("retry-after") || "--"),
+        "body=" + raw.slice(0, 260).replace(/\\s+/g, " ")
+      ].filter(Boolean).join(" • ");
+      lastError = new Error(path + " returned " + diagnostics);
+      if (![429, 500, 502, 503, 504].includes(response.status) || attempt === 5) {
         throw lastError;
       }
     } catch (error) {
       lastError = error;
-      if (attempt === 3 || !/fetch failed|timed out|HTTP (429|500|502|503|504)/i.test(String(error?.message || error))) {
+      if (attempt === 5 || !/fetch failed|timed out|HTTP (429|500|502|503|504)/i.test(String(error?.message || error))) {
         throw error;
       }
     }
-    await new Promise(resolve => setTimeout(resolve, attempt * 2000));
+    await new Promise(resolve => setTimeout(resolve, attempt * 3000));
   }
   throw lastError || new Error(path + " request failed");
 }
