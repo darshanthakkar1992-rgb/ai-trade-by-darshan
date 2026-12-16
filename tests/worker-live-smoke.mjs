@@ -84,7 +84,17 @@ async function main() {
   let accessBody = null;
   try { accessBody = accessText ? JSON.parse(accessText) : null; } catch {}
   if (accessProbe.status === 401 && accessBody?.error === "ACCESS_REQUIRED") {
-    console.log("PRIVATE ACCESS GATE: ENFORCED • unauthenticated request denied");
+    const landing = await fetch(BASE + "/", {
+      headers: { Accept: "text/html" },
+      signal: AbortSignal.timeout(30000),
+      cache: "no-store",
+      redirect: "manual"
+    });
+    const landingHtml = await landing.text();
+    if (landing.status !== 401 || !/Private access required/i.test(landingHtml)) {
+      throw new Error("Worker private setup landing page was not served safely");
+    }
+    console.log("PRIVATE ACCESS GATE: ENFORCED • anonymous API denied • setup landing page available");
     return;
   }
   if ([302, 303, 307, 308, 403].includes(accessProbe.status)) {
