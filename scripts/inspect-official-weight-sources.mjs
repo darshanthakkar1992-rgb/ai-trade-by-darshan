@@ -213,6 +213,30 @@ async function inspectBseDiscovery() {
       const apiMatches = [...text.matchAll(/["'`](\/api\/[A-Za-z0-9_/?=&.-]+)["'`]/gi)]
         .slice(0, 80).map(match => match[1]);
       if (apiMatches.length) console.log("BSE API ROUTE CANDIDATES:", JSON.stringify({ src, apiMatches }));
+      for (const term of [
+        "Codewise_Indices/w?code=",
+        "Codewise_IndicesDownload/w?code=",
+        "AsiaIndexDescriptionnew/w?indexcode=",
+        "AsiaIndexList/w",
+        "ConstituentDataTable",
+        "ASIABaseUrl",
+        "ASIA_APIUrl"
+      ]) {
+        const offsets = [];
+        let cursor = 0;
+        while (offsets.length < 6) {
+          const at = text.toLowerCase().indexOf(term.toLowerCase(), cursor);
+          if (at < 0) break;
+          offsets.push(at);
+          cursor = at + term.length;
+        }
+        for (const at of offsets) {
+          console.log("BSE API DETAIL:", JSON.stringify({
+            src, term, offset: at,
+            snippet: text.slice(Math.max(0, at - 650), Math.min(text.length, at + 1300))
+          }));
+        }
+      }
       for (const term of ["constituents", "Full Constituents", "BANKEX", "GetIndex"]) {
         const at = text.toLowerCase().indexOf(term.toLowerCase());
         if (at >= 0) console.log("BSE SOURCE SNIPPET:", JSON.stringify({
