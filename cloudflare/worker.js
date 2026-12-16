@@ -282,7 +282,7 @@ export default {
       if (request.method !== "GET" && request.method !== "HEAD") {
         return json({ ok: false, error: "METHOD_NOT_ALLOWED" }, 405, headers);
       }
-      const relativePath = url.pathname === "/" ? "" : url.pathname.replace(/^\\/+/, "");
+      const relativePath = url.pathname === "/" ? "" : url.pathname.replace(/^\/+/, "");
       if (relativePath.split("/").some(part => part === "..")) {
         return json({ ok: false, error: "INVALID_STATIC_PATH" }, 400, headers);
       }
