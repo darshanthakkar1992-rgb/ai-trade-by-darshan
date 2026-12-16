@@ -15,10 +15,11 @@ on:
       - "multi-index-breadth.js"
       - "tests/multi-index-option-engine.test.cjs"
       - "tests/multi-index-price-action.test.cjs"
-      - "tests/multi-index-breadth.test.cjs"
+      - "tests/multi-index-breadth.test.cjs tests/worker-option-expiry.test.cjs"
       - "tests/multi-market-config.test.cjs"
       - "tests/multi-market-scanner.test.cjs"
       - "tests/market-math.test.cjs"
+      - "tests/worker-option-expiry.test.cjs"
       - ".github/workflows/validate-js.yml"
   pull_request:
     branches: [main]
@@ -37,6 +38,7 @@ on:
       - "tests/multi-market-config.test.cjs"
       - "tests/multi-market-scanner.test.cjs"
       - "tests/market-math.test.cjs"
+      - "tests/worker-option-expiry.test.cjs"
       - ".github/workflows/validate-js.yml"
 
 jobs:
