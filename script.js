@@ -1986,6 +1986,7 @@ async function refreshUpstoxMarketStatus() {
   try {
     const response = await fetch(LIVE_API + "/api/market-status?exchange=" + exchange, { cache: "no-store" });
     const payload = await response.json().catch(() => ({}));
+    if (!isLiveMode || exchange !== marketExchangeForIndex()) return;
     if (!response.ok || payload?.ok !== true || payload.provider !== "UPSTOX" || payload.exchange !== exchange ||
         typeof payload.open !== "boolean" ||
         !["NORMAL_OPEN", "NORMAL_CLOSE", "PRE_OPEN_START", "PRE_OPEN_END", "CLOSING_START", "CLOSING_END"].includes(payload.marketStatus)) {
@@ -2036,6 +2037,7 @@ async function refreshUpstoxMarketStatus() {
       stopIntradayLivePolling();
     }
   } catch (error) {
+    if (!isLiveMode || exchange !== marketExchangeForIndex()) return;
     stopIntradayLivePolling();
     if (window.MultiIndexScanner) window.MultiIndexScanner.stop();
     upstoxMarketStatus = null; upstoxMarketExchange = exchange; upstoxMarketCheckedAt = 0; liveWsConnected = false;
@@ -2263,6 +2265,7 @@ async function refreshLiveCandles() {
     const query = new URLSearchParams({ index: selectedIndex, interval: String(selectedInterval) });
     const response = await fetch(LIVE_API + "/api/index-candles?" + query.toString(), { cache: "no-store" });
     const payload = await response.json().catch(() => ({}));
+    if (!isLiveMode || indexName !== selectedIndex || timeframeMinutes !== selectedInterval) return;
     if (!response.ok || payload?.ok !== true || payload.provider !== "UPSTOX" ||
         payload.index !== selectedIndex || Number(payload.interval) !== selectedInterval ||
         !Array.isArray(payload.data?.data?.candles)) {
@@ -2395,6 +2398,7 @@ async function refreshNiftyFutureCandles() {
     const response = await fetch(LIVE_API + "/api/nifty-future-candles?interval=5", { cache: "no-store" });
     const contentType = response.headers.get("content-type") || "unknown";
     const rawResponse = await response.text();
+    if (!isLiveMode) return;
     let payload = {};
     try {
       payload = rawResponse ? JSON.parse(rawResponse) : {};
@@ -2488,6 +2492,7 @@ async function refreshHeavyweights() {
   try {
     const response = await fetch(LIVE_API + "/api/index-breadth?index=NIFTY", { cache: "no-store" });
     const payload = await response.json().catch(() => ({}));
+    if (!isLiveMode) return;
     const receivedAt = Date.parse(payload.receivedAt || "");
     const weightsAsOf = Date.parse(payload.weightAsOf || "");
     const constituents = Array.isArray(payload.constituents) ? payload.constituents : [];
@@ -2540,6 +2545,7 @@ async function refreshHeavyweights() {
         Math.abs(q.changePct) > 25)) {
       throw new Error("NIFTY top-10 heavyweight quote values failed validation");
     }
+    if (!isLiveMode) return;
     if (!isIndianMarketSession()) {
       setIndicatorText("heavyweightStatus", "MARKET CLOSED • LAST SNAPSHOT NOT LIVE");
       updateLiveAnalysis();
@@ -2553,6 +2559,7 @@ async function refreshHeavyweights() {
     setIndicatorText("heavyweightBreadth", summary.advancers + " UP • " + summary.decliners + " DOWN • " + summary.weightedChangePct.toFixed(3) + "% weighted • weights as of " + payload.weightAsOf);
     updateLiveAnalysis();
   } catch (error) {
+    if (!isLiveMode) return;
     heavyweightSnapshot = null;
     setIndicatorText("heavyweightStatus", "UNAVAILABLE");
     setIndicatorText("heavyweightBreadth", String(error?.message || error).slice(0, 100));
@@ -2698,6 +2705,7 @@ async function refreshOptionChain() {
     const comparedExpiries = available.map(item => item.payload.expiry || item.requested);
     const expiryCoverageReady = comparedExpiries.length >= 2;
 
+    if (!isLiveMode) return;
     if (!isIndianMarketSession()) {
       $("optionChainStatus").textContent = hasFreshUpstoxMarketStatus() && upstoxMarketStatus.open === false
         ? "MARKET CLOSED • LIVE CHAIN PAUSED" : "UPSTOX STATUS UNKNOWN • LIVE CHAIN PAUSED";
@@ -2746,6 +2754,7 @@ async function refreshOptionChain() {
     }
     updateLiveAnalysis();
   } catch (error) {
+    if (!isLiveMode) return;
     if (!isIndianMarketSession()) {
       $("optionChainStatus").textContent = hasFreshUpstoxMarketStatus() && upstoxMarketStatus.open === false
         ? "MARKET CLOSED • LIVE CHAIN PAUSED" : "UPSTOX STATUS UNKNOWN • LIVE CHAIN PAUSED";
