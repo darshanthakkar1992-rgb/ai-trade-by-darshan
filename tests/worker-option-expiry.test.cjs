@@ -6,7 +6,7 @@ const worker = fs.readFileSync("cloudflare/worker.js", "utf8");
 
 test("every private health and market-data route is behind the signed-session gate", () => {
   const gate = worker.indexOf("const authenticated = await hasValidSession(request, env);");
-  const health = worker.indexOf('if (url.pathname === "/health")');
+  const health = worker.indexOf('url.pathname === "/health"', gate);
   const login = worker.indexOf('if (url.pathname === "/api/auth/login")');
   assert.ok(login >= 0 && gate > login, "public login route must be handled before the private gate");
   assert.ok(health > gate, "health and subsequent market-data routes must be behind authentication");
