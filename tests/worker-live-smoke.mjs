@@ -1,8 +1,8 @@
 "use strict";
 
-// Remote contract smoke test for the public, read-only Cloudflare Worker.
-// This validates endpoint availability and data identity/quality; it does not
-// place orders and it does not require or expose the Upstox access token.
+// Remote contract smoke test for the private, read-only Cloudflare Worker.
+// CI verifies anonymous denial and the owner-login boundary. It never stores
+// the owner password or attempts to place broker orders.
 const BASE = "https://ai-trade-by-darshan-server.darshanthakkar1992.workers.dev";
 const INDEXES = [
   ["NIFTY", "NSE"],
@@ -72,39 +72,67 @@ function validCandle(row, previousTime) {
 }
 
 async function main() {
-  // CI has no user's Cloudflare Access session. A 401/redirect proves the
-  // private edge gate is enforced; do not try to bypass it with a service key.
-  const accessProbe = await fetch(BASE + "/health", {
+  const origin = new URL(BASE).origin;
+  const apiProbe = await fetch(BASE + "/health", {
     headers: { Accept: "application/json" },
     signal: AbortSignal.timeout(30000),
-    cache: "no-store",
-    redirect: "manual"
+    cache: "no-store"
   });
-  const accessText = await accessProbe.text();
-  let accessBody = null;
-  try { accessBody = accessText ? JSON.parse(accessText) : null; } catch {}
-  if (accessProbe.status === 401 && accessBody?.error === "ACCESS_REQUIRED") {
-    const landing = await fetch(BASE + "/", {
-      headers: { Accept: "text/html" },
-      signal: AbortSignal.timeout(30000),
-      cache: "no-store",
-      redirect: "manual"
-    });
-    const landingHtml = await landing.text();
-    if (landing.status !== 401 || !/Private access required/i.test(landingHtml)) {
-      throw new Error("Worker private setup landing page was not served safely");
-    }
-    console.log("WORKER FAIL-CLOSED GUARD: ENFORCED • anonymous API denied • Cloudflare Zero Trust login is not yet confirmed");
-    return;
+  const apiText = await apiProbe.text();
+  let apiBody = null;
+  try { apiBody = apiText ? JSON.parse(apiText) : null; } catch {}
+  if (apiProbe.status !== 401 || apiBody?.error !== "AUTH_REQUIRED") {
+    throw new Error("Anonymous health/API request was not blocked by the private session gate: HTTP " +
+      apiProbe.status + " • " + apiText.slice(0, 220));
   }
-  if ([302, 303, 307, 308, 403].includes(accessProbe.status)) {
-    console.log("EDGE AUTHENTICATION: ENFORCED • anonymous request stopped before Worker (HTTP " + accessProbe.status + ")");
-    return;
+
+  const landing = await fetch(BASE + "/", {
+    headers: { Accept: "text/html" },
+    signal: AbortSignal.timeout(30000),
+    cache: "no-store"
+  });
+  const landingHtml = await landing.text();
+  if (landing.status !== 200 || !/AI TRADE BY DARSHAN/.test(landingHtml) ||
+      !/api\/auth\/login/.test(landingHtml) || !/Owner password/.test(landingHtml)) {
+    throw new Error("Private owner login page was not served correctly");
   }
-  if (accessProbe.status !== 200) {
-    throw new Error("Unexpected unauthenticated Worker response: HTTP " + accessProbe.status +
-      " • " + accessText.slice(0, 220));
+
+  const originProbe = await fetch(BASE + "/api/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ password: "ci-invalid-password" }),
+    cache: "no-store"
+  });
+  const originBody = await originProbe.json().catch(() => ({}));
+  if (originProbe.status !== 403 || originBody?.error !== "ORIGIN_NOT_ALLOWED") {
+    throw new Error("Login endpoint did not reject a missing/untrusted Origin header");
   }
+
+  const badLogin = await fetch(BASE + "/api/auth/login", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Origin": origin
+    },
+    body: JSON.stringify({ password: "ci-invalid-password" }),
+    cache: "no-store"
+  });
+  const badLoginBody = await badLogin.json().catch(() => ({}));
+  const expectedBadLogin = badLogin.status === 401 && badLoginBody?.error === "INVALID_CREDENTIALS";
+  const notConfigured = badLogin.status === 503 && badLoginBody?.error === "AUTH_NOT_CONFIGURED";
+  const throttled = badLogin.status === 429 && badLoginBody?.error === "LOGIN_RATE_LIMITED";
+  if (!expectedBadLogin && !notConfigured && !throttled) {
+    throw new Error("Login request failed outside the expected fail-closed responses: HTTP " +
+      badLogin.status + " • " + JSON.stringify(badLoginBody).slice(0, 220));
+  }
+
+  console.log("PRIVATE AUTH GATE: PASS • anonymous APIs denied • owner login page served • cross-origin login denied");
+  console.log("LOGIN CONFIGURATION:", notConfigured
+    ? "APP_PASSWORD / SESSION_SECRET awaiting owner setup"
+    : throttled ? "rate limit active" : "configured login rejected invalid CI credential");
+
+  return;
+
   const health = accessBody || await getJson("/health");
   console.log("WORKER HEALTH:", JSON.stringify({
     status: health.status, provider: health.provider,
