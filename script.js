@@ -2264,18 +2264,46 @@ async function refreshOptionChain() {
       }
     };
 
-    let requested = ["current_week", "next_week"];
-    let available = (await Promise.all(requested.map(fetchExpiry))).filter(item => item.ready);
+    const distinctExpiries = snapshots => {
+      const byExpiry = new Map();
+      for (const item of snapshots.filter(row => row?.ready)) {
+        const expiry = String(item.payload?.expiry || item.rows?.[0]?.expiry || "");
+        if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(expiry)) continue;
+        if (!byExpiry.has(expiry)) byExpiry.set(expiry, { ...item, expiry });
+      }
+      return [...byExpiry.values()].sort((a, b) => a.expiry.localeCompare(b.expiry));
+    };
+
+    const weeklySnapshots = distinctExpiries(await Promise.all(
+      ["current_week", "next_week"].map(fetchExpiry)
+    ));
+    let available = weeklySnapshots;
     let coverageLabel = "WEEKLY";
-    if (!available.length) {
-      requested = ["current_month", "next_month"];
-      available = (await Promise.all(requested.map(fetchExpiry))).filter(item => item.ready);
-      coverageLabel = "MONTHLY FALLBACK";
+    if (weeklySnapshots.length < 2) {
+      // A single weekly result must not prevent trying a complete monthly pair.
+      const monthlySnapshots = distinctExpiries(await Promise.all(
+        ["current_month", "next_month"].map(fetchExpiry)
+      ));
+      if (monthlySnapshots.length >= 2) {
+        available = monthlySnapshots;
+        coverageLabel = "MONTHLY FALLBACK";
+      } else {
+        available = distinctExpiries([...weeklySnapshots, ...monthlySnapshots]);
+        coverageLabel = available.length >= 2 ? "WEEKLY + MONTHLY FALLBACK" : "EXPIRY FALLBACK";
+      }
     }
-    if (!available.length) {
-      const reason = "Weekly and monthly option-chain snapshots unavailable";
+    if (available.length < 2) {
+      const farSnapshots = distinctExpiries(await Promise.all(
+        ["far_week", "far_month"].map(fetchExpiry)
+      ));
+      available = distinctExpiries([...available, ...farSnapshots]);
+      coverageLabel = "FAR-EXPIRY FALLBACK";
+    }
+    if (available.length < 2) {
+      const reason = "Only " + available.length + " distinct live option expiry available; two are required";
       throw new Error(reason);
     }
+    available = available.slice(0, 2);
 
     const primary = available[0];
     const spot = primary.spot;
@@ -2303,7 +2331,7 @@ async function refreshOptionChain() {
       rows, contractRows, comparedExpiries, expiryCoverageReady
     };
     $("optionChainStatus").textContent = expiryCoverageReady
-      ? "LIVE • CURRENT + NEXT EXPIRY"
+      ? "LIVE • " + coverageLabel + " • TWO EXPIRIES"
       : "LIVE • SINGLE EXPIRY • SIGNAL LOCKED";
     $("optionChainPcr").textContent = Number.isFinite(pcr) ? pcr.toFixed(2) : "--";
     $("optionChainCallOi").textContent = callOi.toLocaleString("en-IN");
@@ -2332,7 +2360,7 @@ async function refreshOptionChain() {
     $("optionChainUpdated").textContent = new Date(primary.payload.receivedAt).toLocaleTimeString();
     if (!expiryCoverageReady) {
       renderOptionBuyerCandidate(null, "WAIT • EXPIRY COMPARISON INCOMPLETE",
-        coverageLabel + " option data is visible, but two separate expiries are required before any paper signal.");
+        coverageLabel + " option data is visible, but two separate expiry dates are required before any paper signal.");
     }
     updateLiveAnalysis();
   } catch (error) {
