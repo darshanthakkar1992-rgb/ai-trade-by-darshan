@@ -142,7 +142,7 @@ const missingHigherTimeframe = globalThis.MultiIndexScanner.evaluateMultiTimefra
   { index: "NIFTY", interval: 15, status: "BULLISH BIAS" }
 ], "NIFTY", "BULLISH");
 assert.equal(missingHigherTimeframe.valid, false);
-assert.equal(missingHigherTimeframe.reason, "15M_30M_DATA_NOT_READY");
+assert.equal(missingHigherTimeframe.reason, "30M_DATA_NOT_READY");
 
 const gatedSummary = globalThis.MultiIndexScanner.countGatedSetups([
   { index: "NIFTY", interval: 5, signalStatus: "GATED • CE SETUP" },
