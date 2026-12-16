@@ -100,6 +100,12 @@
           priceAction.stopLoss > priceAction.entry && priceAction.target < priceAction.entry)) {
       return { action: "WAIT", reason: "PRICE_RISK_LIMIT_EXCEEDED_OR_PLAN_INVALID" };
     }
+    // Longer timeframe candles may close hours before the latest spot/option quote.
+    // Never pass a historical entry plan forward when its entry is detached from live spot.
+    const entrySpotGapPct = Math.abs(priceAction.entry - spot) / spot * 100;
+    if (!Number.isFinite(entrySpotGapPct) || entrySpotGapPct > 0.5) {
+      return { action: "WAIT", reason: "PRICE_ACTION_ENTRY_TOO_FAR_FROM_LIVE_SPOT" };
+    }
     const selection = root.MarketMath?.selectOptionContract(rows, side, spot, {
       maxSpreadPct: 3,
       maxStrikeDistancePct: 1.25
