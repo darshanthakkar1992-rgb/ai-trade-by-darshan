@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - "script.js"
+      - "market-calendar.js"
       - "sw.js"
       - "cloudflare/worker.js"
       - "cloudflare/wrangler.toml"
@@ -23,6 +24,7 @@ on:
       - "tests/market-math.test.cjs"
       - "tests/worker-option-expiry.test.cjs"
       - "tests/websocket-stream.test.cjs"
+      - "tests/market-calendar.test.cjs"
       - "tests/worker-live-smoke.mjs"
       - "scripts/inspect-official-weight-sources.mjs"
       - "scripts/prepare-nse-weights.mjs"
@@ -63,6 +65,8 @@ jobs:
         uses: actions/checkout@v4
       - name: Check dashboard JavaScript
         run: node --check script.js
+      - name: Check NSE market calendar
+        run: node --check market-calendar.js
       - name: Check PWA service worker
         run: node --check sw.js
       - name: Check Cloudflare Worker JavaScript
@@ -90,7 +94,7 @@ jobs:
       - name: Audit private authentication configuration
         run: node scripts/audit-cloudflare-access.mjs
       - name: Run indicator unit tests
-        run: node --test tests/market-math.test.cjs tests/multi-market-config.test.cjs tests/multi-market-scanner.test.cjs tests/multi-index-option-engine.test.cjs tests/multi-index-price-action.test.cjs tests/multi-index-breadth.test.cjs tests/worker-option-expiry.test.cjs tests/websocket-stream.test.cjs
+        run: node --test tests/market-math.test.cjs tests/multi-market-config.test.cjs tests/multi-market-scanner.test.cjs tests/multi-index-option-engine.test.cjs tests/multi-index-price-action.test.cjs tests/multi-index-breadth.test.cjs tests/worker-option-expiry.test.cjs tests/websocket-stream.test.cjs tests/market-calendar.test.cjs
       - name: Install PDF text utilities
         run: |
           sudo apt-get update
