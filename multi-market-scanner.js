@@ -204,7 +204,7 @@
     const spot = Number(payload.underlyingSpotPrice);
     const receivedAt = Date.parse(payload.receivedAt || "");
     const resolvedExpiry = String(payload.expiry || payload.data[0]?.expiry || "");
-    const validExpiry = /^\\d{4}-\\d{2}-\\d{2}$/.test(resolvedExpiry);
+    const validExpiry = /^\d{4}-\d{2}-\d{2}$/.test(resolvedExpiry);
     const validRows = validExpiry && payload.data.every(row =>
       Number.isFinite(Number(row.strikePrice)) && Number(row.strikePrice) > 0 &&
       Number.isFinite(Number(row.underlyingSpotPrice)) && Number(row.underlyingSpotPrice) > 0 &&
@@ -234,7 +234,10 @@
       return [...byExpiry.values()].sort((a, b) => a.expiry.localeCompare(b.expiry));
     };
     const fetchPair = async selectors => uniqueExpiries(await Promise.all(
-      selectors.map(expiry => fetchOptionExpiry(index, expiry, expectedSpot))
+      selectors.map(expiry => fetchOptionExpiry(index, expiry, expectedSpot).catch(error => ({
+        requestedExpiry: expiry, ready: false,
+        reason: "OPTION_CHAIN_REQUEST_FAILED • " + String(error?.message || error).slice(0, 90)
+      })))
     ));
     const weekly = await fetchPair(["current_week", "next_week"]);
     let available = weekly;
@@ -465,7 +468,10 @@
         const fiveMinute = results.find(item => item.index === index && item.interval === 5);
         const validSpot = fiveMinute && ["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(fiveMinute.status)
           ? fiveMinute.close : null;
-        return { index, ...(await fetchOptionStatus(index, validSpot)) };
+        try { return { index, ...(await fetchOptionStatus(index, validSpot)) }; }
+        catch (error) {
+          return { index, status: "OPTIONS NOT READY • " + String(error?.message || error).slice(0, 80), chains: [] };
+        }
       }), 3, result => {
         optionsCompleted++;
         for (const item of results) {
@@ -481,7 +487,10 @@
         const fiveMinute = results.find(item => item.index === index && item.interval === 5);
         const spotBias = fiveMinute && ["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(fiveMinute.status)
           ? fiveMinute.status : null;
-        return { index, status: await fetchFutureConfirmation(index, fiveMinute?.close, spotBias) };
+        try { return { index, status: await fetchFutureConfirmation(index, fiveMinute?.close, spotBias) }; }
+        catch (error) {
+          return { index, status: "FUTURES DATA NOT READY • " + String(error?.message || error).slice(0, 80) };
+        }
       }), 3, result => {
         futuresCompleted++;
         for (const item of results) {
