@@ -30,4 +30,52 @@ assert.equal(stale.bias, "STALE DATA");
 const insufficient = globalThis.MultiIndexScanner.analyzeCandles(makeCandles(5).slice(-30), 5);
 assert.equal(insufficient.bias, "DATA NOT READY");
 
-console.log("Multi-index scanner freshness tests passed.");
+
+const fixedNow = Date.parse("2026-12-16T12:00:00+05:30");
+function makeFutureBars({ volumeEvery = 1, lastIndex = 32, includeUnfinished = false } = {}) {
+  const bars = [];
+  for (let i = 0; i <= lastIndex; i++) {
+    const close = 100 + i * 0.2;
+    const timestamp = new Date(Date.parse("2026-12-16T09:15:00+05:30") + i * 5 * 60000).toISOString();
+    const volume = i % volumeEvery === 0 ? 1000 : 0;
+    bars.push([timestamp, close - 0.05, close + 0.1, close - 0.1, close, volume, 0]);
+  }
+  if (includeUnfinished) {
+    const timestamp = new Date(fixedNow - 2 * 60000).toISOString();
+    bars.push([timestamp, 200, 201, 199, 200, 5000, 0]);
+  }
+  return bars;
+}
+
+const denseFuture = globalThis.MultiIndexScanner.evaluateFutureVwap(makeFutureBars({ volumeEvery: 1 }), fixedNow);
+assert.equal(denseFuture.status, "READY");
+assert.ok(denseFuture.positiveBars >= 17);
+assert.ok(denseFuture.futureClose > denseFuture.vwap);
+
+const sparseFuture = globalThis.MultiIndexScanner.evaluateFutureVwap(makeFutureBars({ volumeEvery: 3 }), fixedNow);
+assert.equal(sparseFuture.status, "FUTURES VOLUME NOT READY");
+
+const zeroVolumeFuture = globalThis.MultiIndexScanner.evaluateFutureVwap(
+  makeFutureBars().map(row => [...row.slice(0, 5), 0, row[6]]), fixedNow
+);
+assert.equal(zeroVolumeFuture.status, "FUTURES VOLUME NOT READY");
+
+const staleFuture = globalThis.MultiIndexScanner.evaluateFutureVwap(makeFutureBars({ lastIndex: 29 }), fixedNow);
+assert.equal(staleFuture.status, "FUTURES DATA STALE");
+
+const unfinishedIgnored = globalThis.MultiIndexScanner.evaluateFutureVwap(
+  makeFutureBars({ includeUnfinished: true }), fixedNow
+);
+assert.equal(unfinishedIgnored.status, "READY");
+assert.equal(unfinishedIgnored.futureClose, denseFuture.futureClose);
+
+const priorSessionOnly = makeFutureBars().map(row => [
+  new Date(Date.parse(row[0]) - 24 * 60 * 60000).toISOString(), ...row.slice(1)
+]);
+assert.equal(
+  globalThis.MultiIndexScanner.evaluateFutureVwap(priorSessionOnly, fixedNow).status,
+  "FUTURES VOLUME NOT READY"
+);
+
+
+console.log("Multi-index scanner freshness and futures VWAP quality tests passed.");
