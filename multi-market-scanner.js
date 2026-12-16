@@ -281,7 +281,7 @@
         return { valid: false, reason: timeframe + "M_DIRECTION_NOT_ALIGNED" };
       }
     }
-    return { valid: true, reason: required.join("M + ") + "M_DIRECTION_ALIGNED" };
+    return { valid: true, reason: required.map(timeframe => timeframe + "M").join("_") + "_DIRECTION_ALIGNED" };
   }
 
   function countGatedSetups(results) {
