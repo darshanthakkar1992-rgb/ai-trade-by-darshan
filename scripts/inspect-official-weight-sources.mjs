@@ -468,7 +468,7 @@ async function inspectBseDiscovery() {
   }
 }
 
-Promise.all([inspectNse(), inspectBseDiscovery()]).catch(error => {
+Promise.all([inspectNse(), inspectNseMidcapPage(), inspectBseDiscovery()]).catch(error => {
   console.error("OFFICIAL WEIGHT SOURCE INSPECTION FAILED:", error.message);
   process.exitCode = 1;
 });
