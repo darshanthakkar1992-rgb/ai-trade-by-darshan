@@ -1,0 +1,27 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+
+const script = fs.readFileSync("script.js", "utf8");
+
+test("Upstox V3 subscription is sent as a binary browser WebSocket frame", () => {
+  assert.match(script, /socket\.send\(new TextEncoder\(\)\.encode\(JSON\.stringify\(subscription\)\)\)/);
+  assert.match(script, /mode: "full", instrumentKeys: \["NSE_INDEX\|Nifty 50"\]/);
+});
+
+test("V3 feed decoder checks the exact NIFTY index key and LTPC payload shapes", () => {
+  assert.match(script, /feeds\["NSE_INDEX\|Nifty 50"\]/);
+  assert.match(script, /\/nifty\\s\*50\/i/);
+  assert.match(script, /feed\?\.ltpc/);
+  assert.match(script, /fullFeed\?\.indexFF\?\.ltpc/);
+});
+
+test("WebSocket watchdog waits for stale stream activity and records close diagnostics", () => {
+  assert.match(script, /Math\.max\(lastWsTickAt, lastWsMessageAt\).*60000/);
+  assert.match(script, /socket\.onclose = event =>/);
+  assert.match(script, /event\?\.code/);
+  assert.match(script, /messages received /);
+  assert.match(script, /MARKET CLOSED • WEBSOCKET IDLE/);
+});
