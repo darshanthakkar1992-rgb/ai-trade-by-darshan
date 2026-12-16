@@ -207,7 +207,9 @@
     }
     if (![ind.e9, ind.e20, ind.e50, ind.rsi, ind.adx, ind.vwap].every(Number.isFinite) ||
         !ind.macd || !Number.isFinite(ind.macd.hist)) add("Indicator warm-up / data incomplete");
-    if (ind.vwap == null || !ind.volumeAvailable || !ind.volumeOK) add("Futures volume / VWAP confirmation unavailable");
+    if (ind.vwap == null) add("Futures-derived VWAP estimate unavailable");
+    if (!ind.volumeAvailable) add("Recent futures volume history is incomplete");
+    else if (!ind.volumeOK) add("Latest completed futures volume is at or below its 20-candle average");
     if (!oi || !Number.isFinite(oi.pcr) || !Number.isFinite(oi.callDelta) ||
         !Number.isFinite(oi.putDelta) || !Number.isFinite(oi.spot) || oi.spot <= 0 ||
         !Number.isFinite(Date.parse(oi.receivedAt)) ||
