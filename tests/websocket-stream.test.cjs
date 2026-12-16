@@ -55,6 +55,20 @@ test("paper signal entry is blocked when Upstox status is closed, stale, or unkn
 });
 
 
+test("market-closed and unknown Upstox status return before any new paper entry can be created", () => {
+  const start = script.indexOf("function updateLiveAnalysis() {");
+  const end = script.indexOf("/* EDUCATIONAL SIGNAL */", start);
+  assert.ok(start >= 0 && end > start, "live analysis function must be present");
+  const body = script.slice(start, end);
+  const closedGuard = body.lastIndexOf("if (!isIndianMarketSession(new Date(now)))");
+  const candidateEvaluation = body.indexOf("MarketMath.evaluateLiveSetup({");
+  const paperEntryCreation = body.indexOf("activePaperTrade = {", candidateEvaluation);
+  assert.ok(closedGuard >= 0, "market session guard must exist");
+  assert.ok(candidateEvaluation > closedGuard, "closed/unknown status must return before strategy evaluation");
+  assert.ok(paperEntryCreation > candidateEvaluation, "paper entry creation must follow strategy validation");
+  assert.match(body.slice(closedGuard, candidateEvaluation), /NO NEW PAPER ENTRY/);
+});
+
 test("late asynchronous live responses are ignored after switching out of live mode", () => {
   assert.match(script, /const payload = await response\.json\(\)\.catch\(\(\) => \(\{\}\)\);\s*if \(!isLiveMode \|\| exchange !== marketExchangeForIndex\(\)\) return/);
   assert.match(script, /const rawResponse = await response\.text\(\);\s*if \(!isLiveMode\) return/);
