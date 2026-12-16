@@ -14,7 +14,7 @@ test("multi-index option-chain accepts ISO expiry dates", () => {
   assert.ok(!worker.includes(allowedExpirySource), "API allowlist must not be double-escaped");
   assert.ok(!worker.includes(dateCheckSource), "date selector must not be double-escaped");
 
-  const expiryPattern = /^(current_week|next_week|far_week|current_month|next_month|far_month|\\d{4}-\\d{2}-\\d{2})$/;
+  const expiryPattern = new RegExp("^(current_week|next_week|far_week|current_month|next_month|far_month|\\\\d{4}-\\\\d{2}-\\\\d{2})$");
   assert.equal(expiryPattern.test("2026-12-31"), true);
   assert.equal(expiryPattern.test("current_week"), true);
   assert.equal(expiryPattern.test("2026-13-31"), true); // shape validation only; calendar validity is upstream-owned
