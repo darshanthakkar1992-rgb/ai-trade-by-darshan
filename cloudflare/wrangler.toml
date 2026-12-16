@@ -1,6 +1,6 @@
 name = "ai-trade-by-darshan-server"
 main = "worker.js"
-compatibility_date = "2026-12-15"
+compatibility_date = "2026-12-16"
 workers_dev = true
 
 # Private owner-login throttling uses one SQLite-backed Durable Object instance.
