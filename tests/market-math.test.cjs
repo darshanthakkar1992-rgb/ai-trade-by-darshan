@@ -290,3 +290,23 @@ test("option selector compares expiries and prefers lower relative theta when ot
   assert.deepEqual(result.expiriesCompared.sort(), ["2026-12-15", "2026-12-22"]);
   assert.equal(result.contract.greeksAvailable, true);
 });
+
+
+test("live setup gives a precise WAIT reason when futures volume is at or below average", () => {
+  const now = Date.now();
+  const candles = Array.from({ length: 60 }, (_, i) => ({
+    timestamp: new Date(now - (60 - i) * 5 * 60 * 1000).toISOString(),
+    open: 100, high: 101, low: 99, close: 100
+  }));
+  const result = evaluateLiveSetup({
+    now, candles,
+    indicators: { e9: 101, e20: 100.8, e50: 100.5, rsi: 58, adx: 24,
+      vwap: 99.8, macd: { hist: 0.2 }, volumeAvailable: true, volumeOK: false },
+    optionChain: { pcr: 1.2, callDelta: -100, putDelta: 300,
+      receivedAt: new Date(now).toISOString(), spot: 100,
+      comparedExpiries: ["2026-12-17", "2026-12-24"] },
+    heavyweights: { available: true, confirmedSide: "BULLISH", receivedAt: new Date(now).toISOString() }
+  });
+  assert.equal(result.action, "WAIT");
+  assert.ok(result.reasons.includes("Latest completed futures volume is at or below its 20-candle average"));
+});
