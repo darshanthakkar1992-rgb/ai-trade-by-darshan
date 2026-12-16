@@ -57,8 +57,16 @@
     const allowedBreadthSources = breadth?.exchange === "NSE"
       ? breadth?.source === "NSE_OFFICIAL_CONSTITUENT_FILE"
       : breadth?.exchange === "BSE" && breadth?.source === "BSE_OFFICIAL_CONSTITUENT_FILE";
+    const expectedWeightSource = breadth?.exchange === "NSE"
+      ? "NSE_DATA_INTELLIGENCE_COMPONENT_STOCKS"
+      : "BSE_OFFICIAL_INDEX_COMPONENT_WEIGHTS";
+    const weightAsOf = Date.parse(breadth?.weightAsOf || "");
+    const maxWeightAgeDays = breadth?.exchange === "NSE" ? 45 : 100;
     const weightedMode = breadth?.mode === "WEIGHTED_CONSTITUENT" &&
       breadth?.status === expectedWeightedBreadth &&
+      breadth?.weightSource === expectedWeightSource &&
+      Number.isFinite(weightAsOf) && weightAsOf <= Date.now() + 86400000 &&
+      Date.now() - weightAsOf <= maxWeightAgeDays * 86400000 &&
       Number.isFinite(Number(breadth?.totalWeight)) &&
       Math.abs(Number(breadth.totalWeight) - 100) <= 0.5 &&
       Number(breadth?.constituentCount) >= 5;
