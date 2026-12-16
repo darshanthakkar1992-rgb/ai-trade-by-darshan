@@ -25,3 +25,9 @@ test("WebSocket watchdog waits for stale stream activity and records close diagn
   assert.match(script, /messages received /);
   assert.match(script, /MARKET CLOSED • WEBSOCKET IDLE/);
 });
+
+test("WebSocket does not connect or retry outside the Indian market session", () => {
+  assert.match(script, /if \(!isIndianMarketSession\(new Date\(\)\)\) \{\s*\$\("liveConnectionState"\)\.textContent = "MARKET CLOSED/);
+  assert.match(script, /if \(!isIndianMarketSession\(new Date\(now\)\)\) \{[\s\S]*?liveWsConnected = false/);
+  assert.match(script, /liveWs\.close\(1000, "Market session ended"\)/);
+});
