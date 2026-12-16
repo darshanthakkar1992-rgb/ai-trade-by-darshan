@@ -2331,7 +2331,7 @@ async function refreshLiveCandles() {
     }
     drawChart();
   } catch (error) {
-    if (indexName !== selectedIndex || timeframeMinutes !== selectedInterval) return;
+    if (!isLiveMode || indexName !== selectedIndex || timeframeMinutes !== selectedInterval) return;
     liveConnected = false;
     $("liveConnectionState").textContent = "CANDLE FEED ERROR • " + selectedIndex;
     $("liveDataReceived").textContent = String(error?.message || error).slice(0, 110);
@@ -2477,6 +2477,7 @@ async function refreshNiftyFutureCandles() {
     setIndicatorText("futureFeedStatus", metrics.vwap !== null ? "CONNECTED • VWAP READY" : "CONNECTED • CHECKING ALIGNMENT");
     updateMarket(indicators());
   } catch (error) {
+    if (!isLiveMode) return;
     futureFeedConnected = false;
     futureFeedError = String(error?.message || error).slice(0, 90);
     setIndicatorText("futureFeedStatus", "ERROR • " + futureFeedError);
