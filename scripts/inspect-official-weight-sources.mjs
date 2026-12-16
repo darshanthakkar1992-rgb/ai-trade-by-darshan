@@ -95,7 +95,7 @@ async function fetchOfficialNseMembers(index) {
     NIFTY: "https://nsearchives.nseindia.com/content/indices/ind_nifty50list.csv",
     BANKNIFTY: "https://nsearchives.nseindia.com/content/indices/ind_niftybanklist.csv",
     FINNIFTY: "https://nsearchives.nseindia.com/content/indices/ind_niftyfinancelist.csv",
-    MIDCPNIFTY: "https://nsearchives.nseindia.com/content/indices/ind_niftymidcapselectlist.csv"
+    MIDCPNIFTY: "https://www.niftyindices.com/IndexConstituent/ind_niftymidcapselect_list.csv"
   };
   const url = urls[index];
   if (!url) return { available: false, reason: "NO_OFFICIAL_NSE_MEMBER_URL" };
