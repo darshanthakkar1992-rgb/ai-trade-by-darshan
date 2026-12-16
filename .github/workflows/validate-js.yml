@@ -24,6 +24,7 @@ on:
       - "tests/worker-live-smoke.mjs"
       - "scripts/inspect-official-weight-sources.mjs"
       - "scripts/prepare-nse-weights.mjs"
+      - "scripts/audit-cloudflare-access.mjs"
       - ".github/workflows/validate-js.yml"
   pull_request:
     branches: [main]
@@ -47,6 +48,7 @@ on:
       - "tests/worker-live-smoke.mjs"
       - "scripts/inspect-official-weight-sources.mjs"
       - "scripts/prepare-nse-weights.mjs"
+      - "scripts/audit-cloudflare-access.mjs"
       - ".github/workflows/validate-js.yml"
 
 jobs:
@@ -79,6 +81,8 @@ jobs:
         run: node --check scripts/inspect-official-weight-sources.mjs
       - name: Check NSE weight config builder
         run: node --check scripts/prepare-nse-weights.mjs
+      - name: Check Cloudflare Access audit
+        run: node --check scripts/audit-cloudflare-access.mjs
       - name: Run indicator unit tests
         run: node --test tests/market-math.test.cjs tests/multi-market-config.test.cjs tests/multi-market-scanner.test.cjs tests/multi-index-option-engine.test.cjs tests/multi-index-price-action.test.cjs tests/multi-index-breadth.test.cjs tests/worker-option-expiry.test.cjs
       - name: Install PDF text utilities
