@@ -395,7 +395,8 @@ export default {
           ok: true, provider: "UPSTOX", index: indexId, exchange: source.exchange,
           source: source.exchange + "_OFFICIAL_CONSTITUENT_FILE",
           mode: weightStatus === "OFFICIAL_WEIGHTED_COMPONENTS_READY" ? "WEIGHTED_CONSTITUENT" : "UNWEIGHTED_ADVANCE_DECLINE",
-          weightSource: weightStatus,
+          weightSource: weightStatus === "OFFICIAL_WEIGHTED_COMPONENTS_READY"
+            ? (source.exchange === "NSE" ? "NSE_DATA_INTELLIGENCE_COMPONENT_STOCKS" : "BSE_OFFICIAL_INDEX_COMPONENT_WEIGHTS") : null,
           weightAsOf: weightStatus === "OFFICIAL_WEIGHTED_COMPONENTS_READY"
             ? new Date(Date.parse(JSON.parse(env.OFFICIAL_INDEX_WEIGHTS_JSON)[indexId].asOf)).toISOString() : null,
           asOf, receivedAt: new Date().toISOString(),
