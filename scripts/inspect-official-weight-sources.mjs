@@ -109,15 +109,21 @@ async function fetchOfficialNseMembers(index) {
     redirect: "follow"
   });
   const text = await response.text();
-  if (!response.ok) return { available: false, httpStatus: response.status };
-  const rows = parseCsv(text);
-  const members = rows.map(row => String(row.symbol || row.tradingsymbol || "").trim().toUpperCase()).filter(Boolean);
   const lastModified = response.headers.get("Last-Modified");
   const asOf = lastModified && Number.isFinite(Date.parse(lastModified))
     ? new Date(lastModified).toISOString() : null;
+  if (!response.ok) return {
+    available: false, httpStatus: response.status, url,
+    lastModified, preview: text.slice(0, 240).replace(/\\s+/g, " ")
+  };
+  const rows = parseCsv(text);
+  const headers = rows.length ? Object.keys(rows[0]) : [];
+  const members = rows.map(row => String(row.symbol || row.tradingsymbol || row.indexconstituent || "").trim().toUpperCase()).filter(Boolean);
   return {
     available: members.length >= 5 && Boolean(asOf),
-    url, asOf, memberCount: members.length, members
+    url, asOf, lastModified, memberCount: members.length,
+    headers, preview: text.slice(0, 320).replace(/\\s+/g, " "),
+    members
   };
 }
 
@@ -303,27 +309,50 @@ async function inspectBseDiscovery() {
   // The Angular bundle declares ASIA_APIUrl as the site origin plus /AsiaIndexAPI.
   // Query the exact routes referenced by the official BSE Indices frontend.
   const bseApiBase = new URL("/AsiaIndexAPI", page.finalUrl).href;
-  for (const route of ["/api/AsiaIndexList/w", "/api/Codewise_Indices/w?code=16"]) {
-    const url = bseApiBase + route;
+  let bankexCode = null;
+  const indexListUrl = bseApiBase + "/api/AsiaIndexList/w";
+  try {
+    const result = await fetchText(indexListUrl);
+    let parsed = null;
+    try { parsed = JSON.parse(result.body); } catch {}
+    const indexRows = Array.isArray(parsed) ? parsed :
+      Array.isArray(parsed?.Table) ? parsed.Table :
+      Array.isArray(parsed?.table) ? parsed.table : [];
+    const matches = indexRows.filter(row => /BANKEX/i.test(String(row.scname || row.IndexName || row.ScripName || "")));
+    const sensex = indexRows.filter(row => /SENSEX/i.test(String(row.scname || row.IndexName || row.ScripName || "")));
+    bankexCode = matches.length === 1 ? String(matches[0].sccode || matches[0].ScripCd || "") : null;
+    console.log("BSE OFFICIAL INDEX CATALOGUE:", JSON.stringify({
+      url: indexListUrl, status: result.status,
+      indexCount: indexRows.length,
+      bankexMatches: matches,
+      sensexMatches: sensex.slice(0, 10)
+    }));
+  } catch (error) {
+    console.log("BSE OFFICIAL INDEX CATALOGUE ERROR:", String(error?.message || error));
+  }
+
+  const bseProbes = [
+    { label: "SENSEX", code: "16" },
+    ...(bankexCode ? [{ label: "BANKEX", code: bankexCode }] : [])
+  ];
+  for (const item of bseProbes) {
+    const url = bseApiBase + "/api/Codewise_Indices/w?code=" + encodeURIComponent(item.code);
     try {
       const result = await fetchText(url);
       let parsed = null;
       try { parsed = JSON.parse(result.body); } catch {}
-      const payloadTable = parsed?.Table || parsed?.table || parsed?.data?.Table || parsed?.data?.table || [];
-      const matchingIndexes = Array.isArray(payloadTable)
-        ? payloadTable.filter(row => /BANKEX|SENSEX/i.test(JSON.stringify(row)))
-        : [];
-      console.log("BSE OFFICIAL API RESPONSE:", JSON.stringify({
-        url, status: result.status, finalUrl: result.finalUrl,
-        contentType: result.contentType || null,
-        bytes: result.body.length,
-        rootKeys: parsed && typeof parsed === "object" ? Object.keys(parsed) : [],
-        tableCount: Array.isArray(payloadTable) ? payloadTable.length : null,
-        matchingIndexes: matchingIndexes.slice(0, 20),
-        preview: result.body.slice(0, 900).replace(/\\s+/g, " ")
+      const rows = Array.isArray(parsed?.Table) ? parsed.Table : [];
+      const dates = [...new Set(rows.map(row => String(row.TransDate || "").slice(0, 10)).filter(Boolean))];
+      console.log("BSE OFFICIAL CONSTITUENTS:", JSON.stringify({
+        label: item.label, code: item.code, url, status: result.status,
+        memberCount: rows.length, dates,
+        members: rows.map(row => ({
+          symbol: row.SCRIPNAME, scripCode: row.SCRIP_CODE,
+          sector: row.Industry_name
+        }))
       }));
     } catch (error) {
-      console.log("BSE OFFICIAL API ERROR:", url, String(error?.message || error));
+      console.log("BSE OFFICIAL CONSTITUENTS ERROR:", item.label, String(error?.message || error));
     }
   }
 
