@@ -30,7 +30,10 @@ const bullishChain = makeChain("BULLISH");
 const bullishBreadth = {
   valid: true, mode: "WEIGHTED_CONSTITUENT", status: "BULLISH BREADTH CONFIRM",
   totalWeight: 100, constituentCount: 10, index: "NIFTY", exchange: "NSE",
-  source: "NSE_OFFICIAL_CONSTITUENT_FILE", receivedAt: new Date().toISOString()
+  source: "NSE_OFFICIAL_CONSTITUENT_FILE",
+  weightSource: "NSE_DATA_INTELLIGENCE_COMPONENT_STOCKS",
+  weightAsOf: new Date().toISOString(),
+  receivedAt: new Date().toISOString()
 };
 const unweightedBreadth = {
   valid: true, mode: "UNWEIGHTED_ADVANCE_DECLINE", status: "BULLISH ADVANCE/DECLINE BREADTH",
@@ -39,7 +42,10 @@ const unweightedBreadth = {
 const bearishBreadth = {
   valid: true, mode: "WEIGHTED_CONSTITUENT", status: "BEARISH BREADTH CONFIRM",
   totalWeight: 100, constituentCount: 10, index: "NIFTY", exchange: "NSE",
-  source: "NSE_OFFICIAL_CONSTITUENT_FILE", receivedAt: new Date().toISOString()
+  source: "NSE_OFFICIAL_CONSTITUENT_FILE",
+  weightSource: "NSE_DATA_INTELLIGENCE_COMPONENT_STOCKS",
+  weightAsOf: new Date().toISOString(),
+  receivedAt: new Date().toISOString()
 };
 // Keep the deterministic fixture clock aligned with its quote timestamp.
 const fixtureNow = Date.parse(bullishBreadth.receivedAt);
