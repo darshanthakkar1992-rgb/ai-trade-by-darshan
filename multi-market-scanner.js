@@ -103,6 +103,22 @@
     };
   }
 
+  function formatCandleFailure(payload, response) {
+    const code = payload?.error || "FEED_UNAVAILABLE";
+    const parts = [];
+    if (response?.status) parts.push("HTTP " + response.status);
+    parts.push(code);
+    if (code === "INDEX_CANDLE_UPSTREAM_FAILED") {
+      if (payload?.historicalStatus != null) parts.push("HIST " + payload.historicalStatus);
+      if (payload?.intradayStatus != null) parts.push("INTRADAY " + payload.intradayStatus);
+      if (payload?.historicalError) parts.push("H: " + payload.historicalError);
+      if (payload?.intradayError) parts.push("I: " + payload.intradayError);
+    } else if (payload?.details) {
+      parts.push(String(payload.details));
+    }
+    return parts.join(" • ").replace(/\s+/g, " ").slice(0, 180);
+  }
+
   async function fetchOne(index, interval, options = {}) {
     const query = new URLSearchParams({ index, interval: String(interval) });
     const response = await fetchWithTimeout(API + "/api/index-candles?" + query.toString(), { cache: "no-store" });
@@ -110,7 +126,7 @@
     if (!response.ok || payload?.ok !== true || payload.provider !== "UPSTOX" ||
         payload.index !== index || Number(payload.interval) !== interval ||
         !Array.isArray(payload.data?.data?.candles)) {
-      return { index, interval, status: "DATA NOT READY", reason: payload.error || "FEED_UNAVAILABLE" };
+      return { index, interval, status: "DATA NOT READY", reason: formatCandleFailure(payload, response) };
     }
     const validation = root.MultiMarketConfig?.validateCandleSnapshot(payload, payload.instrumentKey, interval);
     if (!validation?.valid) {
@@ -812,6 +828,6 @@
     start, startHistorical, stop, refresh, refreshHistorical, fetchBreadth, evaluateFutureVwap,
     getResults: () => lastResults, getLastScanAt: () => lastScanAt, getMode: () => scannerMode,
     analyzeCandles: biasFromCandles, isRegularCashSessionCandle, evaluateMultiTimeframeAlignment,
-    makeUnavailableRows, countGatedSetups
+    makeUnavailableRows, countGatedSetups, formatCandleFailure
   });
 })(typeof window !== "undefined" ? window : globalThis);
