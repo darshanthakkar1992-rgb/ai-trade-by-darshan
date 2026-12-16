@@ -423,7 +423,7 @@ export default {
         NIFTY: { exchange: "NSE", url: "https://nsearchives.nseindia.com/content/indices/ind_nifty50list.csv", file: true },
         BANKNIFTY: { exchange: "NSE", url: "https://nsearchives.nseindia.com/content/indices/ind_niftybanklist.csv", file: true },
         FINNIFTY: { exchange: "NSE", url: "https://nsearchives.nseindia.com/content/indices/ind_niftyfinancelist.csv", file: true },
-        MIDCPNIFTY: { exchange: "NSE", url: "https://nsearchives.nseindia.com/content/indices/ind_niftymidcapselectlist.csv", file: true },
+        MIDCPNIFTY: { exchange: "NSE", url: "https://www.niftyindices.com/IndexConstituent/ind_niftymidcapselect_list.csv", file: true },
         SENSEX: {
           exchange: "BSE",
           url: "https://www.bseindices.com/AsiaIndexAPI/api/Codewise_Indices/w?code=16",
