@@ -71,20 +71,39 @@ function parseCsvRows(text) {
     return row;
   });
 }
-function parseBseConstituents(html) {
-  const source = String(html || "");
-  if (!/INDEX CONSTITUENTS/i.test(source)) return [];
-  const rows = [];
-  const rowRegex = /<tr[^>]*>([\s\S]*?)<\/tr>/gi;
-  let match;
-  while ((match = rowRegex.exec(source))) {
-    const cells = [...match[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)]
-      .map(cell => cell[1].replace(/<[^>]*>/g, " ").replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim());
-    if (cells.length >= 2 && /^\d{5,6}$/.test(cells[1])) {
-      rows.push({ company: cells[0], scripCode: cells[1] });
-    }
+function parseBseConstituents(payload, expectedIndexCode) {
+  let parsed = payload;
+  if (typeof payload === "string") {
+    try { parsed = JSON.parse(payload); }
+    catch { parsed = null; }
   }
-  return rows;
+  const table = Array.isArray(parsed?.Table) ? parsed.Table :
+    Array.isArray(parsed?.table) ? parsed.table : [];
+  if (!table.length) return { valid: false, reason: "BSE_CONSTITUENT_TABLE_EMPTY" };
+  const rows = table.map(row => ({
+    company: String(row?.SCRIPNAME || "").trim(),
+    scripCode: String(row?.SCRIP_CODE || "").trim(),
+    indexCode: String(row?.index_Code || "").trim(),
+    transDate: String(row?.TransDate || "").trim()
+  }));
+  if (rows.some(row => !row.company || !/^\d{5,6}$/.test(row.scripCode) ||
+      row.indexCode !== String(expectedIndexCode))) {
+    return { valid: false, reason: "BSE_CONSTITUENT_IDENTITY_MISMATCH" };
+  }
+  const dates = [...new Set(rows.map(row => row.transDate.slice(0, 10)))];
+  if (dates.length !== 1 || !/^\d{4}-\d{2}-\d{2}$/.test(dates[0])) {
+    return { valid: false, reason: "BSE_CONSTITUENT_ASOF_MISMATCH" };
+  }
+  const asOf = new Date(dates[0] + "T00:00:00+05:30");
+  if (!Number.isFinite(asOf.getTime())) {
+    return { valid: false, reason: "BSE_CONSTITUENT_ASOF_INVALID" };
+  }
+  return {
+    valid: true,
+    rows: rows.map(row => ({ company: row.company, scripCode: row.scripCode })),
+    asOf: asOf.toISOString(),
+    memberCount: rows.length
+  };
 }
 
 async function parseInstrumentMasterResponse(response) {
@@ -368,48 +387,52 @@ export default {
         BANKNIFTY: { exchange: "NSE", url: "https://nsearchives.nseindia.com/content/indices/ind_niftybanklist.csv", file: true },
         FINNIFTY: { exchange: "NSE", url: "https://nsearchives.nseindia.com/content/indices/ind_niftyfinancelist.csv", file: true },
         MIDCPNIFTY: { exchange: "NSE", url: "https://nsearchives.nseindia.com/content/indices/ind_niftymidcapselectlist.csv", file: true },
-        SENSEX: { exchange: "BSE", url: "https://www.bseindices.com/constituents/code/16", file: false },
-        BANKEX: { exchange: "BSE", url: null, file: false, unverified: true }
+        SENSEX: {
+          exchange: "BSE",
+          url: "https://www.bseindices.com/AsiaIndexAPI/api/Codewise_Indices/w?code=16",
+          file: false, bseIndexCode: "16"
+        },
+        BANKEX: {
+          exchange: "BSE",
+          url: "https://www.bseindices.com/AsiaIndexAPI/api/Codewise_Indices/w?code=53",
+          file: false, bseIndexCode: "53"
+        }
       };
       const source = sources[indexId];
       if (!source) return json({ ok: false, error: "UNSUPPORTED_BREADTH_INDEX" }, 400, headers);
-      // BANKEX membership is not yet mapped to a verified machine-readable official source.
-      // Fail closed before any network request; never substitute a third-party or guessed list.
-      if (source.unverified) {
-        return json({
-          ok: false, provider: "UPSTOX", index: indexId,
-          error: "BREADTH_DATA_NOT_READY",
-          details: "OFFICIAL_BANKEX_CONSTITUENT_SOURCE_NOT_VERIFIED"
-        }, 503, headers);
-      }
       try {
         const sourceResponse = await fetch(source.url, {
           headers: {
-            "Accept": source.file ? "text/csv,text/plain,*/*" : "text/html,*/*",
+            "Accept": source.file ? "text/csv,text/plain,*/*" : "application/json",
             "User-Agent": "Mozilla/5.0 (compatible; AITradeByDarshan/1.0)",
             "Referer": source.exchange === "NSE" ? "https://www.niftyindices.com/" : "https://www.bseindices.com/"
           }
         });
         if (!sourceResponse.ok) throw new Error("OFFICIAL_CONSTITUENT_SOURCE_HTTP_" + sourceResponse.status);
-        const lastModified = sourceResponse.headers.get("Last-Modified");
-        if (!lastModified || !Number.isFinite(Date.parse(lastModified))) {
-          throw new Error("OFFICIAL_CONSTITUENT_ASOF_NOT_PUBLISHED");
-        }
-        const asOf = new Date(lastModified).toISOString();
-        if (Date.now() - Date.parse(asOf) > 45 * 86400000 || Date.parse(asOf) > Date.now() + 86400000) {
-          throw new Error("OFFICIAL_CONSTITUENT_FILE_STALE");
-        }
         const body = await sourceResponse.text();
+        let asOf;
         let members = [];
         if (source.file) {
+          const lastModified = sourceResponse.headers.get("Last-Modified");
+          if (!lastModified || !Number.isFinite(Date.parse(lastModified))) {
+            throw new Error("OFFICIAL_CONSTITUENT_ASOF_NOT_PUBLISHED");
+          }
+          asOf = new Date(lastModified).toISOString();
+          if (Date.now() - Date.parse(asOf) > 45 * 86400000 || Date.parse(asOf) > Date.now() + 86400000) {
+            throw new Error("OFFICIAL_CONSTITUENT_FILE_STALE");
+          }
           const rows = parseCsvRows(body);
           members = rows.map(row => ({
             symbol: String(row.symbol || row.tradingsymbol || "").trim().toUpperCase()
           })).filter(row => row.symbol);
         } else {
-          if (!/BANKEX/i.test(body) && indexId === "BANKEX") throw new Error("BSE_BANKEX_INDEX_ID_NOT_VERIFIED");
-          const rows = parseBseConstituents(body);
-          members = rows.map(row => ({ symbol: row.scripCode, scripCode: row.scripCode }));
+          const parsed = parseBseConstituents(body, source.bseIndexCode);
+          if (!parsed.valid) throw new Error(parsed.reason || "BSE_CONSTITUENT_DATA_INVALID");
+          asOf = parsed.asOf;
+          if (Date.now() - Date.parse(asOf) > 100 * 86400000 || Date.parse(asOf) > Date.now() + 86400000) {
+            throw new Error("BSE_OFFICIAL_CONSTITUENT_DATA_STALE");
+          }
+          members = parsed.rows.map(row => ({ symbol: row.scripCode, scripCode: row.scripCode }));
         }
         if (members.length < 5 || members.length > 100) throw new Error("OFFICIAL_CONSTITUENT_LIST_INVALID");
         const masterRows = await loadExchangeInstrumentMaster(source.exchange);
