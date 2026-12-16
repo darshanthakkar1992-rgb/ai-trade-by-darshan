@@ -235,6 +235,33 @@ async function inspectBseDiscovery() {
     }
   }
   if (!page) return;
+  // The Angular bundle declares ASIA_APIUrl as the site origin plus /AsiaIndexAPI.
+  // Query the exact routes referenced by the official BSE Indices frontend.
+  const bseApiBase = new URL("/AsiaIndexAPI", page.finalUrl).href;
+  for (const route of ["/api/AsiaIndexList/w", "/api/Codewise_Indices/w?code=16"]) {
+    const url = bseApiBase + route;
+    try {
+      const result = await fetchText(url);
+      let parsed = null;
+      try { parsed = JSON.parse(result.body); } catch {}
+      const payloadTable = parsed?.Table || parsed?.table || parsed?.data?.Table || parsed?.data?.table || [];
+      const matchingIndexes = Array.isArray(payloadTable)
+        ? payloadTable.filter(row => /BANKEX|SENSEX/i.test(JSON.stringify(row)))
+        : [];
+      console.log("BSE OFFICIAL API RESPONSE:", JSON.stringify({
+        url, status: result.status, finalUrl: result.finalUrl,
+        contentType: result.contentType || null,
+        bytes: result.body.length,
+        rootKeys: parsed && typeof parsed === "object" ? Object.keys(parsed) : [],
+        tableCount: Array.isArray(payloadTable) ? payloadTable.length : null,
+        matchingIndexes: matchingIndexes.slice(0, 20),
+        preview: result.body.slice(0, 900).replace(/\\s+/g, " ")
+      }));
+    } catch (error) {
+      console.log("BSE OFFICIAL API ERROR:", url, String(error?.message || error));
+    }
+  }
+
   const scriptSrcs = unique([...page.body.matchAll(/<script\b[^>]*src=["']([^"']+)["']/gi)].map(match => {
     try { return new URL(match[1], page.finalUrl).href; } catch { return null; }
   }));
