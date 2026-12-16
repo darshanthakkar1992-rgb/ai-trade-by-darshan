@@ -98,6 +98,8 @@
       index: String(snapshot.index || "").toUpperCase(),
       exchange,
       source: snapshot.source,
+      weightSource: snapshot.weightSource,
+      weightAsOf: new Date(weightAsOf).toISOString().slice(0, 10),
       asOf: new Date(asOf).toISOString().slice(0, 10),
       constituentCount: memberMap.size,
       totalWeight,
