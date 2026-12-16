@@ -1,6 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const test = require("node:test");
 require("../market-math.js");
 globalThis.MarketMath = {
   ema: (_values, period) => period === 20 ? 101 : 100,
@@ -77,5 +78,18 @@ assert.equal(
   "FUTURES VOLUME NOT READY"
 );
 
+
+test("breadth request failure is isolated and fails closed", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error("simulated network outage"); };
+  try {
+    const result = await globalThis.MultiIndexScanner.fetchBreadth("BANKEX");
+    assert.equal(result.valid, false);
+    assert.equal(result.status, "BREADTH NOT READY");
+    assert.match(result.reason, /BREADTH_REQUEST_FAILED/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
 
 console.log("Multi-index scanner freshness and futures VWAP quality tests passed.");
