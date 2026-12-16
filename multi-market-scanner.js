@@ -5,7 +5,7 @@
   const TIMEFRAMES = [1, 2, 3, 5, 10, 15, 30, 60, 120, 240];
   const API = "https://ai-trade-by-darshan-server.darshanthakkar1992.workers.dev";
   const REFRESH_MS = 5 * 60 * 1000;
-  const CONCURRENCY = 5;
+  const CONCURRENCY = 8;
 
   // Prevent one slow broker/Worker request from freezing the entire 60-feed scan.
   async function fetchWithTimeout(url, options = {}, timeoutMs = 20000) {
