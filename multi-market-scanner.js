@@ -381,6 +381,27 @@
         "/6 directional VWAP confirmations • " + breadthReady +
         "/6 breadth feeds ready • " + candidates + " gated timeframe CE/PE setups";
     }
+    const coverageFields = {
+      BANKNIFTY: ["coverageBankniftyPrice", "coverageBankniftyState"],
+      FINNIFTY: ["coverageFinniftyPrice", "coverageFinniftyState"],
+      MIDCPNIFTY: ["coverageMidcpniftyPrice", "coverageMidcpniftyState"],
+      SENSEX: ["coverageSensexPrice", "coverageSensexState"],
+      BANKEX: ["coverageBankexPrice", "coverageBankexState"]
+    };
+    for (const [index, ids] of Object.entries(coverageFields)) {
+      const priceNode = document.getElementById(ids[0]);
+      const stateNode = document.getElementById(ids[1]);
+      const fiveMinute = results.find(item => item.index === index && item.interval === 5);
+      const valid = fiveMinute &&
+        ["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(fiveMinute.status) &&
+        Number.isFinite(Number(fiveMinute.close));
+      if (priceNode) priceNode.textContent = valid
+        ? Number(fiveMinute.close).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+        : "--";
+      if (stateNode) stateNode.textContent = valid
+        ? "OFFICIAL 5-MIN • " + fiveMinute.status
+        : (fiveMinute?.reason || fiveMinute?.status || "WAITING FOR 5-MINUTE CANDLES");
+    }
     if (!body) return;
     body.replaceChildren();
     for (const item of results) {
