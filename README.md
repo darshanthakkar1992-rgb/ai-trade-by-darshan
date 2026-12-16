@@ -36,6 +36,29 @@ Read-only NIFTY market-data dashboard using Upstox Analytics through a Cloudflar
 - `GET /api/option-chain?underlying=NIFTY&expiry=current_week` — current-week NIFTY option-chain snapshot.
 - `GET /api/market-feed/authorize` — one-time WebSocket authorization URL; never share it.
 
+## Official weighted constituent breadth
+The scanner accepts heavyweight breadth only when the Worker returns `mode: "WEIGHTED_CONSTITUENT"` with verified source provenance, a fresh weight as-of date, an exact match to official constituent membership, complete fresh Upstox quotes, and weights summing to 100% (±0.5%). Membership-only advance/decline remains monitoring data and cannot unlock CE/PE candidates.
+
+The Worker supports an optional Cloudflare Worker variable named `OFFICIAL_INDEX_WEIGHTS_JSON`. Populate it only from an authorized exchange-published export; do not estimate, scrape unofficial sites, or hardcode sample weights. Expected shape:
+
+```json
+{
+  "NIFTY": {
+    "source": "NSE_DATA_INTELLIGENCE_COMPONENT_STOCKS",
+    "asOf": "YYYY-MM-DD",
+    "constituents": [{ "symbol": "EXACT_OFFICIAL_TRADING_SYMBOL", "weight": 0.0 }]
+  },
+  "BANKNIFTY": { "source": "NSE_DATA_INTELLIGENCE_COMPONENT_STOCKS", "asOf": "YYYY-MM-DD", "constituents": [] },
+  "FINNIFTY": { "source": "NSE_DATA_INTELLIGENCE_COMPONENT_STOCKS", "asOf": "YYYY-MM-DD", "constituents": [] },
+  "MIDCPNIFTY": { "source": "NSE_DATA_INTELLIGENCE_COMPONENT_STOCKS", "asOf": "YYYY-MM-DD", "constituents": [] },
+  "SENSEX": { "source": "BSE_OFFICIAL_INDEX_COMPONENT_WEIGHTS", "asOf": "YYYY-MM-DD", "constituents": [] }
+}
+```
+
+Each configured list must exactly match the index's official membership and contain every constituent once. NSE weights are rejected after 45 days; BSE weights after 100 days. BANKEX remains locked until its full official machine-readable membership and weights source is verified. The Worker will not treat a partial top-constituent factsheet as a complete index list.
+
+NSE's public Data Intelligence portal says component weightage is monthly historical data updated on the 5th for the previous month; it is not intraday live weightage. Full ongoing/end-of-day constituent datasets may require a data subscription. Configure the variable only after confirming data rights and the exact index-specific export. Without valid config, breadth remains unweighted monitoring only and BUY CE/PE stays gated.
+
 ## Secrets
 The Upstox Analytics token must remain only in the Cloudflare Worker secret `UPSTOX_ACCESS_TOKEN`. Never commit or share the token.
 
