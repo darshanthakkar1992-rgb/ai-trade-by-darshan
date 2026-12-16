@@ -2196,10 +2196,10 @@ async function refreshOptionChain() {
   optionChainInFlight = true;
   try {
     const fetchExpiry = async expiry => {
-      const response = await fetch(LIVE_API + "/api/index-option-chain?index=NIFTY&expiry=" + encodeURIComponent(expiry), { cache: "no-store" });
+      const response = await fetch(LIVE_API + "/api/option-chain?underlying=NIFTY&expiry=" + encodeURIComponent(expiry), { cache: "no-store" });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || !payload.ok || payload.provider !== "UPSTOX" ||
-          payload.index !== "NIFTY" || !Array.isArray(payload.data) || payload.data.length < 5) {
+          payload.underlying !== "NIFTY" || !Array.isArray(payload.data) || payload.data.length < 5) {
         throw new Error(payload.error || "Invalid NIFTY " + expiry + " option-chain response");
       }
       const receivedAtMs = Date.parse(payload.receivedAt || "");
@@ -2290,7 +2290,8 @@ async function refreshOptionChain() {
     updateLiveAnalysis();
   } catch (error) {
     optionChainSnapshot = null;
-    $("optionChainStatus").textContent = "OPTION CHAIN UNAVAILABLE";
+    const optionError = String(error?.message || error).replace(/[^A-Z0-9 _.-]/gi, " ").slice(0, 54);
+    $("optionChainStatus").textContent = "UNAVAILABLE • " + (optionError || "UPSTREAM DATA NOT READY");
     $("optionChainPcr").textContent = "--";
     $("optionChainCallOi").textContent = "--";
     $("optionChainPutOi").textContent = "--";
