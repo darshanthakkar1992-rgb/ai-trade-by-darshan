@@ -31,7 +31,7 @@ const bullishBreadth = {
   valid: true, mode: "WEIGHTED_CONSTITUENT", status: "BULLISH BREADTH CONFIRM",
   totalWeight: 100, constituentCount: 10, index: "NIFTY", exchange: "NSE",
   source: "NSE_OFFICIAL_CONSTITUENT_FILE",
-  weightSource: "NSE_DATA_INTELLIGENCE_COMPONENT_STOCKS",
+  weightSource: "NSE_INDICES_MONTHLY_REPORT_WEIGHTAGE",
   weightAsOf: new Date().toISOString(),
   receivedAt: new Date().toISOString()
 };
@@ -43,7 +43,7 @@ const bearishBreadth = {
   valid: true, mode: "WEIGHTED_CONSTITUENT", status: "BEARISH BREADTH CONFIRM",
   totalWeight: 100, constituentCount: 10, index: "NIFTY", exchange: "NSE",
   source: "NSE_OFFICIAL_CONSTITUENT_FILE",
-  weightSource: "NSE_DATA_INTELLIGENCE_COMPONENT_STOCKS",
+  weightSource: "NSE_INDICES_MONTHLY_REPORT_WEIGHTAGE",
   weightAsOf: new Date().toISOString(),
   receivedAt: new Date().toISOString()
 };
