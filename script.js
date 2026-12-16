@@ -50,6 +50,10 @@ let liveWs = null;
 let liveWsReconnectTimer = null;
 let liveWsConnected = false;
 let liveWsRetryDelay = 3000;
+let upstoxMarketStatus = null;
+let upstoxMarketExchange = null;
+let upstoxMarketCheckedAt = 0;
+let upstoxMarketStatusTimer = null;
 let lastWsTickAt = 0;
 let lastWsMessageAt = 0;
 let wsMessageCount = 0;
@@ -1795,6 +1799,8 @@ function switchToDemo() {
   lastPaperEntryCandleTime = null;
   if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
   if (liveQuoteTimer) { clearInterval(liveQuoteTimer); liveQuoteTimer = null; }
+  if (upstoxMarketStatusTimer) { clearInterval(upstoxMarketStatusTimer); upstoxMarketStatusTimer = null; }
+  upstoxMarketStatus = null; upstoxMarketExchange = null; upstoxMarketCheckedAt = 0;
   if (optionChainTimer) { clearInterval(optionChainTimer); optionChainTimer = null; }
   if (heavyweightTimer) { clearInterval(heavyweightTimer); heavyweightTimer = null; }
   if (futureCandleTimer) { clearInterval(futureCandleTimer); futureCandleTimer = null; }
@@ -1886,8 +1892,67 @@ function indianMarketSessionStatus(date = new Date()) {
   return NSEMarketCalendar.getStatus(date);
 }
 
+function marketExchangeForIndex(index = indexName) {
+  return ["SENSEX", "BANKEX"].includes(String(index).toUpperCase()) ? "BSE" : "NSE";
+}
+
 function isIndianMarketSession(date = new Date()) {
+  if (isLiveMode) return Boolean(upstoxMarketStatus?.open &&
+    upstoxMarketExchange === marketExchangeForIndex() &&
+    upstoxMarketCheckedAt && Date.now() - upstoxMarketCheckedAt <= 90000);
   return indianMarketSessionStatus(date).open;
+}
+
+async function refreshUpstoxMarketStatus() {
+  if (!isLiveMode) return;
+  const exchange = marketExchangeForIndex();
+  try {
+    const response = await fetch(LIVE_API + "/api/market-status?exchange=" + exchange, { cache: "no-store" });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || payload?.ok !== true || payload.provider !== "UPSTOX" || payload.exchange !== exchange ||
+        typeof payload.open !== "boolean" ||
+        !["NORMAL_OPEN", "NORMAL_CLOSE", "PRE_OPEN_START", "PRE_OPEN_END", "CLOSING_START", "CLOSING_END"].includes(payload.marketStatus)) {
+      throw new Error(payload?.error || "UPSTOX_MARKET_STATUS_INVALID");
+    }
+    const wasOpen = isIndianMarketSession();
+    upstoxMarketStatus = { open: payload.open, status: payload.marketStatus };
+    upstoxMarketExchange = exchange;
+    upstoxMarketCheckedAt = Date.now();
+    if (!payload.open) {
+      liveWsConnected = false;
+      if (liveWsReconnectTimer) { clearTimeout(liveWsReconnectTimer); liveWsReconnectTimer = null; }
+      if (liveWs) { const socket = liveWs; liveWs = null; try { socket.close(1000, "Upstox reports market closed"); } catch (_) {} }
+      if (wsWatchdogTimer) { clearInterval(wsWatchdogTimer); wsWatchdogTimer = null; }
+      $("liveConnectionState").textContent = "UPSTOX • MARKET CLOSED";
+      $("mainDetail").textContent = exchange + " market status from Upstox: " + payload.marketStatus + ". WebSocket stopped; historical candles remain available.";
+      $("modeStatus").textContent = "UPSTOX ANALYTICS • MARKET CLOSED";
+      $("modeStatus").className = "mode-status live";
+      $("chartStatus").textContent = "HISTORICAL CANDLES ONLY";
+      $("dataSourceStatus").textContent = "UPSTOX • MARKET CLOSED";
+      $("ceStatus").textContent = "WAIT • MARKET CLOSED";
+      $("peStatus").textContent = "WAIT • MARKET CLOSED";
+      return;
+    }
+    $("liveConnectionState").textContent = "UPSTOX • MARKET OPEN • CHECKING FEEDS";
+    $("mainDetail").textContent = exchange + " market status confirmed OPEN by Upstox. Waiting for fresh market data and strategy confirmations.";
+    if (!wasOpen || !liveWs || liveWs.readyState === WebSocket.CLOSED) {
+      if (indexName === "NIFTY") {
+        connectUpstoxWebSocket(); refreshLiveQuote(); refreshNiftyFutureCandles(); refreshOptionChain(); refreshHeavyweights();
+      }
+    }
+  } catch (error) {
+    upstoxMarketStatus = null; upstoxMarketExchange = exchange; upstoxMarketCheckedAt = 0; liveWsConnected = false;
+    if (liveWsReconnectTimer) { clearTimeout(liveWsReconnectTimer); liveWsReconnectTimer = null; }
+    if (liveWs) { const socket = liveWs; liveWs = null; try { socket.close(1000, "Upstox market status unavailable"); } catch (_) {} }
+    if (wsWatchdogTimer) { clearInterval(wsWatchdogTimer); wsWatchdogTimer = null; }
+    $("liveConnectionState").textContent = "UPSTOX STATUS UNAVAILABLE";
+    $("mainDetail").textContent = "Cannot verify " + exchange + " market status from Upstox. Live connection and signals are paused (fail-closed). " + String(error?.message || error).slice(0, 120);
+    $("modeStatus").textContent = "UPSTOX ANALYTICS • STATUS UNKNOWN";
+    $("chartStatus").textContent = "LIVE DATA PAUSED";
+    $("dataSourceStatus").textContent = "UPSTOX • STATUS UNKNOWN";
+    $("ceStatus").textContent = "WAIT • STATUS UNKNOWN";
+    $("peStatus").textContent = "WAIT • STATUS UNKNOWN";
+  }
 }
 
 
@@ -2606,6 +2671,11 @@ function switchToLive() {
   if (tests) tests.hidden = true;
   $("dataSourceStatus").textContent = "UPSTOX ANALYTICS • CONNECTING";
   $("chartStatus").textContent = "CONNECTING";
+  $("liveConnectionState").textContent = "CHECKING UPSTOX MARKET STATUS";
+  upstoxMarketStatus = null; upstoxMarketExchange = marketExchangeForIndex(); upstoxMarketCheckedAt = 0;
+  refreshUpstoxMarketStatus();
+  if (upstoxMarketStatusTimer) clearInterval(upstoxMarketStatusTimer);
+  upstoxMarketStatusTimer = setInterval(refreshUpstoxMarketStatus, 30000);
   futureCandles = [];
   futureFeedConnected = false;
   futureFeedError = null;
@@ -2615,12 +2685,9 @@ function switchToLive() {
   futureCandleTotalCount = 0;
   futureVolumeCandleCount = 0;
   refreshLiveCandles();
-  if (indexName === "NIFTY") {
-    refreshNiftyFutureCandles();
-    refreshLiveQuote();
-    connectUpstoxWebSocket();
-    refreshOptionChain();
-    refreshHeavyweights();
+  // WebSocket and live analytics are enabled only after Upstox confirms NORMAL_OPEN.
+  if (isIndianMarketSession() && indexName === "NIFTY") {
+    refreshNiftyFutureCandles(); refreshLiveQuote(); connectUpstoxWebSocket(); refreshOptionChain(); refreshHeavyweights();
   }
   if (heavyweightTimer) clearInterval(heavyweightTimer);
   heavyweightTimer = setInterval(() => { if (indexName === "NIFTY") refreshHeavyweights(); }, 30000);
