@@ -2159,10 +2159,32 @@ async function refreshNiftyFutureCandles() {
   futureCandleInFlight = true;
   try {
     const response = await fetch(LIVE_API + "/api/nifty-future-candles?interval=5", { cache: "no-store" });
-    const payload = await response.json().catch(() => ({}));
-    const rows = payload?.data?.data?.candles;
-    if (!response.ok || !payload.ok || payload.provider !== "UPSTOX" || !Array.isArray(rows)) {
-      throw new Error(payload?.details || payload?.error || "Invalid NIFTY Futures response");
+    const contentType = response.headers.get("content-type") || "unknown";
+    const rawResponse = await response.text();
+    let payload = {};
+    try {
+      payload = rawResponse ? JSON.parse(rawResponse) : {};
+    } catch {
+      const preview = rawResponse.trim().slice(0, 45).replace(/\\s+/g, " ");
+      throw new Error("HTTP " + response.status + " • NON_JSON_" + contentType + (preview ? " • " + preview : ""));
+    }
+    const rows = payload?.data?.data?.candles ?? payload?.data?.candles;
+    if (!response.ok) {
+      const details = payload?.details;
+      const detailText = typeof details === "string" ? details :
+        details?.errors?.[0]?.message || details?.message || payload?.message || payload?.error || "API_REQUEST_FAILED";
+      throw new Error("HTTP " + response.status + " • " + String(detailText).slice(0, 65));
+    }
+    if (payload?.ok !== true) {
+      throw new Error("API_OK_FALSE • " + String(payload?.error || payload?.message || "response flag missing").slice(0, 55));
+    }
+    if (payload?.provider !== "UPSTOX") {
+      throw new Error("PROVIDER_MISMATCH • " + String(payload?.provider || "missing").slice(0, 35));
+    }
+    if (!Array.isArray(rows)) {
+      const rootKeys = Object.keys(payload || {}).slice(0, 7).join(",");
+      const dataKeys = Object.keys(payload?.data || {}).slice(0, 7).join(",");
+      throw new Error("CANDLE_SCHEMA_MISSING • root[" + rootKeys + "] data[" + dataKeys + "]");
     }
     const responseTime = Date.parse(payload.receivedAt || "");
     if (!Number.isFinite(responseTime) || Date.now() - responseTime > 120000 || responseTime - Date.now() > 30000) {
