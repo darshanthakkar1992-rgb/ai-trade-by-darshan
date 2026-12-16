@@ -35,3 +35,21 @@ test("WebSocket does not connect or retry outside the Indian market session", ()
 test("WebSocket reconnect timer prevents overlapping retry attempts", () => {
   assert.match(script, /if \(liveWsReconnectTimer\) return;[\s\S]*?liveWs\.readyState/);
 });
+
+
+test("intraday Upstox polling starts only after a fresh verified NORMAL_OPEN status", () => {
+  assert.match(script, /function startIntradayLivePolling\(\) \{[\s\S]*?!isIndianMarketSession\(\)/);
+  assert.match(script, /async function refreshOptionChain\(\) \{[\s\S]*?!isIndianMarketSession\(\)/);
+  assert.match(script, /async function refreshHeavyweights\(\) \{[\s\S]*?!isIndianMarketSession\(\)/);
+  assert.match(script, /function hasFreshUpstoxMarketStatus\(now = Date\.now\(\)\)/);
+});
+
+test("Upstox market close stops scanner and all intraday polling timers", () => {
+  assert.match(script, /if \(!payload\.open\) \{[\s\S]*?stopIntradayLivePolling\(\)[\s\S]*?MultiIndexScanner\.stop\(\)/);
+  assert.match(script, /function stopIntradayLivePolling\(\)[\s\S]*?liveQuoteTimer = futureCandleTimer = optionChainTimer = heavyweightTimer = null/);
+});
+
+test("paper signal entry is blocked when Upstox status is closed, stale, or unknown", () => {
+  assert.match(script, /if \(!isIndianMarketSession\(new Date\(now\)\)\) \{[\s\S]*?UPSTOX STATUS UNKNOWN[\s\S]*?NO NEW PAPER ENTRY/);
+  assert.match(script, /function updateScenarioStatus\(\) \{[\s\S]*?if \(!isIndianMarketSession\(\)\)/);
+});
