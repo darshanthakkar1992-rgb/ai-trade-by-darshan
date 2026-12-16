@@ -1,8 +1,8 @@
 "use strict";
 
-const fs = require("node:fs");
-const worker = fs.readFileSync("cloudflare/worker.js", "utf8");
-const wrangler = fs.readFileSync("cloudflare/wrangler.toml", "utf8");
+import { readFileSync } from "node:fs";
+const worker = readFileSync("cloudflare/worker.js", "utf8");
+const wrangler = readFileSync("cloudflare/wrangler.toml", "utf8");
 
 const requiredWorkerMarkers = [
   "export class LoginRateLimiter",
