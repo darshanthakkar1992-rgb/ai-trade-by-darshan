@@ -131,7 +131,7 @@ async function inspectNseMidcapPage() {
   const url = "https://www.niftyindices.com/indices/equity/broad-based-indices/nifty-midcap-select-index";
   try {
     const page = await fetchText(url);
-    const anchors = [...page.body.matchAll(/<a\\b[^>]*>[\\s\\S]*?<\\/a>/gi)]
+    const anchors = [...page.body.matchAll(/<a\b[^>]*>[\s\S]*?<\/a>/gi)]
       .map(match => match[0])
       .filter(anchor => /constituent|download|\.csv/i.test(anchor));
     const scripts = unique([...page.body.matchAll(/<script\\b[^>]*src=["']([^"']+)["']/gi)].map(match => {
