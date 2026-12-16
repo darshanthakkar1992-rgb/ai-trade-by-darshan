@@ -1,6 +1,10 @@
 "use strict";
 
 import { inflateRawSync } from "node:zlib";
+import { execFileSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const URLS = [
   "https://niftyindices.com/reports/monthly-reports",
@@ -105,16 +109,28 @@ async function inspectNse() {
         name: file.name, bytes: file.data.length
       }))));
       for (const file of files) {
-        const text = file.data.toString("utf8");
-        const lines = text.split(/\r?\n/).filter(Boolean);
-        const requestedIndexes = ["NIFTY 50", "NIFTY BANK", "NIFTY FINANCIAL SERVICES", "NIFTY MIDCAP SELECT"];
-        console.log("NSE WEIGHT FILE CONTENT:", JSON.stringify({
-          name: file.name,
-          bytes: file.data.length,
-          preview: lines.slice(0, 8).map(line => line.slice(0, 260)),
-          indexNameMatches: requestedIndexes.filter(name => text.toUpperCase().includes(name)),
-          hasSymbolAndWeightColumns: /symbol|trading.?symbol/i.test(text) && /weight/i.test(text)
-        }));
+        if (!/^(NIFTY_50|NIFTY_Bank|NIFTY_Financial_Services|NIFTY_Midcap_Select)_Nov2026\.pdf$/i.test(file.name)) continue;
+        const pdfPath = join(tmpdir(), file.name);
+        writeFileSync(pdfPath, file.data);
+        try {
+          const pageInfo = execFileSync("pdfinfo", [pdfPath], {
+            encoding: "utf8", timeout: 20000
+          });
+          const pageCount = Number(pageInfo.match(/^Pages:\s+(\d+)/m)?.[1] || 0);
+          const extracted = execFileSync("pdftotext", ["-layout", pdfPath, "-"], {
+            encoding: "utf8", timeout: 30000
+          });
+          const textLines = extracted.split(/\r?\n/).map(line => line.trimEnd()).filter(line => line.trim());
+          console.log("NSE INDEX WEIGHT PDF TEXT:", JSON.stringify({
+            name: file.name, pageCount,
+            firstRows: textLines.slice(0, 100),
+            lineCount: textLines.length
+          }));
+        } catch (error) {
+          console.log("NSE PDF TEXT EXTRACTION FAILED:", JSON.stringify({
+            name: file.name, error: String(error?.message || error).slice(0, 400)
+          }));
+        }
       }
     }
   } else {
@@ -191,6 +207,18 @@ async function inspectBseDiscovery() {
       const result = await fetchText(src);
       if (result.status !== 200) continue;
       const text = result.body;
+      const baseMatches = [...text.matchAll(/ASIA_APIUrl\\s*[:=]\\s*["'`]([^"'`]+)["'`]/gi)]
+        .slice(0, 10).map(match => match[1]);
+      if (baseMatches.length) console.log("BSE API BASE CANDIDATES:", JSON.stringify({ src, baseMatches }));
+      const apiMatches = [...text.matchAll(/["'`](\\/api\\/[A-Za-z0-9_/?=&.-]+)["'`]/gi)]
+        .slice(0, 80).map(match => match[1]);
+      if (apiMatches.length) console.log("BSE API ROUTE CANDIDATES:", JSON.stringify({ src, apiMatches }));
+      for (const term of ["constituents", "Full Constituents", "BANKEX", "GetIndex"]) {
+        const at = text.toLowerCase().indexOf(term.toLowerCase());
+        if (at >= 0) console.log("BSE SOURCE SNIPPET:", JSON.stringify({
+          src, term, snippet: text.slice(Math.max(0, at - 400), at + 900)
+        }));
+      }
       const regex = /BANKEX|constituents|indices-details|api\//ig;
       const fragments = [];
       for (const match of text.matchAll(regex)) {
