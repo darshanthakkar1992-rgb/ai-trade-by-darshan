@@ -96,4 +96,13 @@ test("breadth request failure is isolated and fails closed", async () => {
   }
 });
 
+const gatedSummary = globalThis.MultiIndexScanner.countGatedSetups([
+  { index: "NIFTY", interval: 5, signalStatus: "GATED • CE SETUP" },
+  { index: "BANKNIFTY", interval: 5, signalStatus: "GATED • PE SETUP" },
+  { index: "FINNIFTY", interval: 5, signalStatus: "WAIT • OFFICIAL BREADTH MISSING" },
+  { index: "SENSEX", interval: 10, signalStatus: "GATED • CE SETUP" },
+  { index: "BANKEX", interval: 5, signalStatus: "PRELIMINARY • BUY PE" }
+]);
+assert.equal(gatedSummary, 2, "Summary counts only current gated 5-minute CE/PE setups");
+
 console.log("Multi-index scanner freshness and futures VWAP quality tests passed.");
