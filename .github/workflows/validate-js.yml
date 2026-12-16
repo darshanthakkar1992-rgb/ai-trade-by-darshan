@@ -101,5 +101,5 @@ jobs:
           sudo apt-get install -y poppler-utils
       - name: Inspect official exchange weight-source links
         run: node scripts/inspect-official-weight-sources.mjs
-      - name: Smoke-test deployed live Worker endpoints
+      - name: Verify deployed private Worker authentication gate
         run: node tests/worker-live-smoke.mjs
