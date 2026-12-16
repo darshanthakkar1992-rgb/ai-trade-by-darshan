@@ -149,15 +149,57 @@ async function inspectNse() {
 }
 
 async function inspectBseDiscovery() {
+  let page = null;
   for (const url of URLS.slice(2)) {
     try {
       const result = await fetchText(url);
       console.log("BSE DISCOVERY RESOURCE:", JSON.stringify({
         url, status: result.status, finalUrl: result.finalUrl, bytes: result.body.length,
-        excerpt: result.body.slice(0, 2400).replace(/\s+/g, " ")
+        excerpt: result.body.slice(0, 1800).replace(/\\s+/g, " ")
       }));
+      if (!page && result.body.includes("<html")) page = result;
     } catch (error) {
       console.log("BSE DISCOVERY ERROR:", url, String(error?.message || error));
+    }
+  }
+  if (!page) return;
+  const scriptSrcs = unique([...page.body.matchAll(/<script\\b[^>]*src=["']([^"']+)["']/gi)].map(match => {
+    try { return new URL(match[1], page.finalUrl).href; } catch { return null; }
+  }));
+  console.log("BSE SCRIPT SOURCES:", JSON.stringify(scriptSrcs));
+  for (const code of [12, 16, 161]) {
+    for (const kind of ["constituents", "indices-details"]) {
+      const url = "https://www.bseindices.com/" + kind + "/code/" + code;
+      try {
+        const result = await fetchText(url);
+        const body = result.body;
+        console.log("BSE CANDIDATE ROUTE:", JSON.stringify({
+          url, status: result.status,
+          title: body.match(/<title[^>]*>(.*?)<\\/title>/i)?.[1] || "",
+          containsBankex: /BANKEX/i.test(body),
+          containsKnownBankMembers: ["HDFC BANK", "ICICI BANK", "BANK OF BARODA"].filter(name => body.toUpperCase().includes(name)),
+          bytes: body.length
+        }));
+      } catch (error) {
+        console.log("BSE CANDIDATE ERROR:", url, String(error?.message || error));
+      }
+    }
+  }
+  for (const src of scriptSrcs) {
+    if (!/bseindices\\.com/i.test(src)) continue;
+    try {
+      const result = await fetchText(src);
+      if (result.status !== 200) continue;
+      const text = result.body;
+      const regex = /BANKEX|constituents|indices-details|api\\//ig;
+      const fragments = [];
+      for (const match of text.matchAll(regex)) {
+        fragments.push(text.slice(Math.max(0, match.index - 150), Math.min(text.length, match.index + 360)).replace(/\\s+/g, " "));
+        if (fragments.length >= 12) break;
+      }
+      if (fragments.length) console.log("BSE SCRIPT MATCHES:", JSON.stringify({ src, bytes: text.length, fragments }));
+    } catch (error) {
+      console.log("BSE SCRIPT FETCH ERROR:", src, String(error?.message || error));
     }
   }
 }
