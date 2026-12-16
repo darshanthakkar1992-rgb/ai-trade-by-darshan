@@ -215,6 +215,9 @@
       add("Option-chain OI / PCR snapshot missing or stale");
     } else if (last && Math.abs(oi.spot - last.close) / last.close > 0.005) {
       add("Option-chain spot reference does not match NIFTY spot");
+    } else if (!Array.isArray(oi.comparedExpiries) || oi.comparedExpiries.length < 2 ||
+        new Set(oi.comparedExpiries).size < 2) {
+      add("Current + next expiry comparison incomplete");
     }
     const heavyweightTime = hw ? Date.parse(hw.receivedAt || "") : NaN;
     if (!hw || hw.available !== true || !Number.isFinite(heavyweightTime) ||
