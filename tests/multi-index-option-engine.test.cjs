@@ -28,7 +28,8 @@ function makeChain(side = "BULLISH") {
 
 const bullishChain = makeChain("BULLISH");
 const bullishBreadth = {
-  valid: true, status: "BULLISH BREADTH CONFIRM", index: "NIFTY", exchange: "NSE",
+  valid: true, mode: "WEIGHTED_CONSTITUENT", status: "BULLISH BREADTH CONFIRM",
+  totalWeight: 100, constituentCount: 10, index: "NIFTY", exchange: "NSE",
   source: "NSE_OFFICIAL_CONSTITUENT_FILE", receivedAt: new Date().toISOString()
 };
 const unweightedBreadth = {
@@ -36,7 +37,8 @@ const unweightedBreadth = {
   index: "NIFTY", exchange: "NSE", source: "NSE_OFFICIAL_CONSTITUENT_FILE", receivedAt: new Date().toISOString()
 };
 const bearishBreadth = {
-  valid: true, status: "BEARISH BREADTH CONFIRM", index: "NIFTY", exchange: "NSE",
+  valid: true, mode: "WEIGHTED_CONSTITUENT", status: "BEARISH BREADTH CONFIRM",
+  totalWeight: 100, constituentCount: 10, index: "NIFTY", exchange: "NSE",
   source: "NSE_OFFICIAL_CONSTITUENT_FILE", receivedAt: new Date().toISOString()
 };
 // Keep the deterministic fixture clock aligned with its quote timestamp.
