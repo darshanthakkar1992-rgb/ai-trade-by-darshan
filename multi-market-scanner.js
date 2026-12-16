@@ -146,21 +146,28 @@
   }
 
   async function fetchBreadth(index) {
-    const response = await fetch(API + "/api/index-breadth?index=" + encodeURIComponent(index), { cache: "no-store" });
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok || payload?.ok !== true || payload.provider !== "UPSTOX" ||
-        payload.index !== index || payload.mode !== "UNWEIGHTED_ADVANCE_DECLINE" ||
-        !Array.isArray(payload.constituents) || !Array.isArray(payload.quotes)) {
-      return { valid: false, status: "BREADTH NOT READY", reason: payload.details || payload.error || "BREADTH_FEED_UNAVAILABLE" };
+    try {
+      const response = await fetch(API + "/api/index-breadth?index=" + encodeURIComponent(index), { cache: "no-store" });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || payload?.ok !== true || payload.provider !== "UPSTOX" ||
+          payload.index !== index || payload.mode !== "UNWEIGHTED_ADVANCE_DECLINE" ||
+          !Array.isArray(payload.constituents) || !Array.isArray(payload.quotes)) {
+        return { valid: false, status: "BREADTH NOT READY", reason: payload.details || payload.error || "BREADTH_FEED_UNAVAILABLE" };
+      }
+      const evaluated = root.MultiIndexBreadth?.evaluateAdvanceDecline({
+        index, exchange: payload.exchange, source: payload.source,
+        asOf: payload.asOf, receivedAt: payload.receivedAt,
+        constituents: payload.constituents, quotes: payload.quotes
+      });
+      return evaluated?.valid ? evaluated : {
+        valid: false, status: "BREADTH NOT READY", reason: evaluated?.reason || "BREADTH_VALIDATION_FAILED"
+      };
+    } catch (error) {
+      return {
+        valid: false, status: "BREADTH NOT READY",
+        reason: "BREADTH_REQUEST_FAILED: " + String(error?.message || error).slice(0, 100)
+      };
     }
-    const evaluated = root.MultiIndexBreadth?.evaluateAdvanceDecline({
-      index, exchange: payload.exchange, source: payload.source,
-      asOf: payload.asOf, receivedAt: payload.receivedAt,
-      constituents: payload.constituents, quotes: payload.quotes
-    });
-    return evaluated?.valid ? evaluated : {
-      valid: false, status: "BREADTH NOT READY", reason: evaluated?.reason || "BREADTH_VALIDATION_FAILED"
-    };
   }
 
   async function fetchOptionExpiry(index, expiry, expectedSpot) {
