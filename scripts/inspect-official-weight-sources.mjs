@@ -121,10 +121,22 @@ async function inspectNse() {
             encoding: "utf8", timeout: 30000
           });
           const textLines = extracted.split(/\r?\n/).map(line => line.trimEnd()).filter(line => line.trim());
-          console.log("NSE INDEX WEIGHT PDF TEXT:", JSON.stringify({
-            name: file.name, pageCount,
-            firstRows: textLines.slice(0, 100),
-            lineCount: textLines.length
+          const weights = [];
+          for (const line of textLines) {
+            const leading = line.length - line.trimStart().length;
+            if (leading > 14) continue;
+            const symbol = line.trimStart().match(/^([A-Z][A-Z0-9&.\-]{1,19})\b/)?.[1];
+            const weightText = line.trimEnd().match(/([0-9]{1,3}(?:\.[0-9]{1,4})?)\s*$/)?.[1];
+            if (!symbol || symbol === "Symbol" || !weightText) continue;
+            const weight = Number(weightText);
+            if (!Number.isFinite(weight) || weight <= 0 || weight > 100) continue;
+            if (weights.some(row => row.symbol === symbol)) continue;
+            weights.push({ symbol, weight });
+          }
+          console.log("NSE INDEX WEIGHT PDF SUMMARY:", JSON.stringify({
+            name: file.name, pageCount, constituentCount: weights.length,
+            totalWeight: Number(weights.reduce((sum, row) => sum + row.weight, 0).toFixed(4)),
+            weights
           }));
         } catch (error) {
           console.log("NSE PDF TEXT EXTRACTION FAILED:", JSON.stringify({
