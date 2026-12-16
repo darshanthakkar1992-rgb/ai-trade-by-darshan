@@ -57,7 +57,11 @@
     const allowedBreadthSources = breadth?.exchange === "NSE"
       ? breadth?.source === "NSE_OFFICIAL_CONSTITUENT_FILE"
       : breadth?.exchange === "BSE" && breadth?.source === "BSE_OFFICIAL_CONSTITUENT_FILE";
-    const weightedMode = breadth?.status === expectedWeightedBreadth;
+    const weightedMode = breadth?.mode === "WEIGHTED_CONSTITUENT" &&
+      breadth?.status === expectedWeightedBreadth &&
+      Number.isFinite(Number(breadth?.totalWeight)) &&
+      Math.abs(Number(breadth.totalWeight) - 100) <= 0.5 &&
+      Number(breadth?.constituentCount) >= 5;
     // Heavyweight confirmation requires verified constituent weights; unweighted breadth is never enough.
     if (!breadth?.valid || !weightedMode || !allowedBreadthSources ||
         !Number.isFinite(breadthReceivedAt) || Date.now() - breadthReceivedAt > 60000 ||
