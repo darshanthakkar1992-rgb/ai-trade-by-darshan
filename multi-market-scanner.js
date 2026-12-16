@@ -98,7 +98,8 @@
     const bearish = close < e20 && e20 < e50 && rsi <= 48 && macd.hist < 0 && adx >= 15;
     return {
       bias: bullish ? "BULLISH BIAS" : bearish ? "BEARISH BIAS" : "SIDEWAYS / MIXED",
-      rsi: Number(rsi.toFixed(1)), close, count: bars.length, lastCandleAt, excludedSessionCandles
+      rsi: Number(rsi.toFixed(1)), close, count: bars.length, lastCandleAt,
+      excludedSessionCandles, candles: bars
     };
   }
 
@@ -122,7 +123,7 @@
       index, interval, status: result.bias, rsi: result.rsi, close: result.close,
       candleCount: result.count, lastCandleAt: result.lastCandleAt,
       excludedSessionCandles: result.excludedSessionCandles || 0,
-      candles: payload.data.data.candles, instrumentKey: payload.instrumentKey,
+      candles: result.candles || [], instrumentKey: payload.instrumentKey,
       receivedAt: payload.receivedAt, reason: null
     };
   }
