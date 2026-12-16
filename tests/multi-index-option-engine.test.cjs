@@ -80,8 +80,8 @@ const unweightedPass = globalThis.MultiIndexOptionEngine.evaluate({
   priceAction: { valid: true, side: "BULLISH", level: 25420, entry: 25450, stopLoss: 25350, target: 25600, riskPct: 0.39, rewardRisk: 1.5 },
   chains: [bullishChain]
 });
-assert.equal(unweightedPass.action, "PRELIMINARY_CANDIDATE", JSON.stringify(unweightedPass));
-assert.match(unweightedPass.reason, /UNWEIGHTED ADVANCE\/DECLINE/);
+assert.equal(unweightedPass.action, "WAIT", JSON.stringify(unweightedPass));
+assert.equal(unweightedPass.reason, "OFFICIAL_CONSTITUENT_BREADTH_MISSING_STALE_OR_CONFLICTING");
 const oppositeUnweighted = { ...unweightedBreadth, status: "BEARISH ADVANCE/DECLINE BREADTH" };
 assert.equal(globalThis.MultiIndexOptionEngine.evaluate({
   technical: { status: "BULLISH BIAS", index: "NIFTY" }, breadth: oppositeUnweighted,
