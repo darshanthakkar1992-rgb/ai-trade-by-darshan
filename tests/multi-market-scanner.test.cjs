@@ -179,6 +179,19 @@ const missingHigherTimeframe = globalThis.MultiIndexScanner.evaluateMultiTimefra
 assert.equal(missingHigherTimeframe.valid, false);
 assert.equal(missingHigherTimeframe.reason, "30M_DATA_NOT_READY");
 
+const feedFailure = globalThis.MultiIndexScanner.formatCandleFailure({
+  error: "INDEX_CANDLE_UPSTREAM_FAILED",
+  historicalStatus: 400,
+  intradayStatus: 200,
+  historicalError: "Invalid interval",
+  intradayError: "Request rejected"
+}, { status: 502 });
+assert.match(feedFailure, /HTTP 502/);
+assert.match(feedFailure, /HIST 400/);
+assert.match(feedFailure, /INTRADAY 200/);
+assert.match(feedFailure, /Invalid interval/);
+assert.match(feedFailure, /Request rejected/);
+
 const unavailableRows = globalThis.MultiIndexScanner.makeUnavailableRows("TEST_SCAN_FAILED");
 assert.equal(unavailableRows.length, 60);
 assert.ok(unavailableRows.every(row => row.status === "DATA NOT READY"));
