@@ -2299,8 +2299,7 @@ function switchToLive() {
   lastPaperEntryCandleTime = null;
   restorePaperState();
   isLiveMode = true;
-  indexName = "NIFTY";
-  timeframeMinutes = 5;
+  // Preserve the index and timeframe selected by the user when entering live mode.
   updateLiveScopeControls();
   stopDemoTimer();
   if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
