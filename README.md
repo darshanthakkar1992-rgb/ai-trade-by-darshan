@@ -15,6 +15,12 @@ Read-only market-data dashboard and multi-index scanner using Upstox Analytics t
 - Multi-timeframe entry plans must remain within 0.5% of the current 5-minute spot reference. This prevents a completed but older higher-timeframe candle from creating a stale option entry plan.
 - Scanner rows marked `GATED • CE SETUP` / `GATED • PE SETUP` are filtered paper-only candidates, not broker orders or guaranteed trade instructions.
 
+## Private access requirement
+- Upstox market data in this project is for the account holder's own private use. It must not be displayed to other users of a website/app, including a free paper-trading or educational platform. The public GitHub Pages URL is now only a static source entry and redirects to the private Worker-hosted app.
+- The Worker fails closed with `ACCESS_REQUIRED` unless Cloudflare Access has authenticated the request. The Worker also serves the dashboard assets from the same `workers.dev` origin so browser API calls stay same-origin after sign-in.
+- Required Cloudflare action: Workers & Pages → `ai-trade-by-darshan-server` → Access → Protect this Worker behind Access → All traffic. Set the allow policy to the owner's own verified email only. Do not allow public or shared-user access to Upstox data. Cloudflare documents Worker-level Access for `workers.dev` URLs and `ctx.access` identity checks.
+- GitHub Actions has no end-user Access session; the live smoke test now verifies that anonymous API requests are blocked. Authenticated live-feed testing must be performed from the owner's signed-in browser session.
+
 ## Data-quality safeguards
 - Live Spot candles, Futures candles, option-chain snapshots and WebSocket ticks are checked for timestamps/freshness.
 - Delayed WebSocket ticks are rejected while the market is open.
