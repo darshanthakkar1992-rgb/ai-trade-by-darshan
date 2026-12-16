@@ -6,6 +6,17 @@
   const API = "https://ai-trade-by-darshan-server.darshanthakkar1992.workers.dev";
   const REFRESH_MS = 5 * 60 * 1000;
   const CONCURRENCY = 5;
+
+  // Prevent one slow broker/Worker request from freezing the entire 60-feed scan.
+  async function fetchWithTimeout(url, options = {}, timeoutMs = 20000) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      return await fetch(url, { ...options, signal: controller.signal });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
   let timer = null;
   let running = false;
   let lastResults = [];
@@ -51,7 +62,7 @@
 
   async function fetchOne(index, interval) {
     const query = new URLSearchParams({ index, interval: String(interval) });
-    const response = await fetch(API + "/api/index-candles?" + query.toString(), { cache: "no-store" });
+    const response = await fetchWithTimeout(API + "/api/index-candles?" + query.toString(), { cache: "no-store" });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok || payload?.ok !== true || payload.provider !== "UPSTOX" ||
         payload.index !== index || Number(payload.interval) !== interval ||
@@ -131,7 +142,7 @@
   async function fetchFutureConfirmation(index, expectedSpot, spotBias) {
     if (!Number.isFinite(expectedSpot) || expectedSpot <= 0 || !spotBias) return "SPOT DATA NOT READY";
     const query = new URLSearchParams({ index, interval: "5" });
-    const response = await fetch(API + "/api/index-futures-candles?" + query.toString(), { cache: "no-store" });
+    const response = await fetchWithTimeout(API + "/api/index-futures-candles?" + query.toString(), { cache: "no-store" });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok || payload?.ok !== true || payload.provider !== "UPSTOX" ||
         payload.index !== index || Number(payload.interval) !== 5 ||
@@ -147,7 +158,7 @@
 
   async function fetchBreadth(index) {
     try {
-      const response = await fetch(API + "/api/index-breadth?index=" + encodeURIComponent(index), { cache: "no-store" });
+      const response = await fetchWithTimeout(API + "/api/index-breadth?index=" + encodeURIComponent(index), { cache: "no-store" });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || payload?.ok !== true || payload.provider !== "UPSTOX" ||
           payload.index !== index || payload.mode !== "UNWEIGHTED_ADVANCE_DECLINE" ||
@@ -172,7 +183,7 @@
 
   async function fetchOptionExpiry(index, expiry, expectedSpot) {
     const query = new URLSearchParams({ index, expiry });
-    const response = await fetch(API + "/api/index-option-chain?" + query.toString(), { cache: "no-store" });
+    const response = await fetchWithTimeout(API + "/api/index-option-chain?" + query.toString(), { cache: "no-store" });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok || payload?.ok !== true || payload.provider !== "UPSTOX" ||
         payload.index !== index || !Array.isArray(payload.data) || payload.data.length < 5) {
