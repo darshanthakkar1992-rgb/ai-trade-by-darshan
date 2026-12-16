@@ -28,7 +28,14 @@ let markers = [];
 let activeSide = null;
 let chartLevels = null;
 
+const ALERTS_STORAGE_KEY = "ai-trade-by-darshan-live-alerts-v1";
 let alertsEnabled = false;
+try {
+  alertsEnabled = localStorage.getItem(ALERTS_STORAGE_KEY) === "true" &&
+    ("Notification" in window) && Notification.permission === "granted";
+} catch (_) {
+  alertsEnabled = false;
+}
 let paused = false;
 let eventLog = [];
 let tickCount = 0;
@@ -681,6 +688,13 @@ function updateLiveAnalysis() {
         (underlyingExit.reason === "MARKET_CLOSE" ? "MARKET_CLOSE" : "UNDERLYING_" + underlyingExit.reason);
       const closed = activePaperTrade;
       recordPaperTrade(closed, { exitPrice: exitQuote, reason, exitTime: new Date(now).toISOString() });
+      const exitAlert = reason === "TARGET" ? "TARGET" :
+        reason === "STOP_LOSS" ? "SL HIT" :
+        reason.includes("EARLY_EXIT") ? "EARLY EXIT" : "PAPER EXIT";
+      sendMarketNotification(exitAlert,
+        "NIFTY " + closed.strikePrice + " " + closed.optionType +
+        " • Exit " + money(exitQuote) + " • Paper only; no order.",
+        "paper-exit-" + closed.instrumentKey + "-" + now);
       activePaperTrade = null;
       persistPaperState();
       renderOptionBuyerCandidate(null, "OPTION PAPER TRADE CLOSED • " + reason, "Closed using the latest valid option bid quote. Paper only.");
@@ -735,6 +749,13 @@ function updateLiveAnalysis() {
         " • SL " + money(closedTrade.stopLoss) +
         " • " + exit.detail + " • Paper only; no order.";
       setDashboardStatus("UPSTOX ANALYTICS", "LIVE 5-MIN SPOT + FUTURES", "PAPER TRADE CLOSED • " + label, "#ffb52e");
+      const exitAlert = exit.reason === "TARGET" ? "TARGET" :
+        exit.reason === "STOP_LOSS" ? "SL HIT" :
+        exit.reason === "EARLY_EXIT" ? "EARLY EXIT" : "PAPER EXIT";
+      sendMarketNotification(exitAlert,
+        "NIFTY " + (bull ? "CALL" : "PUT") +
+        " • Exit " + money(exit.exitPrice) + " • Paper only; no order.",
+        "paper-exit-" + latest.timestamp);
       return;
     }
   }
@@ -823,6 +844,13 @@ function updateLiveAnalysis() {
     };
     lastPaperEntryCandleTime = latest.timestamp;
     persistPaperState();
+    sendMarketNotification("BUY " + selectedOption.optionType,
+      "NIFTY " + selectedOption.strikePrice + " " + selectedOption.optionType +
+      " • Entry " + money(activePaperTrade.entryPremium) +
+      " • Target " + money(activePaperTrade.targetPremium) +
+      " • SL " + money(activePaperTrade.stopLossPremium) +
+      " • " + selectedOption.expiry + " • Paper only; no order.",
+      "paper-entry-" + latest.timestamp);
     const bull = side === "BULLISH";
     const activePrefix = bull ? "ce" : "pe";
     const inactivePrefix = bull ? "pe" : "ce";
@@ -1004,6 +1032,71 @@ function refresh() {
   updateScenarioStatus();
 }
 
+function updateAlertControl() {
+  const state = $("alertState");
+  const button = $("notifyBtn");
+  if (!state || !button) return;
+
+  if (!("Notification" in window)) {
+    alertsEnabled = false;
+    state.textContent = "N/A";
+    button.title = "Browser notifications are not supported here.";
+    return;
+  }
+
+  if (Notification.permission === "denied") {
+    alertsEnabled = false;
+    state.textContent = "BLOCKED";
+    button.title = "Allow notifications for this site in Chrome site settings.";
+    try { localStorage.setItem(ALERTS_STORAGE_KEY, "false"); } catch (_) {}
+    return;
+  }
+
+  if (Notification.permission !== "granted") alertsEnabled = false;
+  state.textContent = alertsEnabled ? "ON" : "OFF";
+  button.title = alertsEnabled
+    ? "Live paper-signal browser alerts are enabled."
+    : "Click to enable browser alerts for confirmed live paper signals.";
+}
+
+function sendMarketNotification(title, body, tag) {
+  if (!alertsEnabled || !("Notification" in window) ||
+      Notification.permission !== "granted") return false;
+
+  const options = {
+    body,
+    icon: "./icon-192.png",
+    badge: "./icon-192.png",
+    tag: tag || "ai-trade-market-alert",
+    renotify: false,
+    timestamp: Date.now(),
+    data: { url: "./" }
+  };
+
+  const fallback = () => {
+    try { new Notification(title, options); }
+    catch (error) { console.warn("Market notification unavailable:", error); }
+  };
+
+  try {
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.ready.then(registration => {
+        if (registration && registration.showNotification) {
+          return registration.showNotification(title, options);
+        }
+        fallback();
+        return undefined;
+      }).catch(fallback);
+    } else {
+      fallback();
+    }
+    return true;
+  } catch (error) {
+    fallback();
+    return false;
+  }
+}
+
 function event(msg, color, detail) {
   if (isLiveMode) return;
 
@@ -1024,15 +1117,7 @@ function event(msg, color, detail) {
 
   refresh();
 
-  if (
-    alertsEnabled &&
-    "Notification" in window &&
-    Notification.permission === "granted"
-  ) {
-    new Notification("AI TRADE — DEMO", {
-      body: shortMessage(msg)
-    });
-  }
+  sendMarketNotification("AI TRADE — DEMO", shortMessage(msg), "demo-" + Date.now());
 }
 
 /* DEMO DISPLAY */
@@ -2596,27 +2681,36 @@ $("settingsBtn")?.addEventListener("click", () => {
 });
 
 $("notifyBtn")?.addEventListener("click", async () => {
-  if (isLiveMode) return;
-
   if (!("Notification" in window)) {
-    $("alertState").textContent = "N/A";
+    updateAlertControl();
+    return;
+  }
+
+  if (Notification.permission === "denied") {
+    updateAlertControl();
     return;
   }
 
   if (Notification.permission === "granted") {
     alertsEnabled = !alertsEnabled;
-  } else if (Notification.permission !== "denied") {
-    alertsEnabled = (await Notification.requestPermission()) === "granted";
+  } else {
+    const permission = await Notification.requestPermission();
+    alertsEnabled = permission === "granted";
   }
 
-  $("alertState").textContent = alertsEnabled ? "ON" : "OFF";
+  try { localStorage.setItem(ALERTS_STORAGE_KEY, alertsEnabled ? "true" : "false"); }
+  catch (_) {}
 
-  event(
-    alertsEnabled ? "Browser alerts enabled" : "Browser alerts disabled",
-    "#159bff",
-    "Browser notification setting."
-  );
+  updateAlertControl();
+
+  if (alertsEnabled) {
+    sendMarketNotification("AI TRADE ALERTS ON",
+      "Confirmed live paper signals and exits will notify while the dashboard is running. No broker orders.",
+      "ai-trade-alerts-enabled");
+  }
 });
+
+document.addEventListener("visibilitychange", updateAlertControl);
 
 
 /* CANDLE COUNTDOWN — updates every second */
@@ -2701,5 +2795,6 @@ setMarketSymbols("SIDEWAYS");
 updateMarket(indicators());
 drawChart();
 refresh();
+updateAlertControl();
 // Open in read-only LIVE mode by default. DEMO is an explicit manual choice.
 switchToLive();
