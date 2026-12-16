@@ -1371,7 +1371,7 @@ function updateIndicatorPanel(x) {
   const futuresStatus = x.futuresStatus || (futureFeedConnected ? "WAITING FOR SPOT ALIGNMENT" : "WAITING FOR FUTURES DATA");
   const closed = isLiveMode && hasFreshUpstoxMarketStatus() && upstoxMarketStatus.open === false;
   setIndicatorText("futureFeedStatus", !isLiveMode ? "DEMO SYNTHETIC VOLUME" :
-    closed ? (futureFeedConnected ? "HISTORICAL • " + futuresStatus : "MARKET CLOSED • HISTORICAL ONLY") :
+    closed ? (futureFeedConnected ? "HISTORICAL • LAST SESSION " + futuresStatus : "MARKET CLOSED • HISTORICAL ONLY") :
     (futureFeedConnected ? "CONNECTED • " + futuresStatus : (futureFeedError ? "ERROR • " + futureFeedError : "WAITING")));
   setIndicatorText("futureFeedInstrument", futureTradingSymbol ? futureTradingSymbol + " • " + (futureInstrumentKey || "") : (futureInstrumentKey || "--"));
   setIndicatorText("futureFeedLastUpdate", futureReceivedAt ? new Date(futureReceivedAt).toLocaleTimeString() : "--");
