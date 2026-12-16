@@ -286,14 +286,15 @@ code{color:#8bd6ff;background:#10243b;padding:2px 5px;border-radius:4px}
 <body>
 <main>
 <h1>AI TRADE BY DARSHAN • Private access required</h1>
-<p>Market data is locked until Cloudflare Access is enabled for this Worker.</p>
+<p>Market data is locked because Cloudflare Zero Trust Access is not enabled yet.</p>
 <ol>
-<li>Open Cloudflare Dashboard → <strong>Workers & Pages</strong>.</li>
-<li>Select <code>ai-trade-by-darshan-server</code> → <strong>Access</strong>.</li>
-<li>Choose <strong>Protect this Worker behind Access</strong> for <strong>All traffic</strong>.</li>
-<li>Allow only your own verified email address. Do not enable public access.</li>
+<li>Open Cloudflare Dashboard → <strong>Zero Trust</strong> and complete the initial Zero Trust setup if prompted.</li>
+<li>Open <strong>Workers & Pages</strong> and select <code>ai-trade-by-darshan-server</code>.</li>
+<li>Open <strong>Access</strong> → <strong>Protect this Worker behind Access</strong>.</li>
+<li>Choose <strong>All traffic</strong> and apply an allow policy for only your own verified email/account. Do not allow public access.</li>
+<li>Return here and sign in with the allowed account.</li>
 </ol>
-<p>After saving the policy, reload this page and sign in with the allowed email.</p>
+<p>Unauthenticated requests remain blocked. Live market data and the dashboard will not unlock until Access is active.</p>
 </main>
 </body>
 </html>`, {
