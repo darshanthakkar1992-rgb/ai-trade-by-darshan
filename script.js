@@ -778,13 +778,15 @@ function updateLiveAnalysis() {
     return;
   }
 
-  if (!isIndianMarketSession(new Date(now))) {
-    $("mainEvent").textContent = "MARKET CLOSED • PAPER ENTRIES PAUSED";
-    $("mainMessage").textContent = "WAIT FOR THE NEXT LIVE SESSION";
-    $("mainDetail").textContent = "No new paper position can open outside NSE market hours. Existing positions are reconciled separately against the final completed session candle.";
-    $("ceStatus").textContent = "WAIT • MARKET CLOSED";
-    $("peStatus").textContent = "WAIT • MARKET CLOSED";
-    setDashboardStatus("UPSTOX ANALYTICS", "MARKET CLOSED", "NO NEW PAPER ENTRY • NO ORDER", "#ffb52e");
+  const sessionStatus = indianMarketSessionStatus(new Date(now));
+  if (!sessionStatus.open) {
+    const calendarPending = ["CALENDAR_NOT_PUBLISHED", "CALENDAR_MODULE_UNAVAILABLE"].includes(sessionStatus.code);
+    $("mainEvent").textContent = calendarPending ? "NSE CALENDAR UPDATE REQUIRED" : "MARKET CLOSED • PAPER ENTRIES PAUSED";
+    $("mainMessage").textContent = calendarPending ? "LIVE SIGNALS PAUSED UNTIL THE OFFICIAL NSE CALENDAR IS LOADED" : "WAIT FOR THE NEXT LIVE SESSION";
+    $("mainDetail").textContent = sessionStatus.reason + ". No new paper position can open; regular-session signals remain disabled.";
+    $("ceStatus").textContent = calendarPending ? "WAIT • NSE CALENDAR PENDING" : "WAIT • MARKET CLOSED";
+    $("peStatus").textContent = calendarPending ? "WAIT • NSE CALENDAR PENDING" : "WAIT • MARKET CLOSED";
+    setDashboardStatus("UPSTOX ANALYTICS", calendarPending ? "NSE CALENDAR PENDING" : "MARKET CLOSED", "NO NEW PAPER ENTRY • NO ORDER", "#ffb52e");
     return;
   }
 
@@ -1873,11 +1875,19 @@ function currentFiveMinuteBucket(date = new Date()) {
   return new Date(Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, minute) - 330 * 60 * 1000);
 }
 
+function indianMarketSessionStatus(date = new Date()) {
+  if (typeof NSEMarketCalendar === "undefined" || typeof NSEMarketCalendar.getStatus !== "function") {
+    return {
+      open: false,
+      code: "CALENDAR_MODULE_UNAVAILABLE",
+      reason: "NSE CALENDAR MODULE UNAVAILABLE • LIVE SIGNALS PAUSED"
+    };
+  }
+  return NSEMarketCalendar.getStatus(date);
+}
+
 function isIndianMarketSession(date = new Date()) {
-  const parts = indiaTimeParts(date);
-  const day = ["Mon", "Tue", "Wed", "Thu", "Fri"].includes(parts.weekday);
-  const minutes = parts.hour * 60 + parts.minute;
-  return day && minutes >= 9 * 60 + 15 && minutes < 15 * 60 + 30;
+  return indianMarketSessionStatus(date).open;
 }
 
 
@@ -1951,8 +1961,12 @@ function updateFromWebSocketTick(ltp, timestamp) {
 
 async function connectUpstoxWebSocket() {
   if (!isLiveMode) return;
-  if (!isIndianMarketSession(new Date())) {
-    $("liveConnectionState").textContent = "MARKET CLOSED • HISTORICAL CANDLES ONLY";
+  const sessionStatus = indianMarketSessionStatus(new Date());
+  if (!sessionStatus.open) {
+    $("liveConnectionState").textContent = sessionStatus.code === "CALENDAR_NOT_PUBLISHED" || sessionStatus.code === "CALENDAR_MODULE_UNAVAILABLE"
+      ? "NSE CALENDAR PENDING • WEBSOCKET PAUSED"
+      : "MARKET CLOSED • HISTORICAL CANDLES ONLY";
+    $("mainDetail").textContent = sessionStatus.reason + ". WebSocket reconnects are disabled outside a verified NSE regular session.";
     return;
   }
   // The reconnect timer owns the next attempt; ignore overlapping poll triggers.
@@ -2807,8 +2821,11 @@ function updateCandleCountdown() {
 
   if (isLiveMode) {
     const now = new Date();
-    if (!isIndianMarketSession(now)) {
-      el.textContent = "MARKET CLOSED";
+    const sessionStatus = indianMarketSessionStatus(now);
+    if (!sessionStatus.open) {
+      el.textContent = sessionStatus.code === "CALENDAR_NOT_PUBLISHED" || sessionStatus.code === "CALENDAR_MODULE_UNAVAILABLE"
+        ? "NSE CALENDAR PENDING"
+        : "MARKET CLOSED";
       return;
     }
     const elapsed = (now.getMinutes() % 5) * 60 + now.getSeconds();
