@@ -61,3 +61,8 @@ test("late asynchronous live responses are ignored after switching out of live m
   assert.match(script, /async function refreshHeavyweights\(\) \{[\s\S]*?if \(!isLiveMode\) return/);
   assert.match(script, /async function refreshOptionChain\(\) \{[\s\S]*?if \(!isLiveMode\) return/);
 });
+
+
+test("closed-market futures status clearly labels retained volume and VWAP as historical", () => {
+  assert.match(script, /closed \? \(futureFeedConnected \? "HISTORICAL • LAST SESSION " \+ futuresStatus/);
+});
