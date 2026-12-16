@@ -70,6 +70,64 @@
     };
   }
 
+  function evaluateFutureVwap(rawCandles, now = Date.now()) {
+    if (!Array.isArray(rawCandles)) return { status: "FUTURES DATA NOT READY" };
+    const dateFormatter = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit"
+    });
+    const today = dateFormatter.format(new Date(now));
+    const sessionStart = Date.parse(today + "T09:15:00+05:30");
+    const sessionEnd = Date.parse(today + "T15:30:00+05:30");
+    const completed = rawCandles.map(row => {
+      const time = Date.parse(row?.[0]);
+      const open = Number(row?.[1]), high = Number(row?.[2]);
+      const low = Number(row?.[3]), close = Number(row?.[4]);
+      const volume = Number(row?.[5]);
+      return { time, open, high, low, close, volume };
+    }).filter(bar =>
+      Number.isFinite(bar.time) && bar.time >= sessionStart && bar.time < sessionEnd &&
+      bar.time + 5 * 60000 <= now &&
+      [bar.open, bar.high, bar.low, bar.close].every(value => Number.isFinite(value) && value > 0) &&
+      bar.high >= Math.max(bar.open, bar.close) &&
+      bar.low <= Math.min(bar.open, bar.close) &&
+      bar.high >= bar.low && Number.isFinite(bar.volume) && bar.volume >= 0
+    ).sort((a, b) => a.time - b.time);
+
+    if (!completed.length) return { status: "FUTURES VOLUME NOT READY" };
+    const latest = completed[completed.length - 1];
+    if (now - latest.time > 10 * 60000 || latest.time > now + 30000) {
+      return { status: "FUTURES DATA STALE" };
+    }
+
+    const minutesIntoSession = Math.max(0, Math.min(375, now - sessionStart));
+    const expectedBars = Math.min(75, Math.max(0, Math.floor((minutesIntoSession - 5 * 60000) / (5 * 60000)) + 1));
+    const positive = completed.filter(bar => bar.volume > 0);
+    const minimumPositiveBars = Math.max(10, Math.ceil(expectedBars * 0.5));
+    const density = expectedBars > 0 ? positive.length / expectedBars : 0;
+    if (positive.length < minimumPositiveBars || density < 0.5) {
+      return { status: "FUTURES VOLUME NOT READY", positiveBars: positive.length, expectedBars };
+    }
+
+    let totalVolume = 0;
+    let totalPriceVolume = 0;
+    for (const bar of positive) {
+      totalVolume += bar.volume;
+      totalPriceVolume += ((bar.high + bar.low + bar.close) / 3) * bar.volume;
+    }
+    if (!Number.isFinite(totalVolume) || totalVolume <= 0) {
+      return { status: "FUTURES VOLUME NOT READY" };
+    }
+    return {
+      status: "READY",
+      vwap: totalPriceVolume / totalVolume,
+      futureClose: latest.close,
+      latestTime: latest.time,
+      positiveBars: positive.length,
+      expectedBars,
+      density
+    };
+  }
+
   async function fetchFutureConfirmation(index, expectedSpot, spotBias) {
     if (!Number.isFinite(expectedSpot) || expectedSpot <= 0 || !spotBias) return "SPOT DATA NOT READY";
     const query = new URLSearchParams({ index, interval: "5" });
@@ -80,30 +138,12 @@
         !Array.isArray(payload.data?.data?.candles)) return "FUTURES DATA NOT READY";
     const receivedAt = Date.parse(payload.receivedAt || "");
     if (!Number.isFinite(receivedAt) || Date.now() - receivedAt > 120000 || receivedAt - Date.now() > 30000) return "FUTURES DATA STALE";
-    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
-    const bars = payload.data.data.candles.filter(row => {
-      const time = Date.parse(row[0]);
-      return Number.isFinite(time) && new Date(time).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) === today &&
-        time + 5 * 60000 <= Date.now() && Number(row[5]) > 0;
-    });
-    if (bars.length < 10) return "FUTURES VOLUME NOT READY";
-    const latest = bars[bars.length - 1];
-    if (Date.now() - Date.parse(latest[0]) > 10 * 60000) return "FUTURES DATA STALE";
-    let totalVolume = 0, totalPriceVolume = 0;
-    for (const row of bars) {
-      const high = Number(row[2]), low = Number(row[3]), close = Number(row[4]), volume = Number(row[5]);
-      if (![high, low, close, volume].every(Number.isFinite) || volume <= 0) continue;
-      totalVolume += volume;
-      totalPriceVolume += ((high + low + close) / 3) * volume;
-    }
-    if (totalVolume <= 0) return "FUTURES VOLUME NOT READY";
-    const vwap = totalPriceVolume / totalVolume;
-    const futureClose = Number(latest[4]);
-    if (spotBias === "BULLISH BIAS") return futureClose > vwap ? "BULLISH VWAP CONFIRM" : "FUTURES DIRECTION CONFLICT";
-    if (spotBias === "BEARISH BIAS") return futureClose < vwap ? "BEARISH VWAP CONFIRM" : "FUTURES DIRECTION CONFLICT";
+    const quality = evaluateFutureVwap(payload.data.data.candles, Date.now());
+    if (quality.status !== "READY") return quality.status;
+    if (spotBias === "BULLISH BIAS") return quality.futureClose > quality.vwap ? "BULLISH VWAP CONFIRM" : "FUTURES DIRECTION CONFLICT";
+    if (spotBias === "BEARISH BIAS") return quality.futureClose < quality.vwap ? "BEARISH VWAP CONFIRM" : "FUTURES DIRECTION CONFLICT";
     return "NO CLEAR SPOT TREND";
   }
-
 
   async function fetchBreadth(index) {
     const response = await fetch(API + "/api/index-breadth?index=" + encodeURIComponent(index), { cache: "no-store" });
@@ -301,5 +341,5 @@
     timer = null;
   }
 
-  root.MultiIndexScanner = Object.freeze({ start, stop, refresh, fetchBreadth, getResults: () => lastResults, getLastScanAt: () => lastScanAt, analyzeCandles: biasFromCandles });
+  root.MultiIndexScanner = Object.freeze({ start, stop, refresh, fetchBreadth, evaluateFutureVwap, getResults: () => lastResults, getLastScanAt: () => lastScanAt, analyzeCandles: biasFromCandles });
 })(typeof window !== "undefined" ? window : globalThis);
