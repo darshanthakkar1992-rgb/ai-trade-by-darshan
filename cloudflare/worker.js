@@ -1000,7 +1000,7 @@ export default {
             const first = Array.isArray(body?.errors) ? body.errors[0] : null;
             const message = first?.message || first?.error || body?.message ||
               body?.error || body?.status || "UNKNOWN_UPSTREAM_ERROR";
-            return String(message).replace(/\\s+/g, " ").trim().slice(0, 120);
+            return String(message).replace(/\s+/g, " ").trim().slice(0, 120);
           };
           const historicalError = summarizeUpstreamError(historicalData);
           const intradayError = summarizeUpstreamError(intradayData);
