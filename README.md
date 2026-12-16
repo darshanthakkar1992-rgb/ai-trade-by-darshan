@@ -82,4 +82,4 @@ The Worker accepts the source label `NSE_INDICES_MONTHLY_REPORT_WEIGHTAGE` and e
 The Upstox Analytics token must remain only in the Cloudflare Worker secret `UPSTOX_ACCESS_TOKEN`. Never commit or share the token.
 
 ## Deployment
-GitHub Pages deploys the PWA only. Cloudflare Worker deployment is separate. Changes to `cloudflare/worker.js` require a separate Worker deployment.
+The public GitHub Pages URL is a source mirror and redirects visitors to the private Worker-hosted app. The Cloudflare Worker serves the static dashboard and its APIs from the same origin, behind Cloudflare Access. Before using the dashboard, enable Workers & Pages → `ai-trade-by-darshan-server` → Access → Protect this Worker → All traffic, with an allow policy restricted to the owner's verified email. Do not enable public access. The PWA service worker caches static assets only; `/api/*` and `/health` are network-only and return `LIVE_DATA_UNAVAILABLE_OFFLINE` when disconnected. Changes to `cloudflare/worker.js` deploy separately; the GitHub Action also refreshes the verified NSE weights secret monthly.
