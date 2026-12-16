@@ -153,7 +153,7 @@
     if (quality.status !== "READY") return quality.status;
     if (spotBias === "BULLISH BIAS") return quality.futureClose > quality.vwap ? "BULLISH VWAP CONFIRM" : "FUTURES DIRECTION CONFLICT";
     if (spotBias === "BEARISH BIAS") return quality.futureClose < quality.vwap ? "BEARISH VWAP CONFIRM" : "FUTURES DIRECTION CONFLICT";
-    return "NO CLEAR SPOT TREND";
+    return "FUTURES VWAP READY • NO CLEAR SPOT TREND";
   }
 
   async function fetchBreadth(index) {
@@ -187,52 +187,86 @@
   }
 
   async function fetchOptionExpiry(index, expiry, expectedSpot) {
-    const query = new URLSearchParams({ index, expiry });
-    const response = await fetchWithTimeout(API + "/api/index-option-chain?" + query.toString(), { cache: "no-store" });
+    const isNifty = index === "NIFTY";
+    const query = isNifty
+      ? new URLSearchParams({ underlying: "NIFTY", expiry })
+      : new URLSearchParams({ index, expiry });
+    const endpoint = isNifty ? "/api/option-chain?" : "/api/index-option-chain?";
+    const response = await fetchWithTimeout(API + endpoint + query.toString(), { cache: "no-store" });
     const payload = await response.json().catch(() => ({}));
+    const identityMatches = isNifty
+      ? payload.underlying === "NIFTY"
+      : payload.index === index;
     if (!response.ok || payload?.ok !== true || payload.provider !== "UPSTOX" ||
-        payload.index !== index || !Array.isArray(payload.data) || payload.data.length < 5) {
-      return { expiry, ready: false, reason: payload.error || "OPTION_CHAIN_UNAVAILABLE" };
+        !identityMatches || !Array.isArray(payload.data) || payload.data.length < 5) {
+      return { requestedExpiry: expiry, ready: false, reason: payload.error || "OPTION_CHAIN_UNAVAILABLE" };
     }
     const spot = Number(payload.underlyingSpotPrice);
-    const validRows = payload.data.every(row => Number.isFinite(Number(row.strikePrice)) &&
-      Number(row.strikePrice) > 0 && Number(row.underlyingSpotPrice) > 0);
     const receivedAt = Date.parse(payload.receivedAt || "");
+    const resolvedExpiry = String(payload.expiry || payload.data[0]?.expiry || "");
+    const validExpiry = /^\\d{4}-\\d{2}-\\d{2}$/.test(resolvedExpiry);
+    const validRows = validExpiry && payload.data.every(row =>
+      Number.isFinite(Number(row.strikePrice)) && Number(row.strikePrice) > 0 &&
+      Number.isFinite(Number(row.underlyingSpotPrice)) && Number(row.underlyingSpotPrice) > 0 &&
+      String(row.expiry || resolvedExpiry) === resolvedExpiry
+    );
     if (!validRows || !Number.isFinite(spot) || spot <= 0 ||
         !Number.isFinite(expectedSpot) || expectedSpot <= 0 ||
         Math.abs(spot - expectedSpot) / expectedSpot > 0.005 ||
         !Number.isFinite(receivedAt) || Date.now() - receivedAt > 120000 || receivedAt - Date.now() > 30000) {
-      return { expiry, ready: false, reason: "OPTION_CHAIN_DATA_INVALID_OR_STALE" };
+      return { requestedExpiry: expiry, ready: false, reason: "OPTION_CHAIN_DATA_INVALID_OR_STALE" };
     }
-    return { expiry: payload.expiry || payload.data[0]?.expiry || expiry, ready: true, spot, rowCount: payload.data.length, receivedAt: payload.receivedAt, rows: payload.data, expectedSpot };
+    return {
+      expiry: resolvedExpiry, ready: true, spot, rowCount: payload.data.length,
+      receivedAt: payload.receivedAt, rows: payload.data, expectedSpot
+    };
   }
 
   async function fetchOptionStatus(index, expectedSpot) {
     if (!Number.isFinite(expectedSpot) || expectedSpot <= 0) {
       return { status: "SPOT DATA NOT READY", chains: [] };
     }
-    const weekly = await Promise.all([
-      fetchOptionExpiry(index, "current_week", expectedSpot),
-      fetchOptionExpiry(index, "next_week", expectedSpot)
-    ]);
-    let available = weekly.filter(item => item.ready);
-    let status = available.length === 2 ? "CURRENT + NEXT WEEK READY" :
-      available.length === 1 ? (available[0].expiry === weekly[0].expiry ? "CURRENT WEEK ONLY" : "NEXT WEEK ONLY") : "";
-    if (!available.length) {
-      const monthly = await Promise.all([
-        fetchOptionExpiry(index, "current_month", expectedSpot),
-        fetchOptionExpiry(index, "next_month", expectedSpot)
-      ]);
-      available = monthly.filter(item => item.ready);
-      status = available.length === 2 ? "CURRENT + NEXT MONTH READY" :
-        available.length === 1 ? "MONTHLY EXPIRY ONLY" : "OPTIONS NOT READY";
+    const uniqueExpiries = snapshots => {
+      const byExpiry = new Map();
+      for (const item of snapshots.filter(row => row?.ready)) {
+        if (!byExpiry.has(item.expiry)) byExpiry.set(item.expiry, item);
+      }
+      return [...byExpiry.values()].sort((a, b) => a.expiry.localeCompare(b.expiry));
+    };
+    const fetchPair = async selectors => uniqueExpiries(await Promise.all(
+      selectors.map(expiry => fetchOptionExpiry(index, expiry, expectedSpot))
+    ));
+    const weekly = await fetchPair(["current_week", "next_week"]);
+    let available = weekly;
+    let coverage = "WEEKLY";
+    if (weekly.length < 2) {
+      const monthly = await fetchPair(["current_month", "next_month"]);
+      if (monthly.length >= 2) {
+        available = monthly;
+        coverage = "MONTHLY FALLBACK";
+      } else {
+        available = uniqueExpiries([...weekly, ...monthly]);
+        coverage = available.length >= 2 ? "WEEKLY + MONTHLY" : "WEEKLY / MONTHLY";
+      }
     }
+    if (available.length < 2) {
+      const far = await fetchPair(["far_week", "far_month"]);
+      available = uniqueExpiries([...available, ...far]);
+      coverage = "FAR-EXPIRY FALLBACK";
+    }
+    if (available.length < 2) {
+      return {
+        status: available.length ? "SINGLE EXPIRY • SIGNAL LOCKED" : "OPTIONS NOT READY",
+        chains: available.map(item => ({
+          expiry: item.expiry, expectedSpot: item.expectedSpot, data: item.rows
+        }))
+      };
+    }
+    available = available.slice(0, 2);
     return {
-      status: status || "OPTIONS NOT READY",
+      status: "TWO EXPIRIES READY • " + coverage,
       chains: available.map(item => ({
-        expiry: item.expiry,
-        expectedSpot: item.expectedSpot,
-        data: item.rows
+        expiry: item.expiry, expectedSpot: item.expectedSpot, data: item.rows
       }))
     };
   }
@@ -303,24 +337,46 @@
     ).length;
   }
 
-  function render(results, scanAt) {
+  function render(results, scanAt, stage = "LAST SCAN") {
     const body = document.getElementById("multiIndexScanRows");
     const status = document.getElementById("multiIndexScanStatus");
     const summary = document.getElementById("multiIndexScanSummary");
-    if (status) status.textContent = "LAST SCAN: " + scanAt.toLocaleTimeString();
+    if (status) {
+      status.textContent = stage === "LAST SCAN"
+        ? "LAST SCAN: " + scanAt.toLocaleTimeString()
+        : stage;
+    }
     if (summary) {
-      const ready = results.filter(item => item.status === "BULLISH BIAS" || item.status === "BEARISH BIAS" || item.status === "SIDEWAYS / MIXED").length;
+      const ready = results.filter(item => ["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(item.status)).length;
       const bull = results.filter(item => item.status === "BULLISH BIAS").length;
       const bear = results.filter(item => item.status === "BEARISH BIAS").length;
-      const optionReady = INDEXES.filter(index => {
+      const optionPairs = INDEXES.filter(index => {
         const row = results.find(item => item.index === index);
-        return row && typeof row.optionStatus === "string" &&
-          (row.optionStatus.includes("READY") || /ONLY$/.test(row.optionStatus)) &&
-          !row.optionStatus.includes("NOT READY");
+        return row && String(row.optionStatus || "").includes("TWO EXPIRIES READY");
+      }).length;
+      const singleOptions = INDEXES.filter(index => {
+        const row = results.find(item => item.index === index);
+        return row && String(row.optionStatus || "").includes("SINGLE EXPIRY");
+      }).length;
+      const futuresFeeds = INDEXES.filter(index => {
+        const row = results.find(item => item.index === index);
+        return row && /FUTURES VWAP READY|VWAP CONFIRM/.test(String(row.futuresStatus || ""));
+      }).length;
+      const futuresConfirms = INDEXES.filter(index => {
+        const row = results.find(item => item.index === index);
+        return row && String(row.futuresStatus || "").includes("VWAP CONFIRM");
+      }).length;
+      const breadthReady = INDEXES.filter(index => {
+        const row = results.find(item => item.index === index);
+        return row && row.breadthStatus && !String(row.breadthStatus).includes("NOT READY");
       }).length;
       const candidates = countGatedSetups(results);
-      const futuresReady = INDEXES.filter(index => { const row = results.find(item => item.index === index); return row && row.futuresStatus && row.futuresStatus.includes("VWAP CONFIRM"); }).length;
-      summary.textContent = ready + "/60 feeds validated • " + bull + " bullish bias • " + bear + " bearish bias • " + optionReady + "/6 option-chain feeds • " + futuresReady + "/6 futures VWAP confirmations • " + candidates + " gated timeframe CE/PE setups";
+      summary.textContent = ready + "/60 feeds validated • " + bull + " bullish bias • " +
+        bear + " bearish bias • " + optionPairs + "/6 two-expiry option feeds" +
+        (singleOptions ? " • " + singleOptions + "/6 single-expiry locked" : "") +
+        " • " + futuresFeeds + "/6 futures feeds ready • " + futuresConfirms +
+        "/6 directional VWAP confirmations • " + breadthReady +
+        "/6 breadth feeds ready • " + candidates + " gated timeframe CE/PE setups";
     }
     if (!body) return;
     body.replaceChildren();
@@ -370,6 +426,7 @@
           reason: String(error?.message || error).slice(0, 100)
         }))
       ));
+      let candleCompleted = 0;
       const progressRows = INDEXES.flatMap(index => TIMEFRAMES.map(interval => ({
         index, interval, status: "FETCHING CANDLES",
         optionStatus: "CHECKING", futuresStatus: "CHECKING",
@@ -378,7 +435,7 @@
       })));
       lastResults = progressRows;
       lastScanAt = new Date();
-      render(progressRows, lastScanAt);
+      render(progressRows, lastScanAt, "FETCHING 60 CANDLE FEEDS • 0/60");
       const results = await runPool(tasks, CONCURRENCY, (item, index) => {
         progressRows[index] = {
           ...item,
@@ -388,27 +445,66 @@
           signalStatus: "WAIT • VALIDATION PENDING",
           selectedContract: "--"
         };
+        candleCompleted++;
         lastResults = progressRows;
-        render(progressRows, lastScanAt || new Date());
+        render(progressRows, lastScanAt, "CANDLE FEEDS • " + candleCompleted + "/60");
       });
+      for (const item of results) {
+        item.optionStatus = "CHECKING";
+        item.futuresStatus = "CHECKING";
+        item.breadthStatus = "CHECKING";
+        item.signalStatus = "WAIT • VALIDATION PENDING";
+        item.selectedContract = "--";
+      }
+      lastResults = results;
+      lastScanAt = new Date();
+      render(results, lastScanAt, "CANDLES VALIDATED • CHECKING OPTION CHAINS");
+
+      let optionsCompleted = 0;
       const optionStatuses = await runPool(INDEXES.map(index => async () => {
         const fiveMinute = results.find(item => item.index === index && item.interval === 5);
         const validSpot = fiveMinute && ["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(fiveMinute.status)
           ? fiveMinute.close : null;
         return { index, ...(await fetchOptionStatus(index, validSpot)) };
-      }), 3);
+      }), 3, result => {
+        optionsCompleted++;
+        for (const item of results) {
+          if (item.index === result.index) item.optionStatus = result.status;
+        }
+        lastResults = results;
+        render(results, lastScanAt, "OPTION CHAINS • " + optionsCompleted + "/6");
+      });
       const optionMap = new Map(optionStatuses.map(item => [item.index, item]));
+
+      let futuresCompleted = 0;
       const futuresStatuses = await runPool(INDEXES.map(index => async () => {
         const fiveMinute = results.find(item => item.index === index && item.interval === 5);
         const spotBias = fiveMinute && ["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(fiveMinute.status)
           ? fiveMinute.status : null;
         return { index, status: await fetchFutureConfirmation(index, fiveMinute?.close, spotBias) };
-      }), 3);
+      }), 3, result => {
+        futuresCompleted++;
+        for (const item of results) {
+          if (item.index === result.index) item.futuresStatus = result.status;
+        }
+        lastResults = results;
+        render(results, lastScanAt, "FUTURES VWAP • " + futuresCompleted + "/6");
+      });
       const futuresMap = new Map(futuresStatuses.map(item => [item.index, item.status]));
-      // Breadth is fetched once per index per scan and is a mandatory final-signal gate.
+
+      let breadthCompleted = 0;
       const breadthStatuses = await runPool(INDEXES.map(index => async () => ({
         index, ...(await fetchBreadth(index))
-      })), 3);
+      })), 3, result => {
+        breadthCompleted++;
+        const breadthLabel = result.valid ? result.status :
+          "BREADTH NOT READY • " + result.reason;
+        for (const item of results) {
+          if (item.index === result.index) item.breadthStatus = breadthLabel;
+        }
+        lastResults = results;
+        render(results, lastScanAt, "MARKET BREADTH • " + breadthCompleted + "/6");
+      });
       const breadthMap = new Map(breadthStatuses.map(item => [item.index, item]));
       for (const item of results) {
         const optionData = optionMap.get(item.index) || { status: "OPTIONS NOT READY", chains: [] };
@@ -456,7 +552,7 @@
       }
       lastResults = results;
       lastScanAt = new Date();
-      render(results, lastScanAt);
+      render(results, lastScanAt, "LAST SCAN");
     } catch (error) {
       lastResults = makeUnavailableRows("SCAN_REFRESH_FAILED");
       lastScanAt = new Date();
