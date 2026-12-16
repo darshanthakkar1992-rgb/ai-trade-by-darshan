@@ -181,14 +181,9 @@ const REQUIRED_SIGNAL_TICKS = 2;
 const REQUIRED_NEUTRAL_TICKS = 2;
 
 const timeframeLabels = {
-  1: "1 Min",
-  3: "3 Min",
-  5: "5 Min",
-  10: "10 Min",
-  15: "15 Min",
-  30: "30 Min",
-  60: "1 Hour",
-  1440: "1 Day"
+  1: "1 Min", 2: "2 Min", 3: "3 Min", 5: "5 Min",
+  10: "10 Min", 15: "15 Min", 30: "30 Min",
+  60: "1 Hour", 120: "2 Hours", 240: "4 Hours"
 };
 
 function getTimeframeLabel() {
@@ -214,16 +209,10 @@ function updateLiveScopeControls() {
   const indexSelect = $("indexSelect");
 
   if (timeframeSelect) {
-    for (const option of timeframeSelect.options) {
-      option.disabled = live && Number(option.value) !== 5;
-    }
-    if (live) timeframeSelect.value = "5";
+    for (const option of timeframeSelect.options) option.disabled = false;
   }
   if (indexSelect) {
-    for (const option of indexSelect.options) {
-      option.disabled = live && option.value !== "NIFTY";
-    }
-    if (live) indexSelect.value = "NIFTY";
+    for (const option of indexSelect.options) option.disabled = false;
   }
 }
 
@@ -1935,30 +1924,27 @@ async function connectUpstoxWebSocket() {
 async function refreshLiveCandles() {
   if (!isLiveMode || liveRefreshInFlight) return;
   liveRefreshInFlight = true;
+  const selectedIndex = indexName;
+  const selectedInterval = timeframeMinutes;
   try {
-    const query = new URLSearchParams({ index: "NIFTY", interval: "5" });
+    const query = new URLSearchParams({ index: selectedIndex, interval: String(selectedInterval) });
     const response = await fetch(LIVE_API + "/api/index-candles?" + query.toString(), { cache: "no-store" });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok || payload?.ok !== true || payload.provider !== "UPSTOX" ||
-        payload.index !== "NIFTY" || Number(payload.interval) !== 5 ||
+        payload.index !== selectedIndex || Number(payload.interval) !== selectedInterval ||
         !Array.isArray(payload.data?.data?.candles)) {
-      throw new Error(payload?.details || payload?.error || "NIFTY 5-minute candle feed unavailable");
+      throw new Error(payload?.details || payload?.error || selectedIndex + " " + selectedInterval + "-minute candle feed unavailable");
     }
     const validation = window.MultiMarketConfig?.validateCandleSnapshot(
-      payload, payload.instrumentKey, 5
+      payload, payload.instrumentKey, selectedInterval
     );
     if (!validation?.valid) {
-      throw new Error(validation?.reason || "NIFTY candle snapshot failed freshness validation");
+      throw new Error(validation?.reason || selectedIndex + " candle snapshot failed freshness validation");
     }
     const parsed = payload.data.data.candles.map(row => ({
-      timestamp: row[0],
-      open: Number(row[1]),
-      high: Number(row[2]),
-      low: Number(row[3]),
-      close: Number(row[4]),
-      volume: Number(row[5]) || 0,
-      provisional: false,
-      localLive: false
+      timestamp: row[0], open: Number(row[1]), high: Number(row[2]),
+      low: Number(row[3]), close: Number(row[4]), volume: Number(row[5]) || 0,
+      provisional: false, localLive: false
     })).filter(c =>
       typeof c.timestamp === "string" && Number.isFinite(Date.parse(c.timestamp)) &&
       [c.open, c.high, c.low, c.close, c.volume].every(Number.isFinite) &&
@@ -1973,29 +1959,43 @@ async function refreshLiveCandles() {
       seen.add(key);
       unique.push(candle);
     }
-    if (unique.length < 60) throw new Error("Insufficient validated NIFTY candles");
+    if (unique.length < 60) throw new Error("Insufficient validated " + selectedIndex + " candles for " + selectedInterval + "m analysis");
+    if (indexName !== selectedIndex || timeframeMinutes !== selectedInterval) return;
     candles = unique.slice(-110);
     price = candles[candles.length - 1].close;
     startPrice = candles[0].close;
     liveConnected = true;
     lastLivePollAt = new Date(payload.receivedAt);
-    $("liveConnectionState").textContent = "CANDLES CONNECTED • WEBSOCKET CHECKING";
-    $("liveDataReceived").textContent = candles.length + " OFFICIAL CANDLES";
+    $("indexName").textContent = selectedIndex;
+    $("liveConnectionState").textContent = "CANDLES CONNECTED • " + selectedIndex;
+    $("liveDataReceived").textContent = candles.length + " OFFICIAL " + selectedInterval + "-MIN CANDLES";
     $("liveLastUpdate").textContent = lastLivePollAt.toLocaleTimeString();
-    $("coverageNiftyPrice").textContent = money(price);
-    $("coverageNiftyState").textContent = "UPSTOX OFFICIAL 5-MIN CANDLES";
+    $("indexCoverageStatus").textContent = selectedIndex + " • LIVE CANDLES";
+    if (selectedIndex === "NIFTY") {
+      $("coverageNiftyPrice").textContent = money(price);
+      $("coverageNiftyState").textContent = "UPSTOX OFFICIAL " + selectedInterval + "-MIN CANDLES";
+    }
     $("dataSourceStatus").textContent = "UPSTOX ANALYTICS";
-    $("chartStatus").textContent = "LIVE 5-MIN CANDLES";
-    $("modeStatus").textContent = "UPSTOX ANALYTICS • CANDLES CONNECTED";
+    $("chartStatus").textContent = "LIVE " + selectedInterval + "-MIN CANDLES";
+    $("modeStatus").textContent = "UPSTOX ANALYTICS • " + selectedIndex + " CONNECTED";
     $("modeStatus").className = "mode-status live";
-    updateMarket(indicators());
+    if (selectedIndex !== "NIFTY") {
+      liveAnalysisResult = null;
+      setIndicatorText("optionChainStatus", "SELECT NIFTY FOR CURRENT OPTION-CHAIN MODULE");
+      setIndicatorText("futureFeedStatus", "NIFTY FUTURES MODULE ONLY");
+      updateScenarioStatus();
+    } else {
+      updateMarket(indicators());
+    }
     drawChart();
   } catch (error) {
+    if (indexName !== selectedIndex || timeframeMinutes !== selectedInterval) return;
     liveConnected = false;
-    $("liveConnectionState").textContent = "CANDLE FEED ERROR";
+    $("liveConnectionState").textContent = "CANDLE FEED ERROR • " + selectedIndex;
     $("liveDataReceived").textContent = String(error?.message || error).slice(0, 110);
     $("liveLastUpdate").textContent = "--";
-    $("coverageNiftyState").textContent = "NO LIVE CANDLE DATA";
+    $("indexCoverageStatus").textContent = selectedIndex + " • DATA UNAVAILABLE";
+    if (selectedIndex === "NIFTY") $("coverageNiftyState").textContent = "NO LIVE CANDLE DATA";
     $("dataSourceStatus").textContent = "UPSTOX ANALYTICS • ERROR";
     $("chartStatus").textContent = "LIVE DATA UNAVAILABLE";
     if (!candles.length) showNoLiveData();
@@ -2008,6 +2008,10 @@ async function refreshLiveCandles() {
 // WebSocket V3 supplies the live index LTP; historical candle polling is handled separately.
 async function refreshLiveQuote() {
   if (!isLiveMode || liveQuoteInFlight) return;
+  if (indexName !== "NIFTY") {
+    $("liveConnectionState").textContent = "LIVE CANDLE POLLING • " + indexName + " (WEBSOCKET LTP NIFTY ONLY)";
+    return;
+  }
   liveQuoteInFlight = true;
   try {
     const now = Date.now();
@@ -2156,6 +2160,13 @@ async function refreshHeavyweights() {
 
 async function refreshOptionChain() {
   if (!isLiveMode || optionChainInFlight) return;
+  if (indexName !== "NIFTY") {
+    setIndicatorText("optionChainStatus", "NO VERIFIED OPTION-CHAIN DISPLAY FOR " + indexName);
+    renderOptionBuyerCandidate(null, "WAIT • OPTION CHAIN NOT VERIFIED", "Current option-chain UI is NIFTY-only.");
+    liveAnalysisResult = null;
+    updateScenarioStatus();
+    return;
+  }
   optionChainInFlight = true;
   try {
     const fetchExpiry = async expiry => {
@@ -2317,18 +2328,20 @@ function switchToLive() {
   futureCandleTotalCount = 0;
   futureVolumeCandleCount = 0;
   refreshLiveCandles();
-  refreshNiftyFutureCandles();
-  refreshLiveQuote();
-  connectUpstoxWebSocket();
-  refreshOptionChain();
-  refreshHeavyweights();
+  if (indexName === "NIFTY") {
+    refreshNiftyFutureCandles();
+    refreshLiveQuote();
+    connectUpstoxWebSocket();
+    refreshOptionChain();
+    refreshHeavyweights();
+  }
   if (heavyweightTimer) clearInterval(heavyweightTimer);
-  heavyweightTimer = setInterval(refreshHeavyweights, 30000);
+  heavyweightTimer = setInterval(() => { if (indexName === "NIFTY") refreshHeavyweights(); }, 30000);
   liveTimer = setInterval(refreshLiveCandles, 60000);
   if (futureCandleTimer) clearInterval(futureCandleTimer);
-  futureCandleTimer = setInterval(refreshNiftyFutureCandles, 60000);
+  futureCandleTimer = setInterval(() => { if (indexName === "NIFTY") refreshNiftyFutureCandles(); }, 60000);
   if (optionChainTimer) clearInterval(optionChainTimer);
-  optionChainTimer = setInterval(refreshOptionChain, 30000);
+  optionChainTimer = setInterval(() => { if (indexName === "NIFTY") refreshOptionChain(); }, 30000);
   if (liveQuoteTimer) clearInterval(liveQuoteTimer);
   liveQuoteTimer = setInterval(refreshLiveQuote, 5000);
 }
@@ -2372,9 +2385,34 @@ function changeTimeframe(value) {
 
 function changeIndex(value) {
   indexName = value;
-
   if (isLiveMode) {
+    candles = [];
+    price = 0;
+    startPrice = 0;
+    liveConnected = false;
+    liveAnalysisResult = null;
+    $("liveConnectionState").textContent = "CONNECTING • " + indexName;
+    $("liveDataReceived").textContent = "WAITING FOR " + indexName + " CANDLES";
+    $("chartStatus").textContent = "CONNECTING";
+    $("indexName").textContent = indexName;
+    $("optionChainStatus").textContent = indexName === "NIFTY" ? "LOADING" : "NIFTY ONLY • NOT VERIFIED FOR " + indexName;
     refreshLiveCandles();
+    if (indexName === "NIFTY") {
+      refreshNiftyFutureCandles();
+      refreshOptionChain();
+      refreshHeavyweights();
+      if (!liveWs || liveWs.readyState === WebSocket.CLOSED) connectUpstoxWebSocket();
+    } else {
+      futureFeedConnected = false;
+      futureFeedError = "NIFTY FUTURES MODULE ONLY";
+      futureCandles = [];
+      setIndicatorText("futureFeedStatus", "NIFTY FUTURES MODULE ONLY");
+      if (liveWs && liveWs.readyState === WebSocket.OPEN) {
+        try { liveWs.close(); } catch (_) {}
+      }
+      liveWsConnected = false;
+    }
+    drawChart();
     return;
   }
 
