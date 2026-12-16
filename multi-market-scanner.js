@@ -18,13 +18,19 @@
     }
   }
   let timer = null;
+  let historicalTimer = null;
   let running = false;
+  let scannerMode = "idle";
+  let modeGeneration = 0;
+  let historicalRefreshPending = false;
+  let liveRefreshPending = false;
   let lastResults = [];
   let lastScanAt = null;
 
-  function biasFromCandles(rawCandles, interval) {
-    const now = Date.now();
-    const bars = rawCandles.map(row => ({
+  function biasFromCandles(rawCandles, interval, options = {}) {
+    const historical = options.historical === true;
+    const now = Number.isFinite(options.now) ? options.now : Date.now();
+    const bars = (Array.isArray(rawCandles) ? rawCandles : []).map(row => ({
       timestamp: row[0],
       open: Number(row[1]), high: Number(row[2]),
       low: Number(row[3]), close: Number(row[4]),
@@ -38,9 +44,23 @@
     });
     if (bars.length < 60) return { bias: "DATA NOT READY", rsi: null, close: null, count: bars.length };
     const latestBarTime = Date.parse(bars[bars.length - 1].timestamp);
-    const maxAgeMs = Math.max(10, Number(interval) * 2) * 60000;
-    if (!Number.isFinite(latestBarTime) || now - latestBarTime > maxAgeMs || latestBarTime > now + 30000) {
-      return { bias: "STALE DATA", rsi: null, close: bars[bars.length - 1].close, count: bars.length };
+    const lastCandleAt = new Date(latestBarTime).toISOString();
+    const ageMs = now - latestBarTime;
+    const maxAgeDays = Number.isFinite(options.maxAgeDays)
+      ? options.maxAgeDays
+      : Number(interval) <= 5 ? 7 : Number(interval) <= 15 ? 14 : 89;
+    if (!Number.isFinite(latestBarTime) || ageMs < -30000) {
+      return { bias: historical ? "HISTORICAL DATA INVALID" : "STALE DATA", rsi: null, close: bars[bars.length - 1].close, count: bars.length };
+    }
+    if (historical) {
+      if (ageMs > maxAgeDays * 86400000) {
+        return { bias: "HISTORICAL DATA TOO OLD", rsi: null, close: bars[bars.length - 1].close, count: bars.length, lastCandleAt };
+      }
+    } else {
+      const maxAgeMs = Math.max(10, Number(interval) * 2) * 60000;
+      if (ageMs > maxAgeMs) {
+        return { bias: "STALE DATA", rsi: null, close: bars[bars.length - 1].close, count: bars.length };
+      }
     }
     const closes = bars.map(bar => bar.close);
     const e20 = root.MarketMath?.ema(closes, 20);
@@ -49,18 +69,18 @@
     const macd = root.MarketMath?.macd(closes);
     const adx = root.MarketMath?.adx(bars, 14);
     if (![e20, e50, rsi, adx].every(Number.isFinite) || !macd || !Number.isFinite(macd.hist)) {
-      return { bias: "DATA NOT READY", rsi: null, close: closes.at(-1), count: bars.length };
+      return { bias: "DATA NOT READY", rsi: null, close: closes.at(-1), count: bars.length, lastCandleAt };
     }
     const close = closes.at(-1);
     const bullish = close > e20 && e20 > e50 && rsi >= 52 && macd.hist > 0 && adx >= 15;
     const bearish = close < e20 && e20 < e50 && rsi <= 48 && macd.hist < 0 && adx >= 15;
     return {
       bias: bullish ? "BULLISH BIAS" : bearish ? "BEARISH BIAS" : "SIDEWAYS / MIXED",
-      rsi: Number(rsi.toFixed(1)), close, count: bars.length
+      rsi: Number(rsi.toFixed(1)), close, count: bars.length, lastCandleAt
     };
   }
 
-  async function fetchOne(index, interval) {
+  async function fetchOne(index, interval, options = {}) {
     const query = new URLSearchParams({ index, interval: String(interval) });
     const response = await fetchWithTimeout(API + "/api/index-candles?" + query.toString(), { cache: "no-store" });
     const payload = await response.json().catch(() => ({}));
@@ -73,10 +93,13 @@
     if (!validation?.valid) {
       return { index, interval, status: "DATA NOT READY", reason: validation?.reason || "VALIDATION_FAILED" };
     }
-    const result = biasFromCandles(payload.data.data.candles, interval);
+    const result = biasFromCandles(payload.data.data.candles, interval, {
+      historical: options.historical === true
+    });
     return {
       index, interval, status: result.bias, rsi: result.rsi, close: result.close,
-      candleCount: result.count, candles: payload.data.data.candles, instrumentKey: payload.instrumentKey,
+      candleCount: result.count, lastCandleAt: result.lastCandleAt,
+      candles: payload.data.data.candles, instrumentKey: payload.instrumentKey,
       receivedAt: payload.receivedAt, reason: null
     };
   }
@@ -348,47 +371,62 @@
   }
 
   function render(results, scanAt, stage = "LAST SCAN") {
+    const historicalMode = String(stage).startsWith("HISTORICAL");
     const body = document.getElementById("multiIndexScanRows");
     const status = document.getElementById("multiIndexScanStatus");
     const summary = document.getElementById("multiIndexScanSummary");
+    const coverageStatus = document.getElementById("indexCoverageStatus");
     if (status) {
       status.textContent = stage === "LAST SCAN"
         ? "LAST SCAN: " + scanAt.toLocaleTimeString()
         : stage;
     }
+    if (coverageStatus && historicalMode) coverageStatus.textContent = "HISTORICAL REVIEW • NOT LIVE";
     if (summary) {
       const ready = results.filter(item => ["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(item.status)).length;
       const bull = results.filter(item => item.status === "BULLISH BIAS").length;
       const bear = results.filter(item => item.status === "BEARISH BIAS").length;
-      const optionPairs = INDEXES.filter(index => {
-        const row = results.find(item => item.index === index);
-        return row && String(row.optionStatus || "").includes("TWO EXPIRIES READY");
-      }).length;
-      const singleOptions = INDEXES.filter(index => {
-        const row = results.find(item => item.index === index);
-        return row && String(row.optionStatus || "").includes("SINGLE EXPIRY");
-      }).length;
-      const futuresFeeds = INDEXES.filter(index => {
-        const row = results.find(item => item.index === index);
-        return row && /FUTURES VWAP READY|VWAP CONFIRM/.test(String(row.futuresStatus || ""));
-      }).length;
-      const futuresConfirms = INDEXES.filter(index => {
-        const row = results.find(item => item.index === index);
-        return row && String(row.futuresStatus || "").includes("VWAP CONFIRM");
-      }).length;
-      const breadthReady = INDEXES.filter(index => {
-        const row = results.find(item => item.index === index);
-        return row && row.breadthStatus && !String(row.breadthStatus).includes("NOT READY");
-      }).length;
-      const candidates = countGatedSetups(results);
-      summary.textContent = ready + "/60 feeds validated • " + bull + " bullish bias • " +
-        bear + " bearish bias • " + optionPairs + "/6 two-expiry option feeds" +
-        (singleOptions ? " • " + singleOptions + "/6 single-expiry locked" : "") +
-        " • " + futuresFeeds + "/6 futures feeds ready • " + futuresConfirms +
-        "/6 directional VWAP confirmations • " + breadthReady +
-        "/6 breadth feeds ready • " + candidates + " gated timeframe CE/PE setups";
+      if (historicalMode) {
+        const fiveMinuteTimes = results.filter(item => item.interval === 5 && item.lastCandleAt)
+          .map(item => Date.parse(item.lastCandleAt)).filter(Number.isFinite);
+        const latestLabel = fiveMinuteTimes.length
+          ? " • 5-MIN AS OF " + new Date(Math.min(...fiveMinuteTimes)).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })
+          : "";
+        summary.textContent = ready + "/60 historical feeds reviewed • " + bull + " bullish bias • " +
+          bear + " bearish bias" + latestLabel +
+          " • OPTIONS / FUTURES / BREADTH NOT CHECKED • NO CE/PE SIGNALS";
+      } else {
+        const optionPairs = INDEXES.filter(index => {
+          const row = results.find(item => item.index === index);
+          return row && String(row.optionStatus || "").includes("TWO EXPIRIES READY");
+        }).length;
+        const singleOptions = INDEXES.filter(index => {
+          const row = results.find(item => item.index === index);
+          return row && String(row.optionStatus || "").includes("SINGLE EXPIRY");
+        }).length;
+        const futuresFeeds = INDEXES.filter(index => {
+          const row = results.find(item => item.index === index);
+          return row && /FUTURES VWAP READY|VWAP CONFIRM/.test(String(row.futuresStatus || ""));
+        }).length;
+        const futuresConfirms = INDEXES.filter(index => {
+          const row = results.find(item => item.index === index);
+          return row && String(row.futuresStatus || "").includes("VWAP CONFIRM");
+        }).length;
+        const breadthReady = INDEXES.filter(index => {
+          const row = results.find(item => item.index === index);
+          return row && row.breadthStatus && !String(row.breadthStatus).includes("NOT READY");
+        }).length;
+        const candidates = countGatedSetups(results);
+        summary.textContent = ready + "/60 feeds validated • " + bull + " bullish bias • " +
+          bear + " bearish bias • " + optionPairs + "/6 two-expiry option feeds" +
+          (singleOptions ? " • " + singleOptions + "/6 single-expiry locked" : "") +
+          " • " + futuresFeeds + "/6 futures feeds ready • " + futuresConfirms +
+          "/6 directional VWAP confirmations • " + breadthReady +
+          "/6 breadth feeds ready • " + candidates + " gated timeframe CE/PE setups";
+      }
     }
     const coverageFields = {
+      NIFTY: ["coverageNiftyPrice", "coverageNiftyState"],
       BANKNIFTY: ["coverageBankniftyPrice", "coverageBankniftyState"],
       FINNIFTY: ["coverageFinniftyPrice", "coverageFinniftyState"],
       MIDCPNIFTY: ["coverageMidcpniftyPrice", "coverageMidcpniftyState"],
@@ -406,18 +444,22 @@
         ? Number(fiveMinute.close).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
         : "--";
       if (stateNode) stateNode.textContent = valid
-        ? "OFFICIAL 5-MIN • " + fiveMinute.status
+        ? (historicalMode ? "HISTORICAL 5-MIN • " : "OFFICIAL 5-MIN • ") + fiveMinute.status
         : (fiveMinute?.reason || fiveMinute?.status || "WAITING FOR 5-MINUTE CANDLES");
     }
     if (!body) return;
     body.replaceChildren();
     for (const item of results) {
       const tr = document.createElement("tr");
+      const candleDetails = item.candleCount == null ? (item.reason || "WAIT") :
+        item.candleCount + " candles" + (item.lastCandleAt
+          ? " • " + new Date(item.lastCandleAt).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })
+          : "");
       const values = [
         item.index, item.interval + "m", item.status,
         item.rsi == null ? "--" : item.rsi.toFixed(1),
         item.close == null ? "--" : Number(item.close).toLocaleString("en-IN", { maximumFractionDigits: 2 }),
-        item.candleCount == null ? (item.reason || "WAIT") : item.candleCount + " candles",
+        candleDetails,
         item.optionStatus || "CHECKING",
         item.futuresStatus || "CHECKING",
         item.breadthStatus || "CHECKING",
@@ -435,22 +477,25 @@
   }
 
   async function refresh() {
-    if (running) return;
+    if (scannerMode !== "live") return;
+    if (running) { liveRefreshPending = true; return; }
     running = true;
+    const generation = modeGeneration;
+    const isCurrent = () => scannerMode === "live" && modeGeneration === generation;
     const status = document.getElementById("multiIndexScanStatus");
-    if (lastResults.length) {
-      lastResults = lastResults.map(item => ({
-        ...item,
-        optionStatus: "REFRESHING",
-        futuresStatus: "REFRESHING",
-        breadthStatus: "REFRESHING",
-        signalStatus: "WAIT • REFRESHING LIVE DATA",
-        selectedContract: "--"
-      }));
-      render(lastResults, lastScanAt || new Date());
-    }
-    if (status) status.textContent = "SCANNING 6 INDEXES × 10 TIMEFRAMES...";
     try {
+      if (lastResults.length) {
+        lastResults = lastResults.map(item => ({
+          ...item,
+          optionStatus: "REFRESHING",
+          futuresStatus: "REFRESHING",
+          breadthStatus: "REFRESHING",
+          signalStatus: "WAIT • REFRESHING LIVE DATA",
+          selectedContract: "--"
+        }));
+        render(lastResults, lastScanAt || new Date());
+      }
+      if (status) status.textContent = "SCANNING 6 INDEXES × 10 TIMEFRAMES...";
       const tasks = INDEXES.flatMap(index => TIMEFRAMES.map(interval => () =>
         fetchOne(index, interval).catch(error => ({
           index, interval, status: "DATA NOT READY",
@@ -468,6 +513,7 @@
       lastScanAt = new Date();
       render(progressRows, lastScanAt, "FETCHING 60 CANDLE FEEDS • 0/60");
       const results = await runPool(tasks, CONCURRENCY, (item, index) => {
+        if (!isCurrent()) return;
         progressRows[index] = {
           ...item,
           optionStatus: "CHECKING",
@@ -480,6 +526,7 @@
         lastResults = progressRows;
         render(progressRows, lastScanAt, "CANDLE FEEDS • " + candleCompleted + "/60");
       });
+      if (!isCurrent()) return;
       for (const item of results) {
         item.optionStatus = "CHECKING";
         item.futuresStatus = "CHECKING";
@@ -501,6 +548,7 @@
           return { index, status: "OPTIONS NOT READY • " + String(error?.message || error).slice(0, 80), chains: [] };
         }
       }), 3, result => {
+        if (!isCurrent()) return;
         optionsCompleted++;
         for (const item of results) {
           if (item.index === result.index) item.optionStatus = result.status;
@@ -508,6 +556,7 @@
         lastResults = results;
         render(results, lastScanAt, "OPTION CHAINS • " + optionsCompleted + "/6");
       });
+      if (!isCurrent()) return;
       const optionMap = new Map(optionStatuses.map(item => [item.index, item]));
 
       let futuresCompleted = 0;
@@ -520,6 +569,7 @@
           return { index, status: "FUTURES DATA NOT READY • " + String(error?.message || error).slice(0, 80) };
         }
       }), 3, result => {
+        if (!isCurrent()) return;
         futuresCompleted++;
         for (const item of results) {
           if (item.index === result.index) item.futuresStatus = result.status;
@@ -527,12 +577,14 @@
         lastResults = results;
         render(results, lastScanAt, "FUTURES VWAP • " + futuresCompleted + "/6");
       });
+      if (!isCurrent()) return;
       const futuresMap = new Map(futuresStatuses.map(item => [item.index, item.status]));
 
       let breadthCompleted = 0;
       const breadthStatuses = await runPool(INDEXES.map(index => async () => ({
         index, ...(await fetchBreadth(index))
       })), 3, result => {
+        if (!isCurrent()) return;
         breadthCompleted++;
         const breadthLabel = result.valid ? result.status :
           "BREADTH NOT READY • " + result.reason;
@@ -542,6 +594,7 @@
         lastResults = results;
         render(results, lastScanAt, "MARKET BREADTH • " + breadthCompleted + "/6");
       });
+      if (!isCurrent()) return;
       const breadthMap = new Map(breadthStatuses.map(item => [item.index, item]));
       for (const item of results) {
         const optionData = optionMap.get(item.index) || { status: "OPTIONS NOT READY", chains: [] };
@@ -558,8 +611,6 @@
             futuresStatus: item.futuresStatus,
             breadth: breadthData,
             chains: optionData.chains,
-            // Option quotes are referenced to the current 5-minute spot snapshot;
-            // the risk plan itself is calculated from this row's own timeframe.
             spot: Number.isFinite(fiveMinute?.close) ? fiveMinute.close : item.close,
             priceAction: root.MultiIndexPriceAction?.analyze(
               item.candles,
@@ -587,29 +638,149 @@
           item.selectedContract = "--";
         }
       }
+      if (!isCurrent()) return;
       lastResults = results;
       lastScanAt = new Date();
       render(results, lastScanAt, "LAST SCAN");
     } catch (error) {
-      lastResults = makeUnavailableRows("SCAN_REFRESH_FAILED");
-      lastScanAt = new Date();
-      render(lastResults, lastScanAt);
-      if (status) status.textContent = "SCAN ERROR • " + String(error?.message || error).slice(0, 90);
+      if (isCurrent()) {
+        lastResults = makeUnavailableRows("SCAN_REFRESH_FAILED");
+        lastScanAt = new Date();
+        render(lastResults, lastScanAt);
+        if (status) status.textContent = "SCAN ERROR • " + String(error?.message || error).slice(0, 90);
+      }
     } finally {
       running = false;
+      if (scannerMode === "historical" && historicalRefreshPending) {
+        historicalRefreshPending = false;
+        refreshHistorical();
+      } else if (scannerMode === "live" && liveRefreshPending) {
+        liveRefreshPending = false;
+        refresh();
+      }
+    }
+  }
+
+  async function refreshHistorical() {
+    if (scannerMode !== "historical") return;
+    if (running) { historicalRefreshPending = true; return; }
+    running = true;
+    historicalRefreshPending = false;
+    const generation = modeGeneration;
+    const isCurrent = () => scannerMode === "historical" && modeGeneration === generation;
+    const status = document.getElementById("multiIndexScanStatus");
+    try {
+      if (status) status.textContent = "HISTORICAL REVIEW • FETCHING 60 TIMEFRAMES...";
+      const tasks = INDEXES.flatMap(index => TIMEFRAMES.map(interval => () =>
+        fetchOne(index, interval, { historical: true }).catch(error => ({
+          index, interval, status: "DATA NOT READY",
+          reason: String(error?.message || error).slice(0, 100)
+        }))
+      ));
+      const progressRows = INDEXES.flatMap(index => TIMEFRAMES.map(interval => ({
+        index, interval, status: "FETCHING HISTORICAL CANDLES",
+        optionStatus: "NOT QUERIED • MARKET CLOSED",
+        futuresStatus: "NOT QUERIED • MARKET CLOSED",
+        breadthStatus: "NOT QUERIED • MARKET CLOSED",
+        signalStatus: "HISTORICAL ONLY • NO SIGNAL",
+        selectedContract: "--"
+      })));
+      lastResults = progressRows;
+      lastScanAt = new Date();
+      render(progressRows, lastScanAt, "HISTORICAL REVIEW • CANDLES 0/60");
+      let completed = 0;
+      const results = await runPool(tasks, CONCURRENCY, (item, index) => {
+        if (!isCurrent()) return;
+        progressRows[index] = {
+          ...item,
+          optionStatus: "NOT QUERIED • MARKET CLOSED",
+          futuresStatus: "NOT QUERIED • MARKET CLOSED",
+          breadthStatus: "NOT QUERIED • MARKET CLOSED",
+          signalStatus: "HISTORICAL ONLY • NO SIGNAL",
+          selectedContract: "--"
+        };
+        completed++;
+        lastResults = progressRows;
+        render(progressRows, lastScanAt, "HISTORICAL REVIEW • CANDLES " + completed + "/60");
+      });
+      if (!isCurrent()) return;
+      for (const item of results) {
+        item.optionStatus = "NOT QUERIED • MARKET CLOSED";
+        item.futuresStatus = "NOT QUERIED • MARKET CLOSED";
+        item.breadthStatus = "NOT QUERIED • MARKET CLOSED";
+        item.signalStatus = "HISTORICAL ONLY • NO SIGNAL";
+        item.selectedContract = "--";
+        delete item.optionAnalysis;
+      }
+      lastResults = results;
+      lastScanAt = new Date();
+      render(results, lastScanAt, "HISTORICAL REVIEW • " + lastScanAt.toLocaleTimeString());
+    } catch (error) {
+      if (isCurrent()) {
+        lastResults = makeUnavailableRows("HISTORICAL_REVIEW_FAILED").map(item => ({
+          ...item,
+          optionStatus: "NOT QUERIED • MARKET CLOSED",
+          futuresStatus: "NOT QUERIED • MARKET CLOSED",
+          breadthStatus: "NOT QUERIED • MARKET CLOSED",
+          signalStatus: "HISTORICAL ONLY • NO SIGNAL",
+          selectedContract: "--"
+        }));
+        lastScanAt = new Date();
+        render(lastResults, lastScanAt, "HISTORICAL REVIEW • DATA UNAVAILABLE");
+        if (status) status.textContent = "HISTORICAL REVIEW • " + String(error?.message || error).slice(0, 80);
+      }
+    } finally {
+      running = false;
+      if (scannerMode === "historical" && historicalRefreshPending) {
+        historicalRefreshPending = false;
+        refreshHistorical();
+      } else if (scannerMode === "live" && liveRefreshPending) {
+        liveRefreshPending = false;
+        refresh();
+      }
     }
   }
 
   function start() {
-    if (timer) return;
+    if (scannerMode === "live" && timer) return;
+    if (historicalTimer) { clearInterval(historicalTimer); historicalTimer = null; }
+    if (timer) clearInterval(timer);
+    timer = null;
+    scannerMode = "live";
+    modeGeneration++;
+    historicalRefreshPending = false;
+    liveRefreshPending = false;
     refresh();
     timer = setInterval(refresh, REFRESH_MS);
   }
 
-  function stop() {
-    if (timer) clearInterval(timer);
-    timer = null;
+  function startHistorical() {
+    if (scannerMode === "historical" && historicalTimer) return;
+    if (timer) { clearInterval(timer); timer = null; }
+    if (historicalTimer) clearInterval(historicalTimer);
+    scannerMode = "historical";
+    modeGeneration++;
+    liveRefreshPending = false;
+    historicalRefreshPending = true;
+    refreshHistorical();
+    historicalTimer = setInterval(refreshHistorical, 15 * 60 * 1000);
   }
 
-  root.MultiIndexScanner = Object.freeze({ start, stop, refresh, fetchBreadth, evaluateFutureVwap, getResults: () => lastResults, getLastScanAt: () => lastScanAt, analyzeCandles: biasFromCandles, evaluateMultiTimeframeAlignment, makeUnavailableRows, countGatedSetups });
+  function stop() {
+    if (timer) clearInterval(timer);
+    if (historicalTimer) clearInterval(historicalTimer);
+    timer = null;
+    historicalTimer = null;
+    scannerMode = "idle";
+    modeGeneration++;
+    historicalRefreshPending = false;
+    liveRefreshPending = false;
+  }
+
+  root.MultiIndexScanner = Object.freeze({
+    start, startHistorical, stop, refresh, refreshHistorical, fetchBreadth, evaluateFutureVwap,
+    getResults: () => lastResults, getLastScanAt: () => lastScanAt, getMode: () => scannerMode,
+    analyzeCandles: biasFromCandles, evaluateMultiTimeframeAlignment,
+    makeUnavailableRows, countGatedSetups
+  });
 })(typeof window !== "undefined" ? window : globalThis);
