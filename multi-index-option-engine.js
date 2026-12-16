@@ -56,7 +56,7 @@
     const breadthReceivedAt = Date.parse(breadth?.receivedAt || "");
     const allowedBreadthSources = breadth?.exchange === "NSE"
       ? breadth?.source === "NSE_OFFICIAL_CONSTITUENT_FILE"
-      : breadth?.exchange === "BSE" && breadth?.source === "BSE_OFFICIAL_CONSTITUENT_FILE";
+      : breadth?.exchange === "BSE" && breadth?.source === "BSE_OFFICIAL_CONSTITUENT_API";
     const expectedWeightSource = breadth?.exchange === "NSE"
       ? "NSE_INDICES_MONTHLY_REPORT_WEIGHTAGE"
       : "BSE_OFFICIAL_INDEX_COMPONENT_WEIGHTS";
