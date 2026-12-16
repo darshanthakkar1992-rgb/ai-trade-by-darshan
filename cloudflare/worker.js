@@ -269,6 +269,15 @@ export default {
       };
       const source = sources[indexId];
       if (!source) return json({ ok: false, error: "UNSUPPORTED_BREADTH_INDEX" }, 400, headers);
+      // BANKEX membership is not yet mapped to a verified machine-readable official source.
+      // Fail closed before any network request; never substitute a third-party or guessed list.
+      if (source.unverified) {
+        return json({
+          ok: false, provider: "UPSTOX", index: indexId,
+          error: "BREADTH_DATA_NOT_READY",
+          details: "OFFICIAL_BANKEX_CONSTITUENT_SOURCE_NOT_VERIFIED"
+        }, 503, headers);
+      }
       try {
         const sourceResponse = await fetch(source.url, {
           headers: {
