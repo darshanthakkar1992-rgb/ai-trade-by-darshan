@@ -58,7 +58,7 @@
       ? breadth?.source === "NSE_OFFICIAL_CONSTITUENT_FILE"
       : breadth?.exchange === "BSE" && breadth?.source === "BSE_OFFICIAL_CONSTITUENT_FILE";
     const expectedWeightSource = breadth?.exchange === "NSE"
-      ? "NSE_DATA_INTELLIGENCE_COMPONENT_STOCKS"
+      ? "NSE_INDICES_MONTHLY_REPORT_WEIGHTAGE"
       : "BSE_OFFICIAL_INDEX_COMPONENT_WEIGHTS";
     const weightAsOf = Date.parse(breadth?.weightAsOf || "");
     const maxWeightAgeDays = breadth?.exchange === "NSE" ? 45 : 100;
