@@ -168,6 +168,7 @@
       }
       const snapshot = {
         index, exchange: payload.exchange, source: payload.source,
+        weightSource: payload.weightSource, weightAsOf: payload.weightAsOf,
         asOf: payload.asOf, receivedAt: payload.receivedAt,
         constituents: payload.constituents, quotes: payload.quotes
       };
