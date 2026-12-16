@@ -18,7 +18,7 @@ Read-only market-data dashboard and multi-index scanner using Upstox Analytics t
 ## Private access requirement
 - Upstox market data in this project is for the account holder's own private use. It must not be displayed to other users of a website/app, including a free paper-trading or educational platform. The public GitHub Pages URL is now only a static source entry and redirects to the private Worker-hosted app.
 - The Worker fails closed with `ACCESS_REQUIRED` unless Cloudflare Access has authenticated the request. The Worker also serves the dashboard assets from the same `workers.dev` origin so browser API calls stay same-origin after sign-in.
-- Required Cloudflare action: Workers & Pages → `ai-trade-by-darshan-server` → Access → Protect this Worker behind Access → All traffic. Set the allow policy to the owner's own verified email only. Do not allow public or shared-user access to Upstox data. Cloudflare documents Worker-level Access for `workers.dev` URLs and `ctx.access` identity checks.
+- Cloudflare API audit currently reports `access.api.error.not_enabled`: this account has not completed initial Zero Trust setup. First open Cloudflare Dashboard → Zero Trust and complete setup. Then go to Workers & Pages → `ai-trade-by-darshan-server` → Access → Protect this Worker behind Access → All traffic. Set an owner-only allow policy; do not allow public or shared-user access to Upstox data. Cloudflare documents Worker-level Access for `workers.dev` URLs and `ctx.access` identity checks.
 - GitHub Actions has no end-user Access session; the live smoke test now verifies that anonymous API requests are blocked. Authenticated live-feed testing must be performed from the owner's signed-in browser session.
 
 ## Data-quality safeguards
