@@ -99,8 +99,37 @@ test("breadth request failure is isolated and fails closed", async () => {
 const alignedBull = globalThis.MultiIndexScanner.evaluateMultiTimeframeAlignment([
   { index: "NIFTY", interval: 15, status: "BULLISH BIAS" },
   { index: "NIFTY", interval: 30, status: "BULLISH BIAS" }
-], "NIFTY", "BULLISH");
+], "NIFTY", "BULLISH", 5);
 assert.equal(alignedBull.valid, true);
+
+const alignedScalping = globalThis.MultiIndexScanner.evaluateMultiTimeframeAlignment([
+  { index: "NIFTY", interval: 15, status: "BEARISH BIAS" },
+  { index: "NIFTY", interval: 30, status: "BEARISH BIAS" }
+], "NIFTY", "BEARISH", 1);
+assert.equal(alignedScalping.valid, true);
+
+const alignedSwing = globalThis.MultiIndexScanner.evaluateMultiTimeframeAlignment([
+  { index: "BANKNIFTY", interval: 30, status: "BULLISH BIAS" },
+  { index: "BANKNIFTY", interval: 60, status: "BULLISH BIAS" }
+], "BANKNIFTY", "BULLISH", 15);
+assert.equal(alignedSwing.valid, true);
+
+const alignedHourly = globalThis.MultiIndexScanner.evaluateMultiTimeframeAlignment([
+  { index: "SENSEX", interval: 120, status: "BEARISH BIAS" },
+  { index: "SENSEX", interval: 240, status: "BEARISH BIAS" }
+], "SENSEX", "BEARISH", 60);
+assert.equal(alignedHourly.valid, true);
+
+const alignedTwoHour = globalThis.MultiIndexScanner.evaluateMultiTimeframeAlignment([
+  { index: "FINNIFTY", interval: 240, status: "BULLISH BIAS" }
+], "FINNIFTY", "BULLISH", 120);
+assert.equal(alignedTwoHour.valid, true);
+
+const unsupportedFourHour = globalThis.MultiIndexScanner.evaluateMultiTimeframeAlignment([
+  { index: "NIFTY", interval: 120, status: "BULLISH BIAS" }
+], "NIFTY", "BULLISH", 240);
+assert.equal(unsupportedFourHour.valid, false);
+assert.equal(unsupportedFourHour.reason, "HIGHER_TIMEFRAME_CONFIRMATION_UNAVAILABLE");
 
 const conflictingHigherTimeframe = globalThis.MultiIndexScanner.evaluateMultiTimeframeAlignment([
   { index: "NIFTY", interval: 15, status: "BULLISH BIAS" },
@@ -122,6 +151,6 @@ const gatedSummary = globalThis.MultiIndexScanner.countGatedSetups([
   { index: "SENSEX", interval: 10, signalStatus: "GATED • CE SETUP" },
   { index: "BANKEX", interval: 5, signalStatus: "PRELIMINARY • BUY PE" }
 ]);
-assert.equal(gatedSummary, 2, "Summary counts only current gated 5-minute CE/PE setups");
+assert.equal(gatedSummary, 3, "Summary counts gated CE/PE setups across supported timeframes");
 
 console.log("Multi-index scanner freshness and futures VWAP quality tests passed.");
