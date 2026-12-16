@@ -2,7 +2,9 @@
  * AI TRADE BY DARSHAN — Cloudflare Worker
  * Read-only Upstox market-data proxy. Never places orders.
  *
- * Required Worker secret: UPSTOX_ACCESS_TOKEN
+ * Required Worker secrets: UPSTOX_ACCESS_TOKEN, APP_PASSWORD, SESSION_SECRET
+ * Private owner login uses a signed 8-hour session and a SQLite Durable Object limiter.
+ * APP_PASSWORD must be at least 16 bytes; SESSION_SECRET must be at least 32 bytes.
  * Optional vars: APP_ORIGIN (defaults to the published GitHub Pages origin)
  */
 const DEFAULT_ORIGIN = "https://darshanthakkar1992-rgb.github.io";
