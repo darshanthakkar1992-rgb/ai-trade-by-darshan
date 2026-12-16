@@ -2206,10 +2206,16 @@ async function refreshLiveCandles() {
       $("coverageNiftyPrice").textContent = money(price);
       $("coverageNiftyState").textContent = "UPSTOX OFFICIAL " + selectedInterval + "-MIN CANDLES";
     }
-    $("dataSourceStatus").textContent = "UPSTOX ANALYTICS";
-    $("chartStatus").textContent = "LIVE " + selectedInterval + "-MIN CANDLES";
-    $("modeStatus").textContent = "UPSTOX ANALYTICS • " + selectedIndex + " CONNECTED";
+    const exchangeOpen = isIndianMarketSession();
+    $("dataSourceStatus").textContent = exchangeOpen ? "UPSTOX ANALYTICS" :
+      upstoxMarketStatus?.open === false ? "UPSTOX • MARKET CLOSED" : "UPSTOX • STATUS UNKNOWN";
+    $("chartStatus").textContent = exchangeOpen ? "LIVE " + selectedInterval + "-MIN CANDLES" :
+      upstoxMarketStatus?.open === false ? "HISTORICAL CANDLES ONLY" : "LIVE DATA PAUSED";
+    $("modeStatus").textContent = exchangeOpen ? "UPSTOX ANALYTICS • " + selectedIndex + " CONNECTED" :
+      upstoxMarketStatus?.open === false ? "UPSTOX ANALYTICS • MARKET CLOSED" : "UPSTOX ANALYTICS • STATUS UNKNOWN";
     $("modeStatus").className = "mode-status live";
+    if (!exchangeOpen) $("liveConnectionState").textContent =
+      upstoxMarketStatus?.open === false ? "UPSTOX • MARKET CLOSED" : "UPSTOX STATUS UNAVAILABLE";
     if (selectedIndex !== "NIFTY") {
       liveAnalysisResult = null;
       setIndicatorText("optionChainStatus", "SELECT NIFTY FOR CURRENT OPTION-CHAIN MODULE");
@@ -2744,6 +2750,7 @@ function changeTimeframe(value) {
 function changeIndex(value) {
   indexName = value;
   if (isLiveMode) {
+    refreshUpstoxMarketStatus();
     candles = [];
     price = 0;
     startPrice = 0;
