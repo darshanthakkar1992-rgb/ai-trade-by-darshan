@@ -7,14 +7,14 @@ require("../multi-index-option-engine.js");
 
 const now = Date.now();
 const expiry = new Date(now + 7 * 86400000).toISOString().slice(0, 10);
-function makeChain(side = "BULLISH") {
+function makeChain(side = "BULLISH", expiryDate = expiry) {
   const data = Array.from({ length: 9 }, (_, i) => {
     const callOi = (side === "BEARISH" ? 1500 : 1000) + i * 10;
     const putOi = (side === "BULLISH" ? 1500 : 1000) + i * 10;
     const callChange = side === "BEARISH" ? 200 : 50;
     const putChange = side === "BULLISH" ? 200 : 50;
     return {
-      expiry, strikePrice: 25000 + i * 100, underlyingSpotPrice: 25400,
+      expiry: expiryDate, strikePrice: 25000 + i * 100, underlyingSpotPrice: 25400,
       call: { instrumentKey: "CE" + i, ltp: 100, bidPrice: 99, askPrice: 101,
         bidQty: 100, askQty: 100, volume: 50000, oi: callOi,
         previousOi: callOi - callChange, delta: 0.5, theta: -2, gamma: 0.01, vega: 0.2, iv: 15 },
@@ -23,10 +23,12 @@ function makeChain(side = "BULLISH") {
         previousOi: putOi - putChange, delta: -0.5, theta: -2, gamma: 0.01, vega: 0.2, iv: 15 }
     };
   });
-  return { expiry, expectedSpot: 25400, data };
+  return { expiry: expiryDate, expectedSpot: 25400, data };
 }
 
 const bullishChain = makeChain("BULLISH");
+const nextExpiry = new Date(now + 14 * 86400000).toISOString().slice(0, 10);
+const bullishNextChain = makeChain("BULLISH", nextExpiry);
 const bullishBreadth = {
   valid: true, mode: "WEIGHTED_CONSTITUENT", status: "BULLISH BREADTH CONFIRM",
   totalWeight: 100, constituentCount: 10, index: "NIFTY", exchange: "NSE",
@@ -57,7 +59,7 @@ const bullish = globalThis.MultiIndexOptionEngine.evaluate({
   futuresStatus: "BULLISH VWAP CONFIRM",
   spot: 25400,
   priceAction: { valid: true, side: "BULLISH", level: 25420, entry: 25450, stopLoss: 25350, target: 25600, riskPct: 0.39, rewardRisk: 1.5 },
-  chains: [bullishChain]
+  chains: [bullishChain, bullishNextChain]
 });
 assert.equal(bullish.action, "PRELIMINARY_CANDIDATE", JSON.stringify(bullish));
 assert.equal(bullish.optionType, "CE");
@@ -65,25 +67,38 @@ assert.equal(bullish.contract.optionType, "CE");
 assert.equal(bullish.underlyingPlan.rewardRisk, 1.5);
 assert.equal(bullish.underlyingPlan.stopLoss, 25350);
 
+
+const oneExpiryOnly = globalThis.MultiIndexOptionEngine.evaluate({
+  technical: { status: "BULLISH BIAS", index: "NIFTY" },
+  breadth: bullishBreadth,
+  futuresStatus: "BULLISH VWAP CONFIRM",
+  spot: 25400,
+  priceAction: { valid: true, side: "BULLISH", level: 25420, entry: 25450, stopLoss: 25350, target: 25600, riskPct: 0.39, rewardRisk: 1.5 },
+  chains: [bullishChain]
+});
+assert.equal(oneExpiryOnly.action, "WAIT");
+assert.equal(oneExpiryOnly.reason, "TWO_DISTINCT_OPTION_EXPIRIES_REQUIRED");
+
 const staleTimeframeEntry = globalThis.MultiIndexOptionEngine.evaluate({
   technical: { status: "BULLISH BIAS", index: "NIFTY" },
   breadth: bullishBreadth,
   futuresStatus: "BULLISH VWAP CONFIRM",
   spot: 25400,
   priceAction: { valid: true, side: "BULLISH", level: 25750, entry: 25800, stopLoss: 25700, target: 25950, riskPct: 0.39, rewardRisk: 1.5 },
-  chains: [bullishChain]
+  chains: [bullishChain, bullishNextChain]
 });
 assert.equal(staleTimeframeEntry.action, "WAIT");
 assert.equal(staleTimeframeEntry.reason, "PRICE_ACTION_ENTRY_TOO_FAR_FROM_LIVE_SPOT");
 
 const bearishChain = makeChain("BEARISH");
+const bearishNextChain = makeChain("BEARISH", nextExpiry);
 const bearish = globalThis.MultiIndexOptionEngine.evaluate({
   technical: { status: "BEARISH BIAS", index: "NIFTY" },
   breadth: bearishBreadth,
   futuresStatus: "BEARISH VWAP CONFIRM",
   spot: 25400,
   priceAction: { valid: true, side: "BEARISH", level: 25380, entry: 25350, stopLoss: 25450, target: 25200, riskPct: 0.39, rewardRisk: 1.5 },
-  chains: [bearishChain]
+  chains: [bearishChain, bearishNextChain]
 });
 assert.equal(bearish.action, "PRELIMINARY_CANDIDATE", JSON.stringify(bearish));
 assert.equal(bearish.optionType, "PE");
@@ -99,7 +114,7 @@ assert.equal(globalThis.MultiIndexOptionEngine.evaluate({
   breadth: unverifiedWeightSource,
   futuresStatus: "BULLISH VWAP CONFIRM", spot: 25400,
   priceAction: { valid: true, side: "BULLISH", level: 25420, entry: 25450, stopLoss: 25350, target: 25600, riskPct: 0.39, rewardRisk: 1.5 },
-  chains: [bullishChain]
+  chains: [bullishChain, bullishNextChain]
 }).action, "WAIT");
 
 const staleWeightSource = {
@@ -110,7 +125,7 @@ assert.equal(globalThis.MultiIndexOptionEngine.evaluate({
   breadth: staleWeightSource,
   futuresStatus: "BULLISH VWAP CONFIRM", spot: 25400,
   priceAction: { valid: true, side: "BULLISH", level: 25420, entry: 25450, stopLoss: 25350, target: 25600, riskPct: 0.39, rewardRisk: 1.5 },
-  chains: [bullishChain]
+  chains: [bullishChain, bullishNextChain]
 }).action, "WAIT");
 
 
@@ -120,7 +135,7 @@ const unweightedPass = globalThis.MultiIndexOptionEngine.evaluate({
   futuresStatus: "BULLISH VWAP CONFIRM",
   spot: 25400,
   priceAction: { valid: true, side: "BULLISH", level: 25420, entry: 25450, stopLoss: 25350, target: 25600, riskPct: 0.39, rewardRisk: 1.5 },
-  chains: [bullishChain]
+  chains: [bullishChain, bullishNextChain]
 });
 assert.equal(unweightedPass.action, "WAIT", JSON.stringify(unweightedPass));
 assert.equal(unweightedPass.reason, "OFFICIAL_CONSTITUENT_BREADTH_MISSING_STALE_OR_CONFLICTING");
@@ -129,21 +144,21 @@ assert.equal(globalThis.MultiIndexOptionEngine.evaluate({
   technical: { status: "BULLISH BIAS", index: "NIFTY" }, breadth: oppositeUnweighted,
   futuresStatus: "BULLISH VWAP CONFIRM", spot: 25400,
   priceAction: { valid: true, side: "BULLISH", entry: 25450, stopLoss: 25350, target: 25600, riskPct: 0.39, rewardRisk: 1.5 },
-  chains: [bullishChain]
+  chains: [bullishChain, bullishNextChain]
 }).action, "WAIT");
 
 const noBreadth = globalThis.MultiIndexOptionEngine.evaluate({
   technical: { status: "BULLISH BIAS", index: "NIFTY" },
   futuresStatus: "BULLISH VWAP CONFIRM", spot: 25400,
   priceAction: { valid: true, side: "BULLISH", level: 25420, entry: 25450, stopLoss: 25350, target: 25600, riskPct: 0.39, rewardRisk: 1.5 },
-  chains: [bullishChain]
+  chains: [bullishChain, bullishNextChain]
 });
 assert.equal(noBreadth.action, "WAIT");
 assert.equal(noBreadth.reason, "OFFICIAL_CONSTITUENT_BREADTH_MISSING_STALE_OR_CONFLICTING");
 
 const noFuture = globalThis.MultiIndexOptionEngine.evaluate({
   technical: { status: "BULLISH BIAS" }, breadth: bullishBreadth, futuresStatus: "FUTURES DATA NOT READY",
-  spot: 25400, chains: [bullishChain]
+  spot: 25400, chains: [bullishChain, bullishNextChain]
 });
 assert.equal(noFuture.action, "WAIT");
 assert.equal(noFuture.reason, "FUTURES_CONFIRMATION_MISSING_OR_CONFLICTING");
@@ -151,14 +166,14 @@ assert.equal(noFuture.reason, "FUTURES_CONFIRMATION_MISSING_OR_CONFLICTING");
 const noRetest = globalThis.MultiIndexOptionEngine.evaluate({
   technical: { status: "BULLISH BIAS" }, breadth: bullishBreadth, futuresStatus: "BULLISH VWAP CONFIRM",
   spot: 25400, priceAction: { valid: false, reason: "BREAKOUT_RETEST_CONFIRMATION_PENDING" },
-  chains: [bullishChain]
+  chains: [bullishChain, bullishNextChain]
 });
 assert.equal(noRetest.action, "WAIT");
 assert.equal(noRetest.reason, "BREAKOUT_RETEST_CONFIRMATION_PENDING");
 
 const noRiskPlan = globalThis.MultiIndexOptionEngine.evaluate({
   technical: { status: "BULLISH BIAS" }, breadth: bullishBreadth, futuresStatus: "BULLISH VWAP CONFIRM",
-  spot: 25400, priceAction: { valid: false, side: "BULLISH", level: 25420, reason: "PRICE_RISK_OUTSIDE_LIMIT" }, chains: [bullishChain]
+  spot: 25400, priceAction: { valid: false, side: "BULLISH", level: 25420, reason: "PRICE_RISK_OUTSIDE_LIMIT" }, chains: [bullishChain, bullishNextChain]
 });
 assert.equal(noRiskPlan.action, "WAIT");
 assert.equal(noRiskPlan.reason, "PRICE_RISK_OUTSIDE_LIMIT");
@@ -166,7 +181,7 @@ assert.equal(noRiskPlan.reason, "PRICE_RISK_OUTSIDE_LIMIT");
 const excessiveRisk = globalThis.MultiIndexOptionEngine.evaluate({
   technical: { status: "BULLISH BIAS" }, breadth: bullishBreadth, futuresStatus: "BULLISH VWAP CONFIRM", spot: 25400,
   priceAction: { valid: true, side: "BULLISH", level: 25420, entry: 25450, stopLoss: 25000,
-    target: 26125, riskPct: 1.77, rewardRisk: 1.5 }, chains: [bullishChain]
+    target: 26125, riskPct: 1.77, rewardRisk: 1.5 }, chains: [bullishChain, bullishNextChain]
 });
 assert.equal(excessiveRisk.action, "WAIT");
 assert.equal(excessiveRisk.reason, "PRICE_RISK_LIMIT_EXCEEDED_OR_PLAN_INVALID");
@@ -174,7 +189,7 @@ assert.equal(excessiveRisk.reason, "PRICE_RISK_LIMIT_EXCEEDED_OR_PLAN_INVALID");
 const weakReward = globalThis.MultiIndexOptionEngine.evaluate({
   technical: { status: "BULLISH BIAS" }, breadth: bullishBreadth, futuresStatus: "BULLISH VWAP CONFIRM", spot: 25400,
   priceAction: { valid: true, side: "BULLISH", level: 25420, entry: 25450, stopLoss: 25350,
-    target: 25500, riskPct: 0.39, rewardRisk: 0.5 }, chains: [bullishChain]
+    target: 25500, riskPct: 0.39, rewardRisk: 0.5 }, chains: [bullishChain, bullishNextChain]
 });
 assert.equal(weakReward.action, "WAIT");
 
