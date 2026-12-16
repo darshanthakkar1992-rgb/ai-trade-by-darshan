@@ -635,11 +635,11 @@
 (function () {
   const status = document.getElementById("darshanServerStatus");
   const detail = document.getElementById("darshanServerDetail");
-  const endpoint = "https://ai-trade-by-darshan-server.darshanthakkar1992.workers.dev";
+  const endpoint = "/health";
 
   async function checkDarshanServer() {
     try {
-      const response = await fetch(endpoint, { cache: "no-store" });
+      const response = await fetch(endpoint, { cache: "no-store", credentials: "same-origin" });
       if (!response.ok) throw new Error("HTTP " + response.status);
       const data = await response.json();
       if (data && data.status === "SERVER RUNNING" && data.server === "CLOUD") {
