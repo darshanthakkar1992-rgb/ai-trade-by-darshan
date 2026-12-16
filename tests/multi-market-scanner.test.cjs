@@ -25,6 +25,10 @@ const fresh = globalThis.MultiIndexScanner.analyzeCandles(makeCandles(5), 5);
 assert.equal(fresh.bias, "BULLISH BIAS");
 assert.equal(fresh.count, 80);
 
+const inProgress = globalThis.MultiIndexScanner.analyzeCandles(makeCandles(1), 5);
+assert.equal(inProgress.count, 79);
+assert.equal(inProgress.close, makeCandles(1)[78][4]);
+
 const stale = globalThis.MultiIndexScanner.analyzeCandles(makeCandles(25), 5);
 assert.equal(stale.bias, "STALE DATA");
 
