@@ -634,6 +634,29 @@ export default {
       }, 200, headers);
     }
 
+    // Exchange status is sourced directly from Upstox. Unknown/error states fail closed.
+    if (url.pathname === "/api/market-status") {
+      if (!env.UPSTOX_ACCESS_TOKEN) return json({ ok: false, provider: "UPSTOX", error: "TOKEN_NOT_CONFIGURED" }, 503, headers);
+      const exchange = String(url.searchParams.get("exchange") || "NSE").toUpperCase();
+      if (!["NSE", "BSE"].includes(exchange)) return json({ ok: false, provider: "UPSTOX", error: "UNSUPPORTED_EXCHANGE" }, 400, headers);
+      try {
+        const upstream = await fetch("https://api.upstox.com/v2/market/status/" + exchange, {
+          method: "GET", headers: { "Accept": "application/json", "Authorization": "Bearer " + env.UPSTOX_ACCESS_TOKEN }
+        });
+        const body = await upstream.json().catch(() => ({}));
+        const status = String(body?.data?.status || "").toUpperCase();
+        if (!upstream.ok || body?.status !== "success" || body?.data?.exchange !== exchange ||
+            !["NORMAL_OPEN", "NORMAL_CLOSE", "PRE_OPEN_START", "PRE_OPEN_END", "CLOSING_START", "CLOSING_END"].includes(status)) {
+          return json({ ok: false, provider: "UPSTOX", exchange, error: "UPSTOX_MARKET_STATUS_UNAVAILABLE", upstreamStatus: upstream.status }, upstream.ok ? 502 : upstream.status, headers);
+        }
+        return json({ ok: true, provider: "UPSTOX", exchange, marketStatus: status, open: status === "NORMAL_OPEN",
+          upstreamUpdatedAt: Number(body?.data?.last_updated) || null, checkedAt: new Date().toISOString()
+        }, 200, { ...headers, "Cache-Control": "no-store" });
+      } catch {
+        return json({ ok: false, provider: "UPSTOX", exchange, error: "UPSTREAM_UNAVAILABLE" }, 502, headers);
+      }
+    }
+
     // One-time Upstox V3 WebSocket authorization URL. The access token never reaches the browser.
     if (url.pathname === "/api/market-feed/authorize") {
       if (!env.UPSTOX_ACCESS_TOKEN) {
