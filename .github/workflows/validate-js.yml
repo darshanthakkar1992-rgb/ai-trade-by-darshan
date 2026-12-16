@@ -8,6 +8,7 @@ on:
       - "script.js"
       - "sw.js"
       - "cloudflare/worker.js"
+      - "cloudflare/wrangler.toml"
       - "market-math.js"
       - "multi-market-config.js"
       - "multi-market-scanner.js"
@@ -81,8 +82,10 @@ jobs:
         run: node --check scripts/inspect-official-weight-sources.mjs
       - name: Check NSE weight config builder
         run: node --check scripts/prepare-nse-weights.mjs
-      - name: Check Cloudflare Access audit
+      - name: Check private authentication audit
         run: node --check scripts/audit-cloudflare-access.mjs
+      - name: Audit private authentication configuration
+        run: node scripts/audit-cloudflare-access.mjs
       - name: Run indicator unit tests
         run: node --test tests/market-math.test.cjs tests/multi-market-config.test.cjs tests/multi-market-scanner.test.cjs tests/multi-index-option-engine.test.cjs tests/multi-index-price-action.test.cjs tests/multi-index-breadth.test.cjs tests/worker-option-expiry.test.cjs
       - name: Install PDF text utilities
