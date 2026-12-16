@@ -96,6 +96,25 @@ test("breadth request failure is isolated and fails closed", async () => {
   }
 });
 
+const alignedBull = globalThis.MultiIndexScanner.evaluateMultiTimeframeAlignment([
+  { index: "NIFTY", interval: 15, status: "BULLISH BIAS" },
+  { index: "NIFTY", interval: 30, status: "BULLISH BIAS" }
+], "NIFTY", "BULLISH");
+assert.equal(alignedBull.valid, true);
+
+const conflictingHigherTimeframe = globalThis.MultiIndexScanner.evaluateMultiTimeframeAlignment([
+  { index: "NIFTY", interval: 15, status: "BULLISH BIAS" },
+  { index: "NIFTY", interval: 30, status: "BEARISH BIAS" }
+], "NIFTY", "BULLISH");
+assert.equal(conflictingHigherTimeframe.valid, false);
+assert.equal(conflictingHigherTimeframe.reason, "15M_30M_DIRECTION_NOT_ALIGNED");
+
+const missingHigherTimeframe = globalThis.MultiIndexScanner.evaluateMultiTimeframeAlignment([
+  { index: "NIFTY", interval: 15, status: "BULLISH BIAS" }
+], "NIFTY", "BULLISH");
+assert.equal(missingHigherTimeframe.valid, false);
+assert.equal(missingHigherTimeframe.reason, "15M_30M_DATA_NOT_READY");
+
 const gatedSummary = globalThis.MultiIndexScanner.countGatedSetups([
   { index: "NIFTY", interval: 5, signalStatus: "GATED • CE SETUP" },
   { index: "BANKNIFTY", interval: 5, signalStatus: "GATED • PE SETUP" },
