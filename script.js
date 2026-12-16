@@ -568,7 +568,10 @@ function updateLiveAnalysis() {
   if (!isLiveMode) return;
   if (indexName !== "NIFTY" || timeframeMinutes !== 5) {
     liveAnalysisResult = null;
-    setDashboardStatus("UPSTOX ANALYTICS", "LIVE " + timeframeMinutes + "-MIN CANDLES", "WAIT • SIGNAL ENGINE NIFTY 5-MIN ONLY", "#ffb52e");
+    const closed = !isIndianMarketSession();
+    setDashboardStatus(closed ? "UPSTOX • MARKET CLOSED" : "UPSTOX ANALYTICS",
+      closed ? "HISTORICAL CANDLES ONLY" : "LIVE " + timeframeMinutes + "-MIN CANDLES",
+      closed ? "WAIT • MARKET CLOSED" : "WAIT • SIGNAL ENGINE NIFTY 5-MIN ONLY", "#ffb52e");
     return;
   }
   const now = Date.now();
@@ -2518,6 +2521,11 @@ async function refreshHeavyweights() {
         Math.abs(q.changePct) > 25)) {
       throw new Error("NIFTY top-10 heavyweight quote values failed validation");
     }
+    if (!isIndianMarketSession()) {
+      setIndicatorText("heavyweightStatus", "MARKET CLOSED • LAST SNAPSHOT NOT LIVE");
+      updateLiveAnalysis();
+      return;
+    }
     const summary = MarketMath.heavyweightConfirmation(quotes);
     if (!summary.available) throw new Error(summary.reason || "Heavyweight confirmation unavailable");
     heavyweightSnapshot = { ...summary, available: true, receivedAt: payload.receivedAt, quotes };
@@ -2671,6 +2679,12 @@ async function refreshOptionChain() {
     const comparedExpiries = available.map(item => item.payload.expiry || item.requested);
     const expiryCoverageReady = comparedExpiries.length >= 2;
 
+    if (!isIndianMarketSession()) {
+      $("optionChainStatus").textContent = hasFreshUpstoxMarketStatus() && upstoxMarketStatus.open === false
+        ? "MARKET CLOSED • LIVE CHAIN PAUSED" : "UPSTOX STATUS UNKNOWN • LIVE CHAIN PAUSED";
+      renderOptionBuyerCandidate(null, "WAIT • MARKET CLOSED", "An option-chain request completed after the verified exchange session ended; its response is not treated as a live snapshot.");
+      return;
+    }
     optionChainSnapshot = {
       pcr, callDelta: nearCallDelta, putDelta: nearPutDelta, spot,
       receivedAt: primary.payload.receivedAt,
@@ -2711,6 +2725,13 @@ async function refreshOptionChain() {
     }
     updateLiveAnalysis();
   } catch (error) {
+    if (!isIndianMarketSession()) {
+      $("optionChainStatus").textContent = hasFreshUpstoxMarketStatus() && upstoxMarketStatus.open === false
+        ? "MARKET CLOSED • LIVE CHAIN PAUSED" : "UPSTOX STATUS UNKNOWN • LIVE CHAIN PAUSED";
+      renderOptionBuyerCandidate(null, hasFreshUpstoxMarketStatus() && upstoxMarketStatus.open === false
+        ? "WAIT • MARKET CLOSED" : "WAIT • STATUS UNKNOWN", "No live option-chain status is shown outside a verified Upstox session.");
+      return;
+    }
     optionChainSnapshot = null;
     const optionError = String(error?.message || error).replace(/[^A-Z0-9 _.-]/gi, " ").slice(0, 54);
     $("optionChainStatus").textContent = "UNAVAILABLE • " + (optionError || "UPSTREAM DATA NOT READY");
