@@ -80,7 +80,7 @@ async function inspectNse() {
   console.log("NSE RELEVANT ANCHORS:", JSON.stringify(relevantAnchors.slice(0, 40)));
 
   const weightLink = relevantAnchors.find(tag =>
-    /Indices Market Capitalisation/i.test(tag) && /\\.zip/i.test(tag)
+    /Indices Market Capitalisation/i.test(tag) && /\.zip/i.test(tag)
   );
   const weightHref = weightLink?.match(/href=["']([^"']+)["']/i)?.[1];
   if (weightHref) {
@@ -106,7 +106,7 @@ async function inspectNse() {
       }))));
       for (const file of files) {
         const text = file.data.toString("utf8");
-        const lines = text.split(/\\r?\\n/).filter(Boolean);
+        const lines = text.split(/\r?\n/).filter(Boolean);
         const requestedIndexes = ["NIFTY 50", "NIFTY BANK", "NIFTY FINANCIAL SERVICES", "NIFTY MIDCAP SELECT"];
         console.log("NSE WEIGHT FILE CONTENT:", JSON.stringify({
           name: file.name,
@@ -155,7 +155,7 @@ async function inspectBseDiscovery() {
       const result = await fetchText(url);
       console.log("BSE DISCOVERY RESOURCE:", JSON.stringify({
         url, status: result.status, finalUrl: result.finalUrl, bytes: result.body.length,
-        excerpt: result.body.slice(0, 1800).replace(/\\s+/g, " ")
+        excerpt: result.body.slice(0, 1800).replace(/\s+/g, " ")
       }));
       if (!page && result.body.includes("<html")) page = result;
     } catch (error) {
@@ -163,7 +163,7 @@ async function inspectBseDiscovery() {
     }
   }
   if (!page) return;
-  const scriptSrcs = unique([...page.body.matchAll(/<script\\b[^>]*src=["']([^"']+)["']/gi)].map(match => {
+  const scriptSrcs = unique([...page.body.matchAll(/<script\b[^>]*src=["']([^"']+)["']/gi)].map(match => {
     try { return new URL(match[1], page.finalUrl).href; } catch { return null; }
   }));
   console.log("BSE SCRIPT SOURCES:", JSON.stringify(scriptSrcs));
@@ -175,7 +175,7 @@ async function inspectBseDiscovery() {
         const body = result.body;
         console.log("BSE CANDIDATE ROUTE:", JSON.stringify({
           url, status: result.status,
-          title: body.match(/<title[^>]*>(.*?)<\\/title>/i)?.[1] || "",
+          title: body.match(/<title[^>]*>(.*?)<\/title>/i)?.[1] || "",
           containsBankex: /BANKEX/i.test(body),
           containsKnownBankMembers: ["HDFC BANK", "ICICI BANK", "BANK OF BARODA"].filter(name => body.toUpperCase().includes(name)),
           bytes: body.length
@@ -186,15 +186,15 @@ async function inspectBseDiscovery() {
     }
   }
   for (const src of scriptSrcs) {
-    if (!/bseindices\\.com/i.test(src)) continue;
+    if (!/bseindices\.com/i.test(src)) continue;
     try {
       const result = await fetchText(src);
       if (result.status !== 200) continue;
       const text = result.body;
-      const regex = /BANKEX|constituents|indices-details|api\\//ig;
+      const regex = /BANKEX|constituents|indices-details|api\//ig;
       const fragments = [];
       for (const match of text.matchAll(regex)) {
-        fragments.push(text.slice(Math.max(0, match.index - 150), Math.min(text.length, match.index + 360)).replace(/\\s+/g, " "));
+        fragments.push(text.slice(Math.max(0, match.index - 150), Math.min(text.length, match.index + 360)).replace(/\s+/g, " "));
         if (fragments.length >= 12) break;
       }
       if (fragments.length) console.log("BSE SCRIPT MATCHES:", JSON.stringify({ src, bytes: text.length, fragments }));
