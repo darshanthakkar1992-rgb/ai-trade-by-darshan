@@ -14,20 +14,37 @@ const INDEXES = [
 ];
 
 async function getJson(path) {
-  const response = await fetch(BASE + path, {
-    headers: { Accept: "application/json" },
-    signal: AbortSignal.timeout(45000),
-    cache: "no-store"
-  });
-  const body = await response.json().catch(() => null);
-  if (!response.ok) {
-    throw new Error(path + " returned HTTP " + response.status +
-      (body?.error ? " (" + body.error + ")" : ""));
+  let lastError = null;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const response = await fetch(BASE + path, {
+        headers: { Accept: "application/json" },
+        signal: AbortSignal.timeout(45000),
+        cache: "no-store"
+      });
+      const body = await response.json().catch(() => null);
+      if (response.ok) {
+        if (!body || typeof body !== "object") {
+          throw new Error(path + " returned invalid JSON");
+        }
+        return body;
+      }
+      const detail = body?.details == null ? "" :
+        " details=" + JSON.stringify(body.details).slice(0, 180);
+      lastError = new Error(path + " returned HTTP " + response.status +
+        (body?.error ? " (" + body.error + ")" : "") + detail);
+      if (![429, 500, 502, 503, 504].includes(response.status) || attempt === 3) {
+        throw lastError;
+      }
+    } catch (error) {
+      lastError = error;
+      if (attempt === 3 || !/fetch failed|timed out|HTTP (429|500|502|503|504)/i.test(String(error?.message || error))) {
+        throw error;
+      }
+    }
+    await new Promise(resolve => setTimeout(resolve, attempt * 2000));
   }
-  if (!body || typeof body !== "object") {
-    throw new Error(path + " returned invalid JSON");
-  }
-  return body;
+  throw lastError || new Error(path + " request failed");
 }
 
 function validCandle(row, previousTime) {
@@ -43,6 +60,11 @@ function validCandle(row, previousTime) {
 
 async function main() {
   const health = await getJson("/health");
+  console.log("WORKER HEALTH:", JSON.stringify({
+    status: health.status, provider: health.provider,
+    marketData: health.marketData, trading: health.trading,
+    ordersEnabled: health.ordersEnabled
+  }));
   if (health.status !== "SERVER RUNNING" ||
       health.provider !== "UPSTOX" ||
       health.marketData !== "TOKEN_CONFIGURED" ||
@@ -52,6 +74,12 @@ async function main() {
   }
 
   const universe = await getJson("/api/index-universe");
+  console.log("OFFICIAL INSTRUMENT MASTER:", JSON.stringify({
+    ok: universe.ok, source: universe.source,
+    resolved: Array.isArray(universe.data)
+      ? universe.data.map(row => ({ index: row.index, status: row.status, exchange: row.exchange }))
+      : []
+  }));
   if (universe.ok !== true || universe.provider !== "UPSTOX" ||
       universe.source !== "OFFICIAL_INSTRUMENT_MASTER" ||
       !Array.isArray(universe.data)) {
