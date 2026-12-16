@@ -38,6 +38,7 @@ let tickTimer = null;
 let liveTimer = null;
 let liveQuoteTimer = null;
 let liveQuoteInFlight = false;
+let liveRefreshPending = false;
 let liveWs = null;
 let liveWsReconnectTimer = null;
 let liveWsConnected = false;
@@ -543,6 +544,11 @@ function renderOptionBuyerCandidate(candidate, status, reason = "") {
 
 function updateLiveAnalysis() {
   if (!isLiveMode) return;
+  if (indexName !== "NIFTY" || timeframeMinutes !== 5) {
+    liveAnalysisResult = null;
+    setDashboardStatus("UPSTOX ANALYTICS", "LIVE " + timeframeMinutes + "-MIN CANDLES", "WAIT • SIGNAL ENGINE NIFTY 5-MIN ONLY", "#ffb52e");
+    return;
+  }
   const now = Date.now();
   const activeBucket = currentFiveMinuteBucket(new Date()).getTime();
   const completedCandles = candles.filter(c =>
@@ -1922,7 +1928,11 @@ async function connectUpstoxWebSocket() {
 }
 
 async function refreshLiveCandles() {
-  if (!isLiveMode || liveRefreshInFlight) return;
+  if (!isLiveMode) return;
+  if (liveRefreshInFlight) {
+    liveRefreshPending = true;
+    return;
+  }
   liveRefreshInFlight = true;
   const selectedIndex = indexName;
   const selectedInterval = timeframeMinutes;
@@ -2002,6 +2012,10 @@ async function refreshLiveCandles() {
     else updateLiveAnalysis();
   } finally {
     liveRefreshInFlight = false;
+    if (liveRefreshPending) {
+      liveRefreshPending = false;
+      queueMicrotask(() => refreshLiveCandles());
+    }
   }
 }
 
@@ -2354,6 +2368,10 @@ function changeTimeframe(value) {
   if (!timeframeLabels[timeframeMinutes]) timeframeMinutes = 5;
 
   if (isLiveMode) {
+    candles = [];
+    liveConnected = false;
+    $("liveDataReceived").textContent = "WAITING FOR " + getTimeframeLabel() + " CANDLES";
+    $("chartStatus").textContent = "CONNECTING";
     refreshLiveCandles();
     return;
   }
@@ -2396,6 +2414,13 @@ function changeIndex(value) {
     $("chartStatus").textContent = "CONNECTING";
     $("indexName").textContent = indexName;
     $("optionChainStatus").textContent = indexName === "NIFTY" ? "LOADING" : "NIFTY ONLY • NOT VERIFIED FOR " + indexName;
+    if (indexName !== "NIFTY") {
+      optionChainSnapshot = null;
+      heavyweightSnapshot = null;
+      ["optionChainPcr","optionChainCallOi","optionChainPutOi","optionChainResistance","optionChainSupport","optionChainUpdated"].forEach(id => setIndicatorText(id, "--"));
+      const chainRows = $("optionChainRows");
+      if (chainRows) chainRows.replaceChildren();
+    }
     refreshLiveCandles();
     if (indexName === "NIFTY") {
       refreshNiftyFutureCandles();
