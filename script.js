@@ -2259,16 +2259,34 @@ async function refreshHeavyweights() {
     const constituents = Array.isArray(payload.constituents) ? payload.constituents : [];
     const allQuotes = Array.isArray(payload.quotes) ? payload.quotes : [];
     const totalWeight = constituents.reduce((sum, item) => sum + Number(item.weight || 0), 0);
-    if (!response.ok || !payload.ok || payload.provider !== "UPSTOX" ||
-        payload.index !== "NIFTY" || payload.mode !== "WEIGHTED_CONSTITUENT" ||
-        payload.source !== "NSE_OFFICIAL_CONSTITUENT_FILE" ||
-        payload.weightSource !== "NSE_INDICES_MONTHLY_REPORT_WEIGHTAGE" ||
-        !Number.isFinite(weightsAsOf) || weightsAsOf > Date.now() + 86400000 ||
-        Date.now() - weightsAsOf > 45 * 86400000 ||
-        !Number.isFinite(receivedAt) || Date.now() - receivedAt > 60000 || receivedAt - Date.now() > 30000 ||
-        constituents.length !== 50 || allQuotes.length !== 50 ||
-        Math.abs(totalWeight - 100) > 0.5) {
-      throw new Error(payload.details || payload.error || "Official NIFTY constituent or weight snapshot is not ready");
+    const readinessProblems = [];
+    if (!response.ok) readinessProblems.push("HTTP_" + response.status);
+    if (payload.ok !== true) readinessProblems.push("API_NOT_OK");
+    if (payload.provider !== "UPSTOX") readinessProblems.push("PROVIDER_MISMATCH");
+    if (payload.index !== "NIFTY") readinessProblems.push("INDEX_MISMATCH");
+    if (payload.mode !== "WEIGHTED_CONSTITUENT") {
+      readinessProblems.push("WEIGHTS_NOT_READY_" + String(payload.mode || "MODE_MISSING"));
+    }
+    if (payload.source !== "NSE_OFFICIAL_CONSTITUENT_FILE") readinessProblems.push("CONSTITUENT_SOURCE_MISMATCH");
+    if (payload.weightSource !== "NSE_INDICES_MONTHLY_REPORT_WEIGHTAGE") {
+      readinessProblems.push("WEIGHT_SOURCE_MISMATCH_" + String(payload.weightSource || "MISSING"));
+    }
+    if (!Number.isFinite(weightsAsOf)) readinessProblems.push("WEIGHT_ASOF_MISSING");
+    else if (weightsAsOf > Date.now() + 86400000 || Date.now() - weightsAsOf > 45 * 86400000) {
+      readinessProblems.push("WEIGHT_SNAPSHOT_STALE");
+    }
+    if (!Number.isFinite(receivedAt)) readinessProblems.push("QUOTE_SNAPSHOT_TIMESTAMP_MISSING");
+    else if (Date.now() - receivedAt > 60000 || receivedAt - Date.now() > 30000) {
+      readinessProblems.push("QUOTE_SNAPSHOT_STALE");
+    }
+    if (constituents.length !== 50) readinessProblems.push("CONSTITUENT_COUNT_" + constituents.length);
+    if (allQuotes.length !== 50) readinessProblems.push("QUOTE_COUNT_" + allQuotes.length);
+    if (Math.abs(totalWeight - 100) > 0.5) readinessProblems.push("WEIGHT_TOTAL_" + totalWeight.toFixed(2));
+    if (readinessProblems.length) {
+      const upstreamDetail = payload.details || payload.error;
+      throw new Error(upstreamDetail
+        ? String(upstreamDetail).slice(0, 180)
+        : readinessProblems.join(" • ").slice(0, 180));
     }
     const top10 = allQuotes.slice().sort((a, b) => Number(b.weight) - Number(a.weight)).slice(0, 10);
     const quotes = top10.map(item => {
