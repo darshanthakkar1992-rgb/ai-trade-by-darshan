@@ -19,7 +19,7 @@
       return invalid("UNVERIFIED_EXCHANGE_SOURCE");
     }
     const expectedWeightSource = exchange === "NSE"
-      ? "NSE_DATA_INTELLIGENCE_COMPONENT_STOCKS"
+      ? "NSE_INDICES_MONTHLY_REPORT_WEIGHTAGE"
       : "BSE_OFFICIAL_INDEX_COMPONENT_WEIGHTS";
     if (snapshot.weightSource !== expectedWeightSource) return invalid("UNVERIFIED_WEIGHT_SOURCE");
     const weightAsOf = Date.parse(snapshot.weightAsOf || "");
