@@ -2268,7 +2268,7 @@ async function refreshOptionChain() {
       const byExpiry = new Map();
       for (const item of snapshots.filter(row => row?.ready)) {
         const expiry = String(item.payload?.expiry || item.rows?.[0]?.expiry || "");
-        if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(expiry)) continue;
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(expiry)) continue;
         if (!byExpiry.has(expiry)) byExpiry.set(expiry, { ...item, expiry });
       }
       return [...byExpiry.values()].sort((a, b) => a.expiry.localeCompare(b.expiry));
