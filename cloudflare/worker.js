@@ -255,6 +255,224 @@ async function loadExchangeInstrumentMaster(exchange) {
   }
 }
 
+
+const AUTH_COOKIE = "ATBD_SESSION";
+const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+
+function base64UrlEncode(bytes) {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
+}
+
+function base64UrlDecode(value) {
+  if (typeof value !== "string" || !/^[A-Za-z0-9_-]+$/.test(value)) {
+    throw new Error("INVALID_BASE64URL");
+  }
+  const padded = value.replace(/-/g, "+").replace(/_/g, "/") +
+    "=".repeat((4 - value.length % 4) % 4);
+  const binary = atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+async function sha256Bytes(value) {
+  return new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
+}
+
+function authConfigured(env) {
+  return typeof env.APP_PASSWORD === "string" &&
+    new TextEncoder().encode(env.APP_PASSWORD).byteLength >= 16 &&
+    typeof env.SESSION_SECRET === "string" &&
+    new TextEncoder().encode(env.SESSION_SECRET).byteLength >= 32 &&
+    Boolean(env.LOGIN_RATE_LIMITER);
+}
+
+async function passwordMatches(candidate, expected) {
+  const safeCandidate = typeof candidate === "string" && candidate.length <= 1024
+    ? candidate : "invalid-password-input";
+  const [actualDigest, expectedDigest] = await Promise.all([
+    sha256Bytes(safeCandidate),
+    sha256Bytes(expected)
+  ]);
+  const equal = crypto.subtle.timingSafeEqual(actualDigest, expectedDigest);
+  return equal && safeCandidate === candidate;
+}
+
+async function createSessionToken(secret) {
+  const payload = base64UrlEncode(new TextEncoder().encode(JSON.stringify({
+    v: 1,
+    exp: Date.now() + SESSION_TTL_MS
+  })));
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const signature = new Uint8Array(await crypto.subtle.sign(
+    "HMAC", key, new TextEncoder().encode(payload)
+  ));
+  return payload + "." + base64UrlEncode(signature);
+}
+
+async function hasValidSession(request, env) {
+  if (!authConfigured(env)) return false;
+  const cookieHeader = request.headers.get("Cookie") || "";
+  const cookie = cookieHeader.split(";").map(part => part.trim())
+    .find(part => part.startsWith(AUTH_COOKIE + "="));
+  if (!cookie) return false;
+  const token = cookie.slice(AUTH_COOKIE.length + 1);
+  if (token.length > 1024) return false;
+  const parts = token.split(".");
+  if (parts.length !== 2) return false;
+
+  try {
+    const payloadBytes = base64UrlDecode(parts[0]);
+    const signature = base64UrlDecode(parts[1]);
+    const payload = JSON.parse(new TextDecoder().decode(payloadBytes));
+    const now = Date.now();
+    if (payload?.v !== 1 || !Number.isFinite(payload.exp) ||
+        payload.exp <= now || payload.exp > now + SESSION_TTL_MS + 60000) {
+      return false;
+    }
+    const key = await crypto.subtle.importKey(
+      "raw",
+      new TextEncoder().encode(env.SESSION_SECRET),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["verify"]
+    );
+    return await crypto.subtle.verify(
+      "HMAC", key, signature, new TextEncoder().encode(parts[0])
+    );
+  } catch {
+    return false;
+  }
+}
+
+function isSameOriginAuthRequest(request, url) {
+  const origin = request.headers.get("Origin");
+  const fetchSite = request.headers.get("Sec-Fetch-Site");
+  return origin === url.origin && (!fetchSite || fetchSite === "same-origin");
+}
+
+function loginPageResponse() {
+  const html = [
+    "<!doctype html><html lang='en'><head><meta charset='utf-8'>",
+    "<meta name='viewport' content='width=device-width,initial-scale=1'>",
+    "<meta name='theme-color' content='#080e1c'>",
+    "<title>AI TRADE BY DARSHAN • Private Login</title>",
+    "<style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:22px;background:#080e1c;color:#e5efff;font:16px/1.5 system-ui,sans-serif}",
+    "main{width:min(100%,430px);padding:28px;background:#0d2036;border:1px solid #294563;border-radius:18px;box-shadow:0 18px 60px #0006}",
+    "h1{font-size:23px;line-height:1.2;margin:0 0 8px}p{color:#a9bfd8}label{display:block;margin:22px 0 7px;font-weight:650}",
+    "input{width:100%;padding:14px;border-radius:9px;border:1px solid #46617f;background:#071426;color:#fff;font-size:16px}",
+    "button{width:100%;margin-top:16px;padding:14px;border:0;border-radius:9px;background:#22a6f0;color:#041321;font-weight:800;font-size:16px;cursor:pointer}",
+    "#status{min-height:24px;margin-top:12px;color:#ffbf9f;font-size:14px}.sub{font-size:13px;color:#839bb7;margin-top:20px}</style></head>",
+    "<body><main><h1>AI TRADE BY DARSHAN</h1>",
+    "<p>Private owner login · Live market data · Signal-only mode</p>",
+    "<form id='login-form'><label for='password'>Owner password</label>",
+    "<input id='password' name='password' type='password' autocomplete='current-password' required maxlength='1024' autofocus>",
+    "<button id='submit' type='submit'>SIGN IN</button></form>",
+    "<div id='status' role='status' aria-live='polite'></div>",
+    "<p class='sub'>Private access only. No broker orders are placed. Session expires automatically after 8 hours.</p>",
+    "</main><script>",
+    "const form=document.getElementById('login-form');const input=document.getElementById('password');",
+    "const statusBox=document.getElementById('status');const button=document.getElementById('submit');",
+    "form.addEventListener('submit',async function(event){event.preventDefault();button.disabled=true;button.textContent='CHECKING…';statusBox.textContent='';",
+    "try{const response=await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:input.value}),cache:'no-store'});",
+    "const data=await response.json().catch(()=>({}));if(response.ok&&data.ok){window.location.replace('/');return;}",
+    "statusBox.textContent=response.status===429?'Too many attempts. Try again after the cooldown.':response.status===503?'Login is not configured yet. Contact the app owner.':'Password not accepted. Please try again.';",
+    "}catch(error){statusBox.textContent='Connection unavailable. Please retry.';}finally{button.disabled=false;button.textContent='SIGN IN';}});",
+    "</script></body></html>"
+  ].join("");
+  return new Response(html, {
+    status: 200,
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+      "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+      "Referrer-Policy": "no-referrer",
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY"
+    }
+  });
+}
+
+function sessionCookie(value, maxAge) {
+  return AUTH_COOKIE + "=" + value +
+    "; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=" + maxAge;
+}
+
+export class LoginRateLimiter {
+  constructor(state, env) {
+    this.state = state;
+    this.env = env;
+  }
+
+  async fetch(request) {
+    if (request.method !== "POST") {
+      return new Response("Method not allowed", { status: 405 });
+    }
+    let body;
+    try { body = await request.json(); }
+    catch { return new Response("Invalid request", { status: 400 }); }
+    const ipHash = String(body?.ipHash || "");
+    if (!/^[A-Za-z0-9_-]{40,48}$/.test(ipHash)) {
+      return new Response("Invalid limiter key", { status: 400 });
+    }
+
+    const now = Date.now();
+    const sql = this.state.storage.sql;
+    sql.exec("CREATE TABLE IF NOT EXISTS auth_attempts (scope TEXT PRIMARY KEY, window_start INTEGER NOT NULL, attempt_count INTEGER NOT NULL)");
+    sql.exec("DELETE FROM auth_attempts WHERE window_start < ?", now - 2 * LOGIN_WINDOW_MS);
+
+    const buckets = [
+      { scope: "global", limit: 30 },
+      { scope: "ip:" + ipHash, limit: 5 }
+    ];
+    const current = buckets.map(bucket => {
+      const row = sql.exec(
+        "SELECT window_start, attempt_count FROM auth_attempts WHERE scope = ?",
+        bucket.scope
+      ).toArray()[0];
+      const fresh = row && now - Number(row.window_start) < LOGIN_WINDOW_MS;
+      const count = fresh ? Number(row.attempt_count) : 0;
+      return { ...bucket, row, count, fresh };
+    });
+    const blocked = current.filter(bucket => bucket.count >= bucket.limit);
+    if (blocked.length) {
+      const retryAfter = Math.max(1, ...blocked.map(bucket =>
+        Math.ceil((Number(bucket.row.window_start) + LOGIN_WINDOW_MS - now) / 1000)
+      ));
+      return new Response(JSON.stringify({ allowed: false, retryAfter }), {
+        status: 429,
+        headers: { "Content-Type": "application/json", "Retry-After": String(retryAfter) }
+      });
+    }
+    for (const bucket of current) {
+      if (!bucket.fresh) {
+        sql.exec(
+          "INSERT OR REPLACE INTO auth_attempts (scope, window_start, attempt_count) VALUES (?, ?, 1)",
+          bucket.scope, now
+        );
+      } else {
+        sql.exec(
+          "UPDATE auth_attempts SET attempt_count = attempt_count + 1 WHERE scope = ?",
+          bucket.scope
+        );
+      }
+    }
+    return new Response(JSON.stringify({ allowed: true }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" }
+    });
+  }
+}
+
 export default {
   async fetch(request, env, ctx) {
     const headers = corsHeaders(request, env);
@@ -264,48 +482,109 @@ export default {
       return new Response(null, { status: 204, headers });
     }
 
-    // Upstox market data is private-use only. Fail closed unless the request
-    // has passed Cloudflare Access at the Worker edge. Protect this Worker
-    // (including its workers.dev hostname) in Workers & Pages > Access.
-    if (!ctx?.access) {
-      if (url.pathname === "/" || url.pathname === "/index.html") {
-        return new Response(`<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#080e1c">
-<title>AI TRADE BY DARSHAN • Private Access Required</title>
-<style>
-*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#080e1c;color:#e5efff;font:16px/1.5 system-ui,sans-serif;padding:24px}
-main{max-width:620px;background:#0d2036;border:1px solid #294563;border-radius:16px;padding:26px}
-h1{font-size:22px;margin:0 0 12px}p,li{color:#b9cbe0}strong{color:#fff}
-code{color:#8bd6ff;background:#10243b;padding:2px 5px;border-radius:4px}
-</style>
-</head>
-<body>
-<main>
-<h1>AI TRADE BY DARSHAN • Private access required</h1>
-<p>Market data is locked because Cloudflare Zero Trust Access is not enabled yet.</p>
-<ol>
-<li>Open Cloudflare Dashboard → <strong>Zero Trust</strong> and complete the initial Zero Trust setup if prompted.</li>
-<li>Open <strong>Workers & Pages</strong> and select <code>ai-trade-by-darshan-server</code>.</li>
-<li>Open <strong>Access</strong> → <strong>Protect this Worker behind Access</strong>.</li>
-<li>Choose <strong>All traffic</strong> and apply an allow policy for only your own verified email/account. Do not allow public access.</li>
-<li>Return here and sign in with the allowed account.</li>
-</ol>
-<p>Unauthenticated requests remain blocked. Live market data and the dashboard will not unlock until Access is active.</p>
-</main>
-</body>
-</html>`, {
-          status: 401,
-          headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" }
-        });
+
+    // Private owner authentication. Only the login endpoint is public; every
+    // dashboard asset, health route and market-data API requires a signed session.
+    if (url.pathname === "/api/auth/login") {
+      if (request.method !== "POST") {
+        return json({ ok: false, error: "METHOD_NOT_ALLOWED" }, 405, headers);
       }
+      if (!isSameOriginAuthRequest(request, url)) {
+        return json({ ok: false, error: "ORIGIN_NOT_ALLOWED" }, 403, headers);
+      }
+      if (!authConfigured(env)) {
+        return json({ ok: false, error: "AUTH_NOT_CONFIGURED" }, 503, headers);
+      }
+
+      let raw = "";
+      let body;
+      try {
+        raw = await request.text();
+        if (new TextEncoder().encode(raw).byteLength > 2048) {
+          return json({ ok: false, error: "REQUEST_TOO_LARGE" }, 413, headers);
+        }
+        body = JSON.parse(raw);
+      } catch {
+        return json({ ok: false, error: "INVALID_LOGIN_REQUEST" }, 400, headers);
+      }
+
+      const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+      const ipHash = base64UrlEncode(await sha256Bytes(ip));
+      try {
+        const limiter = env.LOGIN_RATE_LIMITER.get(
+          env.LOGIN_RATE_LIMITER.idFromName("owner-login-attempts-v1")
+        );
+        const limitResponse = await limiter.fetch("https://login-rate-limiter/check", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ipHash })
+        });
+        const limit = await limitResponse.json().catch(() => ({}));
+        if (limitResponse.status === 429 || limit.allowed !== true) {
+          return json({
+            ok: false, error: "LOGIN_RATE_LIMITED",
+            retryAfter: Number(limit.retryAfter) || 900
+          }, 429, {
+            ...headers,
+            "Retry-After": String(Number(limit.retryAfter) || 900)
+          });
+        }
+        if (!limitResponse.ok) {
+          return json({ ok: false, error: "LOGIN_LIMITER_UNAVAILABLE" }, 503, headers);
+        }
+      } catch {
+        return json({ ok: false, error: "LOGIN_LIMITER_UNAVAILABLE" }, 503, headers);
+      }
+
+      const candidate = typeof body?.password === "string" ? body.password : "";
+      const matched = await passwordMatches(candidate, env.APP_PASSWORD);
+      if (!matched) {
+        return json({ ok: false, error: "INVALID_CREDENTIALS" }, 401, headers);
+      }
+
+      const token = await createSessionToken(env.SESSION_SECRET);
       return json({
-        ok: false, error: "ACCESS_REQUIRED",
-        message: "This private dashboard requires Cloudflare Access sign-in."
-      }, 401, headers);
+        ok: true,
+        sessionExpiresIn: SESSION_TTL_MS / 1000,
+        trading: "SIGNAL ONLY",
+        ordersEnabled: false
+      }, 200, {
+        ...headers,
+        "Set-Cookie": sessionCookie(token, SESSION_TTL_MS / 1000),
+        "Cache-Control": "no-store",
+        "Pragma": "no-cache"
+      });
+    }
+
+    if (url.pathname === "/api/auth/logout") {
+      if (request.method !== "POST") {
+        return json({ ok: false, error: "METHOD_NOT_ALLOWED" }, 405, headers);
+      }
+      if (!isSameOriginAuthRequest(request, url)) {
+        return json({ ok: false, error: "ORIGIN_NOT_ALLOWED" }, 403, headers);
+      }
+      return json({ ok: true, signedOut: true }, 200, {
+        ...headers,
+        "Set-Cookie": sessionCookie("", 0),
+        "Cache-Control": "no-store"
+      });
+    }
+
+    const authenticated = await hasValidSession(request, env);
+    if (!authenticated) {
+      if (url.pathname === "/" || url.pathname === "/index.html") {
+        return loginPageResponse();
+      }
+      if (url.pathname.startsWith("/api/") || url.pathname === "/health") {
+        return json({
+          ok: false, error: "AUTH_REQUIRED",
+          message: "Sign in to access this private dashboard."
+        }, 401, { ...headers, "Cache-Control": "no-store" });
+      }
+      return new Response(null, {
+        status: 302,
+        headers: { Location: "/", "Cache-Control": "no-store" }
+      });
     }
 
     // Serve the static dashboard from the Worker origin so browser requests
