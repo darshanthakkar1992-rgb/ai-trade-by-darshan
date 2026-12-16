@@ -99,7 +99,7 @@
       return { status: "FUTURES DATA STALE" };
     }
 
-    const minutesIntoSession = Math.max(0, Math.min(375, now - sessionStart));
+    const minutesIntoSession = Math.max(0, Math.min(375 * 60000, now - sessionStart));
     const expectedBars = Math.min(75, Math.max(0, Math.floor((minutesIntoSession - 5 * 60000) / (5 * 60000)) + 1));
     const positive = completed.filter(bar => bar.volume > 0);
     const minimumPositiveBars = Math.max(10, Math.ceil(expectedBars * 0.5));
