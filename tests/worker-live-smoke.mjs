@@ -72,7 +72,30 @@ function validCandle(row, previousTime) {
 }
 
 async function main() {
-  const health = await getJson("/health");
+  // CI has no user's Cloudflare Access session. A 401/redirect proves the
+  // private edge gate is enforced; do not try to bypass it with a service key.
+  const accessProbe = await fetch(BASE + "/health", {
+    headers: { Accept: "application/json" },
+    signal: AbortSignal.timeout(30000),
+    cache: "no-store",
+    redirect: "manual"
+  });
+  const accessText = await accessProbe.text();
+  let accessBody = null;
+  try { accessBody = accessText ? JSON.parse(accessText) : null; } catch {}
+  if (accessProbe.status === 401 && accessBody?.error === "ACCESS_REQUIRED") {
+    console.log("PRIVATE ACCESS GATE: ENFORCED • unauthenticated request denied");
+    return;
+  }
+  if ([302, 303, 307, 308, 403].includes(accessProbe.status)) {
+    console.log("PRIVATE ACCESS GATE: ENFORCED • edge authentication required (HTTP " + accessProbe.status + ")");
+    return;
+  }
+  if (accessProbe.status !== 200) {
+    throw new Error("Unexpected unauthenticated Worker response: HTTP " + accessProbe.status +
+      " • " + accessText.slice(0, 220));
+  }
+  const health = accessBody || await getJson("/health");
   console.log("WORKER HEALTH:", JSON.stringify({
     status: health.status, provider: health.provider,
     marketData: health.marketData, trading: health.trading,
