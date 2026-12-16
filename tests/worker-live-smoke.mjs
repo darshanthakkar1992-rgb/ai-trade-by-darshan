@@ -94,11 +94,11 @@ async function main() {
     if (landing.status !== 401 || !/Private access required/i.test(landingHtml)) {
       throw new Error("Worker private setup landing page was not served safely");
     }
-    console.log("PRIVATE ACCESS GATE: ENFORCED • anonymous API denied • setup landing page available");
+    console.log("WORKER FAIL-CLOSED GUARD: ENFORCED • anonymous API denied • Cloudflare Zero Trust login is not yet confirmed");
     return;
   }
   if ([302, 303, 307, 308, 403].includes(accessProbe.status)) {
-    console.log("PRIVATE ACCESS GATE: ENFORCED • edge authentication required (HTTP " + accessProbe.status + ")");
+    console.log("EDGE AUTHENTICATION: ENFORCED • anonymous request stopped before Worker (HTTP " + accessProbe.status + ")");
     return;
   }
   if (accessProbe.status !== 200) {
