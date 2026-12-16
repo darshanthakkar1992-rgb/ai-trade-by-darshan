@@ -661,7 +661,7 @@ export default {
         BANKEX: { exchange: "BSE", aliases: ["BANKEX", "BSE BANKEX"] }
       };
       if (!definitions[indexId] ||
-          !/^(current_week|next_week|far_week|current_month|next_month|far_month|\\d{4}-\\d{2}-\\d{2})$/.test(expiry)) {
+          !/^(current_week|next_week|far_week|current_month|next_month|far_month|\d{4}-\d{2}-\d{2})$/.test(expiry)) {
         return json({ ok: false, error: "INVALID_INDEX_OPTION_CHAIN_PARAMETERS" }, 400, headers);
       }
       try {
@@ -741,7 +741,7 @@ export default {
         }
         const availableExpiries = [...expirySet].sort();
         let resolvedExpiry = expiry;
-        if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(expiry)) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(expiry)) {
           const byMonth = new Map();
           for (const date of availableExpiries) {
             const month = date.slice(0, 7);
