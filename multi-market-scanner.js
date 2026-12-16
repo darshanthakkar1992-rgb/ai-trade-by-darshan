@@ -256,6 +256,7 @@
         item.candleCount == null ? (item.reason || "WAIT") : item.candleCount + " candles",
         item.optionStatus || "CHECKING",
         item.futuresStatus || "CHECKING",
+        item.breadthStatus || "CHECKING",
         item.signalStatus || "WAIT",
         item.selectedContract || "--"
       ];
@@ -296,14 +297,24 @@
         return { index, status: await fetchFutureConfirmation(index, fiveMinute?.close, spotBias) };
       }), 3);
       const futuresMap = new Map(futuresStatuses.map(item => [item.index, item.status]));
+      // Breadth is fetched once per index per scan and is a mandatory final-signal gate.
+      const breadthStatuses = await runPool(INDEXES.map(index => async () => ({
+        index, ...(await fetchBreadth(index))
+      })), 3);
+      const breadthMap = new Map(breadthStatuses.map(item => [item.index, item]));
       for (const item of results) {
         const optionData = optionMap.get(item.index) || { status: "OPTIONS NOT READY", chains: [] };
+        const breadthData = breadthMap.get(item.index) || {
+          valid: false, status: "BREADTH NOT READY", reason: "BREADTH_FEED_UNAVAILABLE"
+        };
         item.optionStatus = optionData.status;
         item.futuresStatus = futuresMap.get(item.index) || "FUTURES DATA NOT READY";
+        item.breadthStatus = breadthData.valid ? breadthData.status : "BREADTH NOT READY • " + breadthData.reason;
         if (item.interval === 5) {
           const analysis = root.MultiIndexOptionEngine?.evaluate({
             technical: item,
             futuresStatus: item.futuresStatus,
+            breadth: breadthData,
             chains: optionData.chains,
             spot: item.close,
             priceAction: root.MultiIndexPriceAction?.analyze(item.candles, item.status === "BULLISH BIAS" ? "BULLISH" : item.status === "BEARISH BIAS" ? "BEARISH" : null, { interval: 5, maxRiskPct: 1, rewardRisk: 1.5 })
