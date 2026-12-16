@@ -28,7 +28,7 @@ async function main() {
   });
   const landingHtml = await landing.text();
   if (landing.status !== 200 || !/AI TRADE BY DARSHAN/.test(landingHtml) ||
-      !/api\\/auth\\/login/.test(landingHtml) || !/Owner password/.test(landingHtml)) {
+      !landingHtml.includes("api/auth/login") || !landingHtml.includes("Owner password")) {
     throw new Error("Private owner login page was not served correctly");
   }
 
