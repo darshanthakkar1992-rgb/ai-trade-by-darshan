@@ -144,6 +144,12 @@ const missingHigherTimeframe = globalThis.MultiIndexScanner.evaluateMultiTimefra
 assert.equal(missingHigherTimeframe.valid, false);
 assert.equal(missingHigherTimeframe.reason, "30M_DATA_NOT_READY");
 
+const unavailableRows = globalThis.MultiIndexScanner.makeUnavailableRows("TEST_SCAN_FAILED");
+assert.equal(unavailableRows.length, 60);
+assert.ok(unavailableRows.every(row => row.status === "DATA NOT READY"));
+assert.ok(unavailableRows.every(row => row.signalStatus === "WAIT • TEST_SCAN_FAILED"));
+assert.equal(globalThis.MultiIndexScanner.countGatedSetups(unavailableRows), 0);
+
 const gatedSummary = globalThis.MultiIndexScanner.countGatedSetups([
   { index: "NIFTY", interval: 5, signalStatus: "GATED • CE SETUP" },
   { index: "BANKNIFTY", interval: 5, signalStatus: "GATED • PE SETUP" },
