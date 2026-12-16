@@ -14,7 +14,7 @@ function snapshot(direction = "UP") {
   }));
   return {
     index: "NIFTY", exchange: "NSE", source: "NSE_OFFICIAL_CONSTITUENT_FILE",
-    weightSource: "NSE_DATA_INTELLIGENCE_COMPONENT_STOCKS",
+    weightSource: "NSE_INDICES_MONTHLY_REPORT_WEIGHTAGE",
     weightAsOf: new Date(now - 86400000).toISOString(),
     asOf: new Date(now - 86400000).toISOString(),
     receivedAt: new Date(now).toISOString(), constituents, quotes
@@ -34,6 +34,10 @@ assert.equal(bearish.decliners, 10);
 const unverified = snapshot();
 unverified.source = "THIRD_PARTY_SOURCE";
 assert.equal(globalThis.MultiIndexBreadth.evaluate(unverified, now).reason, "UNVERIFIED_EXCHANGE_SOURCE");
+
+const wrongWeightSource = snapshot();
+wrongWeightSource.weightSource = "NSE_DATA_INTELLIGENCE_COMPONENT_STOCKS";
+assert.equal(globalThis.MultiIndexBreadth.evaluate(wrongWeightSource, now).reason, "UNVERIFIED_WEIGHT_SOURCE");
 
 const stale = snapshot();
 stale.asOf = new Date(now - 60 * 86400000).toISOString();
