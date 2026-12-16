@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - "cloudflare/worker.js"
+      - "cloudflare/wrangler.toml"
       - "scripts/prepare-nse-weights.mjs"
       - "scripts/audit-cloudflare-access.mjs"
       - ".github/workflows/deploy-cloudflare-worker.yml"
@@ -38,7 +39,7 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: deploy cloudflare/worker.js --name ai-trade-by-darshan-server --compatibility-date 2026-12-15
+          command: deploy --config cloudflare/wrangler.toml
       - name: Audit private Worker Access policy
         if: always()
         continue-on-error: true
