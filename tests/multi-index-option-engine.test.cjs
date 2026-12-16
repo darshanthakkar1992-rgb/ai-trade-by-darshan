@@ -65,6 +65,17 @@ assert.equal(bullish.contract.optionType, "CE");
 assert.equal(bullish.underlyingPlan.rewardRisk, 1.5);
 assert.equal(bullish.underlyingPlan.stopLoss, 25350);
 
+const staleTimeframeEntry = globalThis.MultiIndexOptionEngine.evaluate({
+  technical: { status: "BULLISH BIAS", index: "NIFTY" },
+  breadth: bullishBreadth,
+  futuresStatus: "BULLISH VWAP CONFIRM",
+  spot: 25400,
+  priceAction: { valid: true, side: "BULLISH", level: 25750, entry: 25800, stopLoss: 25700, target: 25950, riskPct: 0.39, rewardRisk: 1.5 },
+  chains: [bullishChain]
+});
+assert.equal(staleTimeframeEntry.action, "WAIT");
+assert.equal(staleTimeframeEntry.reason, "PRICE_ACTION_ENTRY_TOO_FAR_FROM_LIVE_SPOT");
+
 const bearishChain = makeChain("BEARISH");
 const bearish = globalThis.MultiIndexOptionEngine.evaluate({
   technical: { status: "BEARISH BIAS", index: "NIFTY" },
