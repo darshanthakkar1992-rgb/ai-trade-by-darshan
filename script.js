@@ -1955,6 +1955,8 @@ async function connectUpstoxWebSocket() {
     $("liveConnectionState").textContent = "MARKET CLOSED • HISTORICAL CANDLES ONLY";
     return;
   }
+  // The reconnect timer owns the next attempt; ignore overlapping poll triggers.
+  if (liveWsReconnectTimer) return;
   if (liveWs && (liveWs.readyState === WebSocket.OPEN || liveWs.readyState === WebSocket.CONNECTING)) return;
   try {
     $("liveConnectionState").textContent = "AUTHORIZING WEBSOCKET";
