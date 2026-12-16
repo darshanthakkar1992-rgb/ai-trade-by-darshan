@@ -55,20 +55,22 @@ The Worker supports an optional Cloudflare Worker variable named `OFFICIAL_INDEX
 ```json
 {
   "NIFTY": {
-    "source": "NSE_DATA_INTELLIGENCE_COMPONENT_STOCKS",
+    "source": "NSE_INDICES_MONTHLY_REPORT_WEIGHTAGE",
     "asOf": "YYYY-MM-DD",
     "constituents": [{ "symbol": "EXACT_OFFICIAL_TRADING_SYMBOL", "weight": 0.0 }]
   },
-  "BANKNIFTY": { "source": "NSE_DATA_INTELLIGENCE_COMPONENT_STOCKS", "asOf": "YYYY-MM-DD", "constituents": [] },
-  "FINNIFTY": { "source": "NSE_DATA_INTELLIGENCE_COMPONENT_STOCKS", "asOf": "YYYY-MM-DD", "constituents": [] },
-  "MIDCPNIFTY": { "source": "NSE_DATA_INTELLIGENCE_COMPONENT_STOCKS", "asOf": "YYYY-MM-DD", "constituents": [] },
+  "BANKNIFTY": { "source": "NSE_INDICES_MONTHLY_REPORT_WEIGHTAGE", "asOf": "YYYY-MM-DD", "constituents": [] },
+  "FINNIFTY": { "source": "NSE_INDICES_MONTHLY_REPORT_WEIGHTAGE", "asOf": "YYYY-MM-DD", "constituents": [] },
+  "MIDCPNIFTY": { "source": "NSE_INDICES_MONTHLY_REPORT_WEIGHTAGE", "asOf": "YYYY-MM-DD", "constituents": [] },
   "SENSEX": { "source": "BSE_OFFICIAL_INDEX_COMPONENT_WEIGHTS", "asOf": "YYYY-MM-DD", "constituents": [] }
 }
 ```
 
 Each configured list must exactly match the index's official membership and contain every constituent once. NSE weights are rejected after 45 days; BSE weights after 100 days. BANKEX remains locked until its full official machine-readable membership and weights source is verified. The Worker will not treat a partial top-constituent factsheet as a complete index list.
 
-NSE's public Data Intelligence portal says component weightage is monthly historical data updated on the 5th for the previous month; it is not intraday live weightage. Full ongoing/end-of-day constituent datasets may require a data subscription. Configure the variable only after confirming data rights and the exact index-specific export. Without valid config, breadth remains unweighted monitoring only and BUY CE/PE stays gated.
+The verified NSE monthly-report source is the official "Indices Market Capitalisation & Weightage" ZIP. The November 2026 archive contains complete PDFs for NIFTY 50 (50 rows; 100.01%), NIFTY Bank (14; 100.00%), NIFTY Financial Services (20; 100.00%) and NIFTY Midcap Select (25; 99.96%), all dated 30 November 2026. NIFTY 50, Bank and Financial Services PDF symbols match their current official constituent CSVs exactly. Midcap Select's 25 rows and total are validated, but its separate constituent CSV endpoint has not yet been verified. The PDFs provide monthly reference weights, not intraday weights.
+
+The Worker accepts the source label `NSE_INDICES_MONTHLY_REPORT_WEIGHTAGE` and enforces an as-of age limit of 45 days, an exact configured membership match, and a 100% total within ±0.5%. Do not configure any index until its complete PDF rows and membership have been verified. NSE also offers subscription products for ongoing/end-of-day constituent data; confirm data rights and licensing before wider or commercial distribution. Without valid config, breadth remains unweighted monitoring only and BUY CE/PE stays gated.
 
 ## Secrets
 The Upstox Analytics token must remain only in the Cloudflare Worker secret `UPSTOX_ACCESS_TOKEN`. Never commit or share the token.
