@@ -1,13 +1,13 @@
 
 "use strict";
 
-const CACHE_NAME = "ai-trade-darshan-v86";
+const CACHE_NAME = "ai-trade-darshan-v87";
 
 const FILES_TO_CACHE = [
   "./",
   "./index.html",
   "./manifest.json",
-  "./script.js?v=20261216-11",
+  "./script.js?v=20261216-12",
   "./market-math.js?v=20261216-11",
   "./multi-market-config.js?v=20261216-11",
   "./multi-market-scanner.js?v=20261216-11",
@@ -39,6 +39,18 @@ self.addEventListener("activate", event => {
       )
       .then(() => self.clients.claim())
   );
+});
+
+self.addEventListener("notificationclick", event => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    for (const client of windows) {
+      if ("focus" in client) return client.focus();
+    }
+    if (self.clients.openWindow) return self.clients.openWindow("./");
+    return undefined;
+  })());
 });
 
 self.addEventListener("fetch", event => {
