@@ -97,7 +97,13 @@ async function main() {
       ? "MATCHING APPLICATION WITH ALLOW POLICY FOUND • review rule types and email scope in Cloudflare Dashboard"
       : "MATCH FOUND BUT NO ALLOW POLICY VISIBLE • MANUAL REVIEW REQUIRED");
   } catch (error) {
-    console.log("ACCESS AUDIT: NOT VERIFIABLE • " + String(error?.message || error).slice(0, 500));
+    const message = String(error?.message || error);
+    if (/access\.api\.error\.not_enabled|Access is not enabled/i.test(message)) {
+      console.log("ACCESS AUDIT: ZERO TRUST ACCESS IS NOT ENABLED FOR THIS ACCOUNT");
+      console.log("ACCESS AUDIT ACTION: Complete initial Zero Trust setup, then protect this Worker with an owner-only allow policy.");
+      return;
+    }
+    console.log("ACCESS AUDIT: NOT VERIFIABLE • " + message.slice(0, 500));
     console.log("ACCESS AUDIT NOTE: The API token may need Access: Apps Read / Zero Trust Read in addition to Workers Scripts permissions.");
   }
 }
