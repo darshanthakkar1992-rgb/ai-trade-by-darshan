@@ -1932,6 +1932,104 @@ async function connectUpstoxWebSocket() {
   }
 }
 
+async function refreshLiveCandles() {
+  if (!isLiveMode || liveRefreshInFlight) return;
+  liveRefreshInFlight = true;
+  try {
+    const query = new URLSearchParams({ index: "NIFTY", interval: "5" });
+    const response = await fetch(LIVE_API + "/api/index-candles?" + query.toString(), { cache: "no-store" });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || payload?.ok !== true || payload.provider !== "UPSTOX" ||
+        payload.index !== "NIFTY" || Number(payload.interval) !== 5 ||
+        !Array.isArray(payload.data?.data?.candles)) {
+      throw new Error(payload?.details || payload?.error || "NIFTY 5-minute candle feed unavailable");
+    }
+    const validation = window.MultiMarketConfig?.validateCandleSnapshot(
+      payload, payload.instrumentKey, 5
+    );
+    if (!validation?.valid) {
+      throw new Error(validation?.reason || "NIFTY candle snapshot failed freshness validation");
+    }
+    const parsed = payload.data.data.candles.map(row => ({
+      timestamp: row[0],
+      open: Number(row[1]),
+      high: Number(row[2]),
+      low: Number(row[3]),
+      close: Number(row[4]),
+      volume: Number(row[5]) || 0,
+      provisional: false,
+      localLive: false
+    })).filter(c =>
+      typeof c.timestamp === "string" && Number.isFinite(Date.parse(c.timestamp)) &&
+      [c.open, c.high, c.low, c.close, c.volume].every(Number.isFinite) &&
+      c.open > 0 && c.high >= Math.max(c.open, c.close) &&
+      c.low <= Math.min(c.open, c.close) && c.high >= c.low && c.volume >= 0
+    ).sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
+    const unique = [];
+    const seen = new Set();
+    for (const candle of parsed) {
+      const key = Date.parse(candle.timestamp);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      unique.push(candle);
+    }
+    if (unique.length < 60) throw new Error("Insufficient validated NIFTY candles");
+    candles = unique.slice(-110);
+    price = candles[candles.length - 1].close;
+    startPrice = candles[0].close;
+    liveConnected = true;
+    lastLivePollAt = new Date(payload.receivedAt);
+    $("liveConnectionState").textContent = "CANDLES CONNECTED • WEBSOCKET CHECKING";
+    $("liveDataReceived").textContent = candles.length + " OFFICIAL CANDLES";
+    $("liveLastUpdate").textContent = lastLivePollAt.toLocaleTimeString();
+    $("coverageNiftyPrice").textContent = money(price);
+    $("coverageNiftyState").textContent = "UPSTOX OFFICIAL 5-MIN CANDLES";
+    $("dataSourceStatus").textContent = "UPSTOX ANALYTICS";
+    $("chartStatus").textContent = "LIVE 5-MIN CANDLES";
+    $("modeStatus").textContent = "UPSTOX ANALYTICS • CANDLES CONNECTED";
+    $("modeStatus").className = "mode-status live";
+    updateMarket(indicators());
+    drawChart();
+  } catch (error) {
+    liveConnected = false;
+    $("liveConnectionState").textContent = "CANDLE FEED ERROR";
+    $("liveDataReceived").textContent = String(error?.message || error).slice(0, 110);
+    $("liveLastUpdate").textContent = "--";
+    $("coverageNiftyState").textContent = "NO LIVE CANDLE DATA";
+    $("dataSourceStatus").textContent = "UPSTOX ANALYTICS • ERROR";
+    $("chartStatus").textContent = "LIVE DATA UNAVAILABLE";
+    if (!candles.length) showNoLiveData();
+    else updateLiveAnalysis();
+  } finally {
+    liveRefreshInFlight = false;
+  }
+}
+
+// WebSocket V3 supplies the live index LTP; historical candle polling is handled separately.
+async function refreshLiveQuote() {
+  if (!isLiveMode || liveQuoteInFlight) return;
+  liveQuoteInFlight = true;
+  try {
+    const now = Date.now();
+    if (liveWsConnected && lastWsTickAt && now - lastWsTickAt <= 20000) {
+      $("liveConnectionState").textContent = "CONNECTED • WEBSOCKET V3";
+      return;
+    }
+    if (isIndianMarketSession(new Date())) {
+      $("liveConnectionState").textContent = "WAITING FOR WEBSOCKET TICK";
+      if (!liveWs || (liveWs.readyState !== WebSocket.OPEN && liveWs.readyState !== WebSocket.CONNECTING)) {
+        connectUpstoxWebSocket();
+      }
+    } else if (!liveWsConnected) {
+      $("liveConnectionState").textContent = "MARKET CLOSED • HISTORICAL CANDLES ONLY";
+    }
+  } catch (error) {
+    $("liveConnectionState").textContent = "LIVE QUOTE CHECK ERROR";
+  } finally {
+    liveQuoteInFlight = false;
+  }
+}
+
 async function refreshNiftyFutureCandles() {
   if (!isLiveMode || futureCandleInFlight) return;
   if (indexName !== "NIFTY" || timeframeMinutes !== 5) {
