@@ -65,6 +65,18 @@ function unique(values) {
   return [...new Set(values.filter(Boolean))];
 }
 
+async function fetchWorkerBreadth(index) {
+  const url = "https://ai-trade-by-darshan-server.darshanthakkar1992.workers.dev/api/index-breadth?index=" +
+    encodeURIComponent(index);
+  const response = await fetch(url, {
+    headers: { Accept: "application/json" },
+    signal: AbortSignal.timeout(45000),
+    cache: "no-store"
+  });
+  const body = await response.json().catch(() => null);
+  return { status: response.status, body };
+}
+
 async function inspectNse() {
   const page = await fetchText(URLS[0]);
   console.log("NSE REPORT PAGE:", JSON.stringify({
@@ -133,10 +145,42 @@ async function inspectNse() {
             if (weights.some(row => row.symbol === symbol)) continue;
             weights.push({ symbol, weight });
           }
+          const indexByPdf = {
+            "NIFTY_50_Nov2026.pdf": "NIFTY",
+            "NIFTY_Bank_Nov2026.pdf": "BANKNIFTY",
+            "NIFTY_Financial_Services_Nov2026.pdf": "FINNIFTY",
+            "NIFTY_Midcap_Select_Nov2026.pdf": "MIDCPNIFTY"
+          };
+          const index = indexByPdf[file.name];
+          let membership = { available: false };
+          if (index) {
+            try {
+              const remote = await fetchWorkerBreadth(index);
+              const workerMembers = Array.isArray(remote.body?.constituents)
+                ? remote.body.constituents.map(row => String(row.symbol || "").trim().toUpperCase()).filter(Boolean)
+                : [];
+              const pdfSymbols = weights.map(row => row.symbol);
+              membership = {
+                available: remote.status === 200 && remote.body?.ok === true,
+                workerHttpStatus: remote.status,
+                workerMode: remote.body?.mode || null,
+                workerSource: remote.body?.source || null,
+                workerMemberCount: workerMembers.length,
+                exactMembership: workerMembers.length === pdfSymbols.length &&
+                  workerMembers.every(symbol => pdfSymbols.includes(symbol)) &&
+                  pdfSymbols.every(symbol => workerMembers.includes(symbol)),
+                missingFromPdf: workerMembers.filter(symbol => !pdfSymbols.includes(symbol)),
+                extraInPdf: pdfSymbols.filter(symbol => !workerMembers.includes(symbol))
+              };
+            } catch (error) {
+              membership = { available: false, error: String(error?.message || error).slice(0, 160) };
+            }
+          }
           console.log("NSE INDEX WEIGHT PDF SUMMARY:", JSON.stringify({
-            name: file.name, pageCount, constituentCount: weights.length,
+            name: file.name, index, pageCount, constituentCount: weights.length,
             totalWeight: Number(weights.reduce((sum, row) => sum + row.weight, 0).toFixed(4)),
-            weights
+            weightTotalWithinTolerance: Math.abs(weights.reduce((sum, row) => sum + row.weight, 0) - 100) <= 0.5,
+            membership, weights
           }));
         } catch (error) {
           console.log("NSE PDF TEXT EXTRACTION FAILED:", JSON.stringify({
