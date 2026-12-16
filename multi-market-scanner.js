@@ -284,6 +284,18 @@
     return { valid: true, reason: required.map(timeframe => timeframe + "M").join("_") + "_DIRECTION_ALIGNED" };
   }
 
+  function makeUnavailableRows(reason = "SCAN_REFRESH_FAILED") {
+    return INDEXES.flatMap(index => TIMEFRAMES.map(interval => ({
+      index, interval, status: "DATA NOT READY", rsi: null, close: null,
+      candleCount: null, candles: undefined, reason,
+      optionStatus: "OPTIONS NOT READY",
+      futuresStatus: "FUTURES DATA NOT READY",
+      breadthStatus: "BREADTH NOT READY",
+      signalStatus: "WAIT • " + reason,
+      selectedContract: "--"
+    })));
+  }
+
   function countGatedSetups(results) {
     return results.filter(item =>
       item.signalStatus === "GATED • CE SETUP" || item.signalStatus === "GATED • PE SETUP"
@@ -333,6 +345,17 @@
     if (running) return;
     running = true;
     const status = document.getElementById("multiIndexScanStatus");
+    if (lastResults.length) {
+      lastResults = lastResults.map(item => ({
+        ...item,
+        optionStatus: "REFRESHING",
+        futuresStatus: "REFRESHING",
+        breadthStatus: "REFRESHING",
+        signalStatus: "WAIT • REFRESHING LIVE DATA",
+        selectedContract: "--"
+      }));
+      render(lastResults, lastScanAt || new Date());
+    }
     if (status) status.textContent = "SCANNING 6 INDEXES × 10 TIMEFRAMES...";
     try {
       const tasks = INDEXES.flatMap(index => TIMEFRAMES.map(interval => () =>
@@ -409,6 +432,9 @@
       lastScanAt = new Date();
       render(results, lastScanAt);
     } catch (error) {
+      lastResults = makeUnavailableRows("SCAN_REFRESH_FAILED");
+      lastScanAt = new Date();
+      render(lastResults, lastScanAt);
       if (status) status.textContent = "SCAN ERROR • " + String(error?.message || error).slice(0, 90);
     } finally {
       running = false;
@@ -426,5 +452,5 @@
     timer = null;
   }
 
-  root.MultiIndexScanner = Object.freeze({ start, stop, refresh, fetchBreadth, evaluateFutureVwap, getResults: () => lastResults, getLastScanAt: () => lastScanAt, analyzeCandles: biasFromCandles, evaluateMultiTimeframeAlignment, countGatedSetups });
+  root.MultiIndexScanner = Object.freeze({ start, stop, refresh, fetchBreadth, evaluateFutureVwap, getResults: () => lastResults, getLastScanAt: () => lastScanAt, analyzeCandles: biasFromCandles, evaluateMultiTimeframeAlignment, makeUnavailableRows, countGatedSetups });
 })(typeof window !== "undefined" ? window : globalThis);
