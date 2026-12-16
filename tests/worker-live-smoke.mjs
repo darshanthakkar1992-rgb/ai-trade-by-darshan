@@ -1,0 +1,127 @@
+"use strict";
+
+// Remote contract smoke test for the public, read-only Cloudflare Worker.
+// This validates endpoint availability and data identity/quality; it does not
+// place orders and it does not require or expose the Upstox access token.
+const BASE = "https://ai-trade-by-darshan-server.darshanthakkar1992.workers.dev";
+const INDEXES = [
+  ["NIFTY", "NSE"],
+  ["BANKNIFTY", "NSE"],
+  ["FINNIFTY", "NSE"],
+  ["MIDCPNIFTY", "NSE"],
+  ["SENSEX", "BSE"],
+  ["BANKEX", "BSE"]
+];
+
+async function getJson(path) {
+  const response = await fetch(BASE + path, {
+    headers: { Accept: "application/json" },
+    signal: AbortSignal.timeout(45000),
+    cache: "no-store"
+  });
+  const body = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(path + " returned HTTP " + response.status +
+      (body?.error ? " (" + body.error + ")" : ""));
+  }
+  if (!body || typeof body !== "object") {
+    throw new Error(path + " returned invalid JSON");
+  }
+  return body;
+}
+
+function validCandle(row, previousTime) {
+  if (!Array.isArray(row) || row.length < 5) return false;
+  const time = Date.parse(row[0]);
+  const [open, high, low, close] = row.slice(1, 5).map(Number);
+  return Number.isFinite(time) && time > previousTime &&
+    [open, high, low, close].every(value => Number.isFinite(value) && value > 0) &&
+    high >= Math.max(open, close) &&
+    low <= Math.min(open, close) &&
+    high >= low;
+}
+
+async function main() {
+  const health = await getJson("/health");
+  if (health.status !== "SERVER RUNNING" ||
+      health.provider !== "UPSTOX" ||
+      health.marketData !== "TOKEN_CONFIGURED" ||
+      health.trading !== "SIGNAL ONLY" ||
+      health.ordersEnabled !== false) {
+    throw new Error("Worker health/signal-only contract failed");
+  }
+
+  const universe = await getJson("/api/index-universe");
+  if (universe.ok !== true || universe.provider !== "UPSTOX" ||
+      universe.source !== "OFFICIAL_INSTRUMENT_MASTER" ||
+      !Array.isArray(universe.data)) {
+    throw new Error("Official index-universe endpoint contract failed");
+  }
+
+  const resolved = new Map(universe.data.map(row => [row.index, row]));
+  for (const [index, exchange] of INDEXES) {
+    const row = resolved.get(index);
+    const prefix = exchange + "_INDEX|";
+    if (!row || row.exchange !== exchange ||
+        row.status !== "INSTRUMENT_RESOLVED" ||
+        typeof row.instrumentKey !== "string" ||
+        !row.instrumentKey.startsWith(prefix)) {
+      throw new Error(index + " did not resolve uniquely in the official instrument master");
+    }
+  }
+
+  const reports = [];
+  for (const [index] of INDEXES) {
+    const payload = await getJson("/api/index-candles?index=" +
+      encodeURIComponent(index) + "&interval=5");
+    if (payload.ok !== true || payload.provider !== "UPSTOX" ||
+        payload.index !== index || Number(payload.interval) !== 5 ||
+        typeof payload.instrumentKey !== "string" ||
+        !Array.isArray(payload.data?.data?.candles)) {
+      throw new Error(index + " live candle endpoint identity/shape failed");
+    }
+
+    const receivedAt = Date.parse(payload.receivedAt || "");
+    const now = Date.now();
+    if (!Number.isFinite(receivedAt) || now - receivedAt > 120000 ||
+        receivedAt - now > 30000) {
+      throw new Error(index + " candle response timestamp is stale or future-dated");
+    }
+
+    const candles = payload.data.data.candles;
+    if (candles.length < 60) {
+      throw new Error(index + " returned fewer than 60 historical 5-minute candles");
+    }
+    let previousTime = -Infinity;
+    for (const candle of candles) {
+      if (!validCandle(candle, previousTime)) {
+        throw new Error(index + " returned malformed or non-chronological OHLC data");
+      }
+      previousTime = Date.parse(candle[0]);
+    }
+    const latestAgeDays = (now - previousTime) / 86400000;
+    // Allow weekends and normal exchange holidays, but reject old snapshots.
+    if (latestAgeDays > 14 || latestAgeDays < -1) {
+      throw new Error(index + " latest candle is older than the 14-day smoke-test limit");
+    }
+    reports.push({
+      index,
+      candleCount: candles.length,
+      latestCandle: new Date(previousTime).toISOString(),
+      latestAgeDays: Number(latestAgeDays.toFixed(2))
+    });
+  }
+
+  console.log(JSON.stringify({
+    worker: "HEALTHY",
+    mode: "READ_ONLY_SIGNAL_ONLY",
+    officialInstruments: INDEXES.length,
+    validatedFiveMinuteFeeds: reports.length,
+    reports
+  }, null, 2));
+}
+
+main().catch(error => {
+  console.error("LIVE WORKER SMOKE TEST FAILED:", error.message);
+  process.exitCode = 1;
+});
