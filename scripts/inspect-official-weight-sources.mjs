@@ -207,10 +207,10 @@ async function inspectBseDiscovery() {
       const result = await fetchText(src);
       if (result.status !== 200) continue;
       const text = result.body;
-      const baseMatches = [...text.matchAll(/ASIA_APIUrl\\s*[:=]\\s*["'`]([^"'`]+)["'`]/gi)]
+      const baseMatches = [...text.matchAll(/ASIA_APIUrl\s*[:=]\s*["'`]([^"'`]+)["'`]/gi)]
         .slice(0, 10).map(match => match[1]);
       if (baseMatches.length) console.log("BSE API BASE CANDIDATES:", JSON.stringify({ src, baseMatches }));
-      const apiMatches = [...text.matchAll(/["'`](\\/api\\/[A-Za-z0-9_/?=&.-]+)["'`]/gi)]
+      const apiMatches = [...text.matchAll(/["'`](\/api\/[A-Za-z0-9_/?=&.-]+)["'`]/gi)]
         .slice(0, 80).map(match => match[1]);
       if (apiMatches.length) console.log("BSE API ROUTE CANDIDATES:", JSON.stringify({ src, apiMatches }));
       for (const term of ["constituents", "Full Constituents", "BANKEX", "GetIndex"]) {
