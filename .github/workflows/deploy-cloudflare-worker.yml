@@ -21,6 +21,7 @@ jobs:
           sudo apt-get install -y poppler-utils
       - name: Build and verify official NSE monthly weights
         id: nse_weights
+        continue-on-error: true
         run: node scripts/prepare-nse-weights.mjs
       - name: Update private Worker weight secret
         if: steps.nse_weights.outcome == 'success'
