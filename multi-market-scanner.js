@@ -141,11 +141,18 @@
 
   async function fetchFutureConfirmation(index, expectedSpot, spotBias) {
     if (!Number.isFinite(expectedSpot) || expectedSpot <= 0 || !spotBias) return "SPOT DATA NOT READY";
+    const isNifty = index === "NIFTY";
     const query = new URLSearchParams({ index, interval: "5" });
-    const response = await fetchWithTimeout(API + "/api/index-futures-candles?" + query.toString(), { cache: "no-store" });
+    const endpoint = isNifty
+      ? API + "/api/nifty-future-candles?interval=5"
+      : API + "/api/index-futures-candles?" + query.toString();
+    const response = await fetchWithTimeout(endpoint, { cache: "no-store" });
     const payload = await response.json().catch(() => ({}));
+    const identityMatches = isNifty
+      ? payload.source === "NIFTY_NEAREST_FUTURE"
+      : payload.index === index;
     if (!response.ok || payload?.ok !== true || payload.provider !== "UPSTOX" ||
-        payload.index !== index || Number(payload.interval) !== 5 ||
+        !identityMatches || Number(payload.interval) !== 5 ||
         !Array.isArray(payload.data?.data?.candles)) return "FUTURES DATA NOT READY";
     const receivedAt = Date.parse(payload.receivedAt || "");
     if (!Number.isFinite(receivedAt) || Date.now() - receivedAt > 120000 || receivedAt - Date.now() > 30000) return "FUTURES DATA STALE";
