@@ -134,13 +134,30 @@ async function inspectNse() {
           });
           const textLines = extracted.split(/\r?\n/).map(line => line.trimEnd()).filter(line => line.trim());
           const weights = [];
+          let pendingWrappedWeight = null;
           for (const line of textLines) {
             const leading = line.length - line.trimStart().length;
-            if (leading > 14) continue;
+            const trimmed = line.trim();
+            const trailingText = trimmed.match(/([0-9]{1,3}(?:\.[0-9]{1,4})?)\s*$/)?.[1] || null;
+            const trailingValue = trailingText == null ? NaN : Number(trailingText);
             const symbol = line.trimStart().match(/^([A-Z][A-Z0-9&.\-]{1,19})\b/)?.[1];
-            const weightText = line.trimEnd().match(/([0-9]{1,3}(?:\.[0-9]{1,4})?)\s*$/)?.[1];
-            if (!symbol || symbol === "Symbol" || !weightText) continue;
-            const weight = Number(weightText);
+
+            // Some long company names are laid out with their weight on the
+            // preceding visual line; retain only a decimal percentage for the
+            // following symbol row, not integer close-price / market-cap cells.
+            if (leading > 14 && Number.isFinite(trailingValue) &&
+                trailingValue > 0 && trailingValue <= 100 && /\.\d{1,4}$/.test(trailingText || "")) {
+              pendingWrappedWeight = trailingValue;
+              continue;
+            }
+            if (leading > 14 || !symbol || symbol === "Symbol") continue;
+
+            const inlineWeight = Number.isFinite(trailingValue) &&
+              trailingValue > 0 && trailingValue <= 100 &&
+              /\.\d{1,4}$/.test(trailingText || "")
+                ? trailingValue : null;
+            const weight = inlineWeight ?? pendingWrappedWeight;
+            pendingWrappedWeight = null;
             if (!Number.isFinite(weight) || weight <= 0 || weight > 100) continue;
             if (weights.some(row => row.symbol === symbol)) continue;
             weights.push({ symbol, weight });
@@ -176,10 +193,17 @@ async function inspectNse() {
               membership = { available: false, error: String(error?.message || error).slice(0, 160) };
             }
           }
+          const totalWeight = weights.reduce((sum, row) => sum + row.weight, 0);
+          const asOfText = extracted.match(/November\s+\d{1,2},\s+\d{4}/)?.[0] || null;
+          const expectedCounts = { NIFTY: 50, BANKNIFTY: 14, FINNIFTY: 20, MIDCPNIFTY: 25 };
+          const asOf = asOfText ? new Date(asOfText).toISOString().slice(0, 10) : null;
           console.log("NSE INDEX WEIGHT PDF SUMMARY:", JSON.stringify({
-            name: file.name, index, pageCount, constituentCount: weights.length,
-            totalWeight: Number(weights.reduce((sum, row) => sum + row.weight, 0).toFixed(4)),
-            weightTotalWithinTolerance: Math.abs(weights.reduce((sum, row) => sum + row.weight, 0) - 100) <= 0.5,
+            name: file.name, index, asOf, pageCount,
+            constituentCount: weights.length,
+            expectedConstituentCount: expectedCounts[index] || null,
+            countMatchesExpected: weights.length === expectedCounts[index],
+            totalWeight: Number(totalWeight.toFixed(4)),
+            weightTotalWithinTolerance: Math.abs(totalWeight - 100) <= 0.5,
             membership, weights
           }));
         } catch (error) {
