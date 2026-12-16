@@ -56,7 +56,7 @@ Read-only market-data dashboard and multi-index scanner using Upstox Analytics t
 ## Official weighted constituent breadth
 The scanner accepts heavyweight breadth only when the Worker returns `mode: "WEIGHTED_CONSTITUENT"` with verified source provenance, a fresh weight as-of date, an exact match to official constituent membership, complete fresh Upstox quotes, and weights summing to 100% (±0.5%). Membership-only advance/decline remains monitoring data and cannot unlock CE/PE candidates.
 
-The Worker supports an optional Cloudflare Worker variable named `OFFICIAL_INDEX_WEIGHTS_JSON`. Populate it only from an authorized exchange-published export; do not estimate, scrape unofficial sites, or hardcode sample weights. Expected shape:
+The Cloudflare Worker secret `OFFICIAL_INDEX_WEIGHTS_JSON` is prepared automatically from the latest official NSE monthly-report ZIP by `scripts/prepare-nse-weights.mjs`. The script extracts the four index PDFs, validates constituent counts and a 100% total (±0.5%), then exact-matches every symbol against the official NSE constituent CSV before uploading the private secret. The deployment workflow refreshes it after the 5th of each month; if any source, membership, date or total check fails, it leaves the prior secret unchanged. Never estimate weights, use unofficial sites, or hardcode sample values. Expected shape:
 
 ```json
 {
@@ -72,11 +72,11 @@ The Worker supports an optional Cloudflare Worker variable named `OFFICIAL_INDEX
 }
 ```
 
-Each configured list must exactly match the index's official membership and contain every constituent once. NSE weights are rejected after 45 days; BSE weights after 100 days. BANKEX remains locked until its full official machine-readable membership and weights source is verified. The Worker will not treat a partial top-constituent factsheet as a complete index list.
+Each configured list must exactly match the index's official membership and contain every constituent once. NSE weights are rejected after 45 days; BSE weights after 100 days. Only the four NSE indexes are currently configured as weighted constituents. SENSEX and BANKEX have verified official BSE membership, but remain unweighted monitoring until a complete official BSE weight dataset is available; a partial factsheet is not treated as a full index list.
 
-The verified NSE monthly-report source is the official "Indices Market Capitalisation & Weightage" ZIP. The November 2026 archive contains complete PDFs for NIFTY 50 (50 rows; 100.01%), NIFTY Bank (14; 100.00%), NIFTY Financial Services (20; 100.00%) and NIFTY Midcap Select (25; 99.96%), all dated 30 November 2026. NIFTY 50, Bank and Financial Services PDF symbols match their current official constituent CSVs exactly. Midcap Select's 25 rows and total are validated, but its separate constituent CSV endpoint has not yet been verified. The PDFs provide monthly reference weights, not intraday weights.
+The verified NSE monthly-report source is the official "Indices Market Capitalisation & Weightage" ZIP. The November 2026 archive contains complete PDFs for NIFTY 50 (50 rows; 100.01%), NIFTY Bank (14; 100.00%), NIFTY Financial Services (20; 100.00%) and NIFTY Midcap Select (25; 99.96%), all dated 30 November 2026. All four PDFs' symbols now match their current official NSE constituent CSVs exactly. The PDFs provide monthly reference weights, not intraday weights.
 
-The Worker accepts the source label `NSE_INDICES_MONTHLY_REPORT_WEIGHTAGE` and enforces an as-of age limit of 45 days, an exact configured membership match, and a 100% total within ±0.5%. Do not configure any index until its complete PDF rows and membership have been verified. NSE also offers subscription products for ongoing/end-of-day constituent data; confirm data rights and licensing before wider or commercial distribution. Without valid config, breadth remains unweighted monitoring only and BUY CE/PE stays gated.
+The Worker accepts the source label `NSE_INDICES_MONTHLY_REPORT_WEIGHTAGE` and enforces an as-of age limit of 45 days, an exact configured membership match, and a 100% total within ±0.5%. The monthly export automation fails closed and preserves no newly invalid list. NSE also offers subscription products for ongoing/end-of-day constituent data; confirm data rights and licensing before wider or commercial distribution. Without valid config, breadth remains unweighted monitoring only and BUY CE/PE stays gated.
 
 ## Secrets
 The Upstox Analytics token must remain only in the Cloudflare Worker secret `UPSTOX_ACCESS_TOKEN`. Never commit or share the token.
