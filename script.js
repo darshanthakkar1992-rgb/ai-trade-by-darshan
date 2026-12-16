@@ -1430,7 +1430,18 @@ function updateMarket(x) {
 
   $("dayChange").textContent = (ch >= 0 ? "+" : "") + money(ch) + " (" + pct.toFixed(2) + "%)";
   $("lastUpdate").textContent = new Date().toLocaleTimeString();
-  $("monitorStatus").textContent = isLiveMode ? (liveConnected ? "Upstox candle feed" : "Live feed unavailable") : (paused ? "Paused" : "Demo monitoring");
+  const marketStatusKnown = isLiveMode && hasFreshUpstoxMarketStatus();
+  $("monitorStatus").textContent = !isLiveMode
+    ? (paused ? "Paused" : "Demo monitoring")
+    : !marketStatusKnown ? "Upstox status unverified"
+    : upstoxMarketStatus.open ? (liveConnected ? "Upstox live feed" : "Live feed unavailable")
+    : "Historical candles only";
+  const monitorSource = $("monitorSource");
+  if (monitorSource) monitorSource.textContent = !isLiveMode
+    ? "Synthetic Simulator"
+    : !marketStatusKnown ? "Upstox • status unverified"
+    : upstoxMarketStatus.open ? "Upstox • read-only live data"
+    : "Upstox • historical data";
 
   if (isLiveMode) updateLiveAnalysis();
   updateScenarioStatus();
