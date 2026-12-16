@@ -18,3 +18,21 @@ test("multi-index option-chain accepts ISO expiry dates", () => {
   assert.equal(expiryPattern.test("2026-12-31"), true);
   assert.equal(expiryPattern.test("current_week"), true);
 });
+
+test("NIFTY futures route reuses the cached compact NSE instrument master", () => {
+  const routeStart = worker.indexOf('if (url.pathname === "/api/nifty-future-candles")');
+  const routeEnd = worker.indexOf('if (url.pathname === "/api/candles")', routeStart);
+  assert.ok(routeStart >= 0 && routeEnd > routeStart, "NIFTY futures route must exist");
+  const route = worker.slice(routeStart, routeEnd);
+
+  assert.ok(worker.includes('compact-instrument-master-v4-" + exchange'),
+    "instrument cache version must invalidate the older compact snapshot");
+  assert.ok(worker.includes("underlying_symbol: row.underlying_symbol || null"),
+    "compact futures rows must retain their underlying symbol");
+  assert.ok(route.includes('loadExchangeInstrumentMaster("NSE")'),
+    "NIFTY futures must use the shared cached NSE master");
+  assert.ok(route.includes('item?.underlying_symbol === "NIFTY"'),
+    "nearest contract resolution must be restricted to NIFTY futures");
+  assert.ok(!route.includes("assets.upstox.com/market-quote/instruments/exchange/complete.json.gz"),
+    "NIFTY route must not download the full complete master on every refresh");
+});
