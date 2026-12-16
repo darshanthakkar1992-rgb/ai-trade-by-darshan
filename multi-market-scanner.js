@@ -685,9 +685,9 @@
       ));
       const progressRows = INDEXES.flatMap(index => TIMEFRAMES.map(interval => ({
         index, interval, status: "FETCHING HISTORICAL CANDLES",
-        optionStatus: "NOT QUERIED • MARKET CLOSED",
-        futuresStatus: "NOT QUERIED • MARKET CLOSED",
-        breadthStatus: "NOT QUERIED • MARKET CLOSED",
+        optionStatus: "NOT QUERIED • HISTORICAL MODE",
+        futuresStatus: "NOT QUERIED • HISTORICAL MODE",
+        breadthStatus: "NOT QUERIED • HISTORICAL MODE",
         signalStatus: "HISTORICAL ONLY • NO SIGNAL",
         selectedContract: "--"
       })));
@@ -699,9 +699,9 @@
         if (!isCurrent()) return;
         progressRows[index] = {
           ...item,
-          optionStatus: "NOT QUERIED • MARKET CLOSED",
-          futuresStatus: "NOT QUERIED • MARKET CLOSED",
-          breadthStatus: "NOT QUERIED • MARKET CLOSED",
+          optionStatus: "NOT QUERIED • HISTORICAL MODE",
+          futuresStatus: "NOT QUERIED • HISTORICAL MODE",
+          breadthStatus: "NOT QUERIED • HISTORICAL MODE",
           signalStatus: "HISTORICAL ONLY • NO SIGNAL",
           selectedContract: "--"
         };
@@ -711,9 +711,9 @@
       });
       if (!isCurrent()) return;
       for (const item of results) {
-        item.optionStatus = "NOT QUERIED • MARKET CLOSED";
-        item.futuresStatus = "NOT QUERIED • MARKET CLOSED";
-        item.breadthStatus = "NOT QUERIED • MARKET CLOSED";
+        item.optionStatus = "NOT QUERIED • HISTORICAL MODE";
+        item.futuresStatus = "NOT QUERIED • HISTORICAL MODE";
+        item.breadthStatus = "NOT QUERIED • HISTORICAL MODE";
         item.signalStatus = "HISTORICAL ONLY • NO SIGNAL";
         item.selectedContract = "--";
         delete item.optionAnalysis;
@@ -725,9 +725,9 @@
       if (isCurrent()) {
         lastResults = makeUnavailableRows("HISTORICAL_REVIEW_FAILED").map(item => ({
           ...item,
-          optionStatus: "NOT QUERIED • MARKET CLOSED",
-          futuresStatus: "NOT QUERIED • MARKET CLOSED",
-          breadthStatus: "NOT QUERIED • MARKET CLOSED",
+          optionStatus: "NOT QUERIED • HISTORICAL MODE",
+          futuresStatus: "NOT QUERIED • HISTORICAL MODE",
+          breadthStatus: "NOT QUERIED • HISTORICAL MODE",
           signalStatus: "HISTORICAL ONLY • NO SIGNAL",
           selectedContract: "--"
         }));
