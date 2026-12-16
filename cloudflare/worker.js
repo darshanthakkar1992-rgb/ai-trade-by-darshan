@@ -573,7 +573,7 @@ export default {
         }
         return json({
           ok: true, provider: "UPSTOX", index: indexId, exchange: source.exchange,
-          source: source.exchange + "_OFFICIAL_CONSTITUENT_FILE",
+          source: source.exchange === "NSE" ? "NSE_OFFICIAL_CONSTITUENT_FILE" : "BSE_OFFICIAL_CONSTITUENT_API",
           mode: weightStatus === "OFFICIAL_WEIGHTED_COMPONENTS_READY" ? "WEIGHTED_CONSTITUENT" : "UNWEIGHTED_ADVANCE_DECLINE",
           weightSource: configuredWeightSource,
           weightAsOf: weightAsOfValue,
