@@ -343,7 +343,7 @@
             priceAction: root.MultiIndexPriceAction?.analyze(item.candles, item.status === "BULLISH BIAS" ? "BULLISH" : item.status === "BEARISH BIAS" ? "BEARISH" : null, { interval: 5, maxRiskPct: 1, rewardRisk: 1.5 })
           }) || { action: "WAIT", reason: "OPTION_ENGINE_NOT_LOADED" };
           item.signalStatus = analysis.action === "PRELIMINARY_CANDIDATE"
-            ? "PRELIMINARY • BUY " + analysis.optionType : "WAIT • " + analysis.reason;
+            ? "GATED • " + analysis.optionType + " SETUP" : "WAIT • " + analysis.reason;
           item.selectedContract = analysis.contract
             ? analysis.contract.strikePrice + " " + analysis.contract.optionType + " • " + analysis.contract.expiry +
               (analysis.underlyingPlan ? " • Spot E " + analysis.underlyingPlan.entry.toFixed(2) +
