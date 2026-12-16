@@ -143,7 +143,7 @@ async function loadExchangeInstrumentMaster(exchange) {
   const promise = (async () => {
     const cache = typeof caches !== "undefined" ? caches.default : null;
     const cacheKey = new Request(
-      "https://ai-trade-by-darshan.internal/compact-instrument-master-v3-" + exchange
+      "https://ai-trade-by-darshan.internal/compact-instrument-master-v4-" + exchange
     );
     let rows = null;
 
@@ -218,6 +218,7 @@ async function loadExchangeInstrumentMaster(exchange) {
           option_type: row.option_type || null,
           underlying_type: row.underlying_type || null,
           underlying_key: row.underlying_key,
+          underlying_symbol: row.underlying_symbol || null,
           expiry: row.expiry
         });
       }
@@ -1569,40 +1570,10 @@ export default {
         return json({ ok: false, error: "INVALID_CANDLE_INTERVAL", supported: "1-15 minutes" }, 400, headers);
       }
       try {
-        // Try the complete BOD master first, then the NSE-only BOD file.
-        // Some CDN edges deny Cloudflare Worker default fetch headers; use a normal browser-like request.
-        const masterHeaders = {
-          "Accept": "application/json, text/plain, */*",
-          "User-Agent": "Mozilla/5.0 (compatible; AITradeByDarshan/1.0)",
-          "Referer": "https://upstox.com/developer/api-documentation/instruments/"
-        };
-        let masterPayload = null;
-        let masterStatus = 0;
-        let masterError = "";
-        for (const masterUrl of [
-          "https://assets.upstox.com/market-quote/instruments/exchange/complete.json.gz",
-          "https://assets.upstox.com/market-quote/instruments/exchange/NSE.json.gz"
-        ]) {
-          try {
-            const masterResponse = await fetch(masterUrl, { headers: masterHeaders });
-            masterStatus = masterResponse.status;
-            if (!masterResponse.ok) {
-              masterError = (await masterResponse.text()).slice(0, 160);
-              continue;
-            }
-            masterPayload = await parseInstrumentMasterResponse(masterResponse);
-            if (Array.isArray(masterPayload) || Array.isArray(masterPayload?.data)) break;
-            masterPayload = null;
-            masterError = "UNEXPECTED_INSTRUMENT_MASTER_FORMAT";
-          } catch (error) {
-            masterError = String(error?.message || error).slice(0, 160);
-          }
-        }
-        if (!masterPayload) {
-          throw new Error("INSTRUMENT_MASTER_UNAVAILABLE_HTTP_" + masterStatus + (masterError ? "_" + masterError : ""));
-        }
-        const instruments = Array.isArray(masterPayload) ? masterPayload :
-          Array.isArray(masterPayload?.data) ? masterPayload.data : [];
+        // Reuse the compact, cached NSE instrument master. Fetching the full
+        // Upstox complete master on every NIFTY futures refresh is unnecessary
+        // and can trigger Worker/edge 5xx responses during busy market sessions.
+        const instruments = await loadExchangeInstrumentMaster("NSE");
         const now = Date.now();
         const contracts = instruments.filter(item =>
           item?.segment === "NSE_FO" &&
@@ -1613,7 +1584,6 @@ export default {
         ).sort((a, b) => Number(a.expiry) - Number(b.expiry));
         const contract = contracts[0];
         if (!contract) throw new Error("NIFTY_FUTURE_CONTRACT_NOT_FOUND");
-
         const today = istDateString(new Date());
         const fromDate = subtractCalendarDays(today, 29);
         const encodedKey = encodeURIComponent(contract.instrument_key);
