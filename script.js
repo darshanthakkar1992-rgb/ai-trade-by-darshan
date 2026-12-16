@@ -51,6 +51,9 @@ let liveWsReconnectTimer = null;
 let liveWsConnected = false;
 let liveWsRetryDelay = 3000;
 let lastWsTickAt = 0;
+let lastWsMessageAt = 0;
+let wsMessageCount = 0;
+let wsLastFeedKey = "";
 let wsWatchdogTimer = null;
 let optionChainTimer = null;
 let optionChainInFlight = false;
@@ -1961,16 +1964,21 @@ async function connectUpstoxWebSocket() {
     socket.onopen = () => {
       if (socket !== liveWs) return;
       liveWsConnected = true;
-      lastWsTickAt = Date.now();
+      lastWsTickAt = 0;
+      lastWsMessageAt = Date.now();
+      wsMessageCount = 0;
+      wsLastFeedKey = "";
       liveWsRetryDelay = 3000;
+      $("liveConnectionState").textContent = "WEBSOCKET CONNECTED • SUBSCRIBING";
+      $("mainDetail").textContent = "Upstox V3 WebSocket connected. Waiting for the first NIFTY 50 market-data message.";
       if (wsWatchdogTimer) clearInterval(wsWatchdogTimer);
       wsWatchdogTimer = setInterval(() => {
         if (!isLiveMode || !liveWs || liveWs.readyState !== WebSocket.OPEN) return;
         if (!isIndianMarketSession(new Date())) return;
-        if (lastWsTickAt && Date.now() - lastWsTickAt > 20000) {
+        if (lastWsTickAt && Date.now() - lastWsTickAt > 60000) {
           liveWsConnected = false;
-          $("liveConnectionState").textContent = "STALE FEED • RECONNECTING";
-          $("mainDetail").textContent = "No WebSocket tick received for 20 seconds. Reconnecting; no new signal will be allowed.";
+          $("liveConnectionState").textContent = "STALE WEBSOCKET • RECONNECTING";
+          $("mainDetail").textContent = "No fresh NIFTY tick received for 60 seconds. Reconnecting; official candle polling remains separate and no new signal is allowed from stale ticks.";
           try { liveWs.close(); } catch (_) {}
         }
       }, 5000);
@@ -1986,27 +1994,54 @@ async function connectUpstoxWebSocket() {
       try {
         const buffer = event.data instanceof Blob ? await event.data.arrayBuffer() : event.data;
         const decoded = decodeUpstoxFeed(buffer);
-        const feed = decoded.feeds?.["NSE_INDEX|Nifty 50"];
-        const full = feed?.fullFeed;
-        const payload = full?.indexFF || full?.marketFF || feed?.firstLevelWithGreeks || feed;
-        const ltpc = payload?.ltpc;
-        if (ltpc && Number(ltpc.ltp) > 0) updateFromWebSocketTick(Number(ltpc.ltp), ltpc.ltt);
+        lastWsMessageAt = Date.now();
+        wsMessageCount++;
+        const feeds = decoded?.feeds || {};
+        const feedKeys = Object.keys(feeds);
+        wsLastFeedKey = feedKeys.slice(0, 3).join(", ") || "NO INSTRUMENT KEY IN MESSAGE";
+        const feed = feeds["NSE_INDEX|Nifty 50"] ||
+          Object.entries(feeds).find(([key]) => /nifty\\s*50/i.test(key))?.[1];
+        const ltpc = feed?.ltpc ||
+          feed?.fullFeed?.indexFF?.ltpc ||
+          feed?.fullFeed?.marketFF?.ltpc ||
+          feed?.firstLevelWithGreeks?.ltpc;
+        const ltp = Number(ltpc?.ltp);
+        if (Number.isFinite(ltp) && ltp > 0) {
+          updateFromWebSocketTick(ltp, ltpc.ltt);
+        } else {
+          $("liveConnectionState").textContent = "WEBSOCKET STREAM ACTIVE • WAITING FOR NIFTY LTP";
+          $("mainDetail").textContent = "Upstox V3 binary messages received: " + wsMessageCount +
+            " • Feed keys: " + wsLastFeedKey + " • Waiting for a valid NIFTY 50 LTPC value.";
+        }
       } catch (error) {
         $("liveConnectionState").textContent = "WEBSOCKET DECODE ERROR";
-        $("mainDetail").textContent = "Upstox feed decode error: " + String(error?.message || error).slice(0, 140);
+        $("mainDetail").textContent = "Upstox V3 feed decode error: " + String(error?.message || error).slice(0, 180);
       }
     };
     socket.onerror = () => {
       liveWsConnected = false;
-      $("liveConnectionState").textContent = "WEBSOCKET ERROR • RETRYING";
+      $("liveConnectionState").textContent = "WEBSOCKET ERROR • CHECKING CLOSE";
+      $("mainDetail").textContent = "Browser WebSocket reported a network or handshake error. Waiting for close code/reason; official candle polling continues separately.";
     };
-    socket.onclose = () => {
+    socket.onclose = event => {
       if (socket !== liveWs) return;
       liveWsConnected = false;
       liveWs = null;
       if (wsWatchdogTimer) { clearInterval(wsWatchdogTimer); wsWatchdogTimer = null; }
+      const closeCode = Number(event?.code) || 0;
+      const closeReason = String(event?.reason || "").slice(0, 120);
       if (!isLiveMode) return;
-      $("liveConnectionState").textContent = "WEBSOCKET DISCONNECTED • RETRYING";
+      if (!isIndianMarketSession(new Date())) {
+        $("liveConnectionState").textContent = "MARKET CLOSED • WEBSOCKET IDLE";
+        $("mainDetail").textContent = "Upstox WebSocket closed outside the Indian market session. Historical/official candle polling remains available; automatic WebSocket retries are paused.";
+        return;
+      }
+      $("liveConnectionState").textContent = "WEBSOCKET CLOSED • " + closeCode + " • RETRYING";
+      $("mainDetail").textContent = "WebSocket closed • code " + closeCode +
+        " • reason " + (closeReason || "not supplied") +
+        " • messages received " + wsMessageCount +
+        " • last feed key " + (wsLastFeedKey || "--") +
+        ". Requesting a fresh one-time Upstox authorization URL before reconnecting.";
       if (liveWsReconnectTimer) clearTimeout(liveWsReconnectTimer);
       liveWsReconnectTimer = setTimeout(() => {
         liveWsReconnectTimer = null;
@@ -2017,6 +2052,7 @@ async function connectUpstoxWebSocket() {
   } catch (error) {
     liveWsConnected = false;
     $("liveConnectionState").textContent = "WEBSOCKET AUTH ERROR • RETRYING";
+    $("mainDetail").textContent = "Upstox WebSocket authorization/connection failed: " + String(error?.message || error).slice(0, 180);
     if (liveWsReconnectTimer) clearTimeout(liveWsReconnectTimer);
     liveWsReconnectTimer = setTimeout(() => {
       liveWsReconnectTimer = null;
@@ -2128,7 +2164,7 @@ async function refreshLiveQuote() {
   liveQuoteInFlight = true;
   try {
     const now = Date.now();
-    if (liveWsConnected && lastWsTickAt && now - lastWsTickAt <= 20000) {
+    if (liveWsConnected && lastWsTickAt && now - lastWsTickAt <= 60000) {
       $("liveConnectionState").textContent = "CONNECTED • WEBSOCKET V3";
       return;
     }
