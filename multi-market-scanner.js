@@ -254,6 +254,24 @@
     return output;
   }
 
+  function evaluateMultiTimeframeAlignment(results, index, side) {
+    if (!["BULLISH", "BEARISH"].includes(side)) {
+      return { valid: false, reason: "NO_CONFIRMED_5M_DIRECTION" };
+    }
+    const expected = side === "BULLISH" ? "BULLISH BIAS" : "BEARISH BIAS";
+    const fifteen = results.find(item => item.index === index && item.interval === 15);
+    const thirty = results.find(item => item.index === index && item.interval === 30);
+    if (!fifteen || !thirty ||
+        !["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(fifteen.status) ||
+        !["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(thirty.status)) {
+      return { valid: false, reason: "15M_30M_DATA_NOT_READY" };
+    }
+    if (fifteen.status !== expected || thirty.status !== expected) {
+      return { valid: false, reason: "15M_30M_DIRECTION_NOT_ALIGNED" };
+    }
+    return { valid: true, reason: "15M_30M_DIRECTION_ALIGNED" };
+  }
+
   function countGatedSetups(results) {
     return INDEXES.filter(index => {
       const row = results.find(item => item.index === index && item.interval === 5);
@@ -341,7 +359,7 @@
         item.futuresStatus = futuresMap.get(item.index) || "FUTURES DATA NOT READY";
         item.breadthStatus = breadthData.valid ? breadthData.status : "BREADTH NOT READY • " + breadthData.reason;
         if (item.interval === 5) {
-          const analysis = root.MultiIndexOptionEngine?.evaluate({
+          let analysis = root.MultiIndexOptionEngine?.evaluate({
             technical: item,
             futuresStatus: item.futuresStatus,
             breadth: breadthData,
@@ -349,6 +367,10 @@
             spot: item.close,
             priceAction: root.MultiIndexPriceAction?.analyze(item.candles, item.status === "BULLISH BIAS" ? "BULLISH" : item.status === "BEARISH BIAS" ? "BEARISH" : null, { interval: 5, maxRiskPct: 1, rewardRisk: 1.5 })
           }) || { action: "WAIT", reason: "OPTION_ENGINE_NOT_LOADED" };
+          if (analysis.action === "PRELIMINARY_CANDIDATE") {
+            const alignment = evaluateMultiTimeframeAlignment(results, item.index, analysis.side);
+            if (!alignment.valid) analysis = { action: "WAIT", reason: alignment.reason };
+          }
           item.signalStatus = analysis.action === "PRELIMINARY_CANDIDATE"
             ? "GATED • " + analysis.optionType + " SETUP" : "WAIT • " + analysis.reason;
           item.selectedContract = analysis.contract
@@ -382,5 +404,5 @@
     timer = null;
   }
 
-  root.MultiIndexScanner = Object.freeze({ start, stop, refresh, fetchBreadth, evaluateFutureVwap, getResults: () => lastResults, getLastScanAt: () => lastScanAt, analyzeCandles: biasFromCandles, countGatedSetups });
+  root.MultiIndexScanner = Object.freeze({ start, stop, refresh, fetchBreadth, evaluateFutureVwap, getResults: () => lastResults, getLastScanAt: () => lastScanAt, analyzeCandles: biasFromCandles, evaluateMultiTimeframeAlignment, countGatedSetups });
 })(typeof window !== "undefined" ? window : globalThis);
