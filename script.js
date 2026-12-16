@@ -2131,36 +2131,48 @@ async function refreshHeavyweights() {
   if (!isLiveMode || heavyweightInFlight) return;
   heavyweightInFlight = true;
   try {
-    const response = await fetch(LIVE_API + "/api/heavyweights", { cache: "no-store" });
+    const response = await fetch(LIVE_API + "/api/index-breadth?index=NIFTY", { cache: "no-store" });
     const payload = await response.json().catch(() => ({}));
     const receivedAt = Date.parse(payload.receivedAt || "");
+    const weightsAsOf = Date.parse(payload.weightAsOf || "");
+    const constituents = Array.isArray(payload.constituents) ? payload.constituents : [];
+    const allQuotes = Array.isArray(payload.quotes) ? payload.quotes : [];
+    const totalWeight = constituents.reduce((sum, item) => sum + Number(item.weight || 0), 0);
     if (!response.ok || !payload.ok || payload.provider !== "UPSTOX" ||
-        payload.source !== "NIFTY_50_TOP_10_WEIGHTED_CONSTITUENTS" ||
-        !Number.isFinite(Date.parse(payload.weightsAsOf || "")) ||
-        Date.parse(payload.weightsAsOf) > Date.now() + 86400000 ||
-        Date.now() - Date.parse(payload.weightsAsOf) > 45 * 86400000 ||
-        !Array.isArray(payload.data) || payload.data.length !== 10 ||
-        !Number.isFinite(receivedAt) || Date.now() - receivedAt > 60000 || receivedAt - Date.now() > 30000) {
-      throw new Error(payload.error || "Invalid or stale heavyweight quote snapshot");
+        payload.index !== "NIFTY" || payload.mode !== "WEIGHTED_CONSTITUENT" ||
+        payload.source !== "NSE_OFFICIAL_CONSTITUENT_FILE" ||
+        payload.weightSource !== "NSE_INDICES_MONTHLY_REPORT_WEIGHTAGE" ||
+        !Number.isFinite(weightsAsOf) || weightsAsOf > Date.now() + 86400000 ||
+        Date.now() - weightsAsOf > 45 * 86400000 ||
+        !Number.isFinite(receivedAt) || Date.now() - receivedAt > 60000 || receivedAt - Date.now() > 30000 ||
+        constituents.length !== 50 || allQuotes.length !== 50 ||
+        Math.abs(totalWeight - 100) > 0.5) {
+      throw new Error(payload.details || payload.error || "Official NIFTY constituent or weight snapshot is not ready");
     }
-    const quotes = payload.data.map(item => ({
-      symbol: String(item.symbol || ""),
-      weight: Number(item.weight),
-      lastPrice: Number(item.lastPrice),
-      previousClose: Number(item.previousClose),
-      changePct: Number(item.changePct)
-    }));
-    if (quotes.some(q => !q.symbol || ![q.weight, q.lastPrice, q.previousClose, q.changePct].every(Number.isFinite) ||
+    const top10 = allQuotes.slice().sort((a, b) => Number(b.weight) - Number(a.weight)).slice(0, 10);
+    const quotes = top10.map(item => {
+      const lastPrice = Number(item.lastPrice);
+      const previousClose = Number(item.previousClose);
+      return {
+        symbol: String(item.symbol || ""),
+        weight: Number(item.weight),
+        lastPrice,
+        previousClose,
+        changePct: previousClose > 0 ? (lastPrice - previousClose) / previousClose * 100 : NaN
+      };
+    });
+    if (quotes.length !== 10 || quotes.some(q => !q.symbol ||
+        ![q.weight, q.lastPrice, q.previousClose, q.changePct].every(Number.isFinite) ||
         q.weight <= 0 || q.lastPrice <= 0 || q.previousClose <= 0 ||
-        Math.abs(q.changePct - ((q.lastPrice - q.previousClose) / q.previousClose * 100)) > 0.03)) {
-      throw new Error("Heavyweight quote values failed validation");
+        Math.abs(q.changePct) > 25)) {
+      throw new Error("NIFTY top-10 heavyweight quote values failed validation");
     }
     const summary = MarketMath.heavyweightConfirmation(quotes);
     if (!summary.available) throw new Error(summary.reason || "Heavyweight confirmation unavailable");
     heavyweightSnapshot = { ...summary, available: true, receivedAt: payload.receivedAt, quotes };
     const status = summary.confirmedSide || "MIXED / NO CONFIRMATION";
     setIndicatorText("heavyweightStatus", status);
-    setIndicatorText("heavyweightBreadth", summary.advancers + " UP • " + summary.decliners + " DOWN • " + summary.weightedChangePct.toFixed(3) + "% weighted • weights as of " + payload.weightsAsOf);
+    setIndicatorText("heavyweightBreadth", summary.advancers + " UP • " + summary.decliners + " DOWN • " + summary.weightedChangePct.toFixed(3) + "% weighted • weights as of " + payload.weightAsOf);
     updateLiveAnalysis();
   } catch (error) {
     heavyweightSnapshot = null;
@@ -2184,10 +2196,10 @@ async function refreshOptionChain() {
   optionChainInFlight = true;
   try {
     const fetchExpiry = async expiry => {
-      const response = await fetch(LIVE_API + "/api/option-chain?underlying=NIFTY&expiry=" + encodeURIComponent(expiry), { cache: "no-store" });
+      const response = await fetch(LIVE_API + "/api/index-option-chain?index=NIFTY&expiry=" + encodeURIComponent(expiry), { cache: "no-store" });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || !payload.ok || payload.provider !== "UPSTOX" ||
-          payload.underlying !== "NIFTY" || !Array.isArray(payload.data) || payload.data.length < 5) {
+          payload.index !== "NIFTY" || !Array.isArray(payload.data) || payload.data.length < 5) {
         throw new Error(payload.error || "Invalid NIFTY " + expiry + " option-chain response");
       }
       const receivedAtMs = Date.parse(payload.receivedAt || "");
