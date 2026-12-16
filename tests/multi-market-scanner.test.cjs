@@ -175,3 +175,14 @@ const gatedSummary = globalThis.MultiIndexScanner.countGatedSetups([
 assert.equal(gatedSummary, 3, "Summary counts gated CE/PE setups across supported timeframes");
 
 console.log("Multi-index scanner freshness and futures VWAP quality tests passed.");
+
+
+test("historical scanner mode is exported, refreshes on a separate cadence, and never calls option APIs", () => {
+  const scanner = globalThis.MultiIndexScanner;
+  assert.equal(typeof scanner.startHistorical, "function");
+  assert.equal(typeof scanner.refreshHistorical, "function");
+  assert.match(scanner.startHistorical.toString(), /15 \* 60 \* 1000/);
+  assert.match(scanner.refreshHistorical.toString(), /HISTORICAL ONLY • NO SIGNAL/);
+  assert.match(scanner.refreshHistorical.toString(), /NOT QUERIED • MARKET CLOSED/);
+  assert.doesNotMatch(scanner.refreshHistorical.toString(), /fetchOptionStatus|fetchFutureConfirmation|fetchBreadth/);
+});
