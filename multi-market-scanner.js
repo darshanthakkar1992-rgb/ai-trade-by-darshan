@@ -376,6 +376,12 @@
     const status = document.getElementById("multiIndexScanStatus");
     const summary = document.getElementById("multiIndexScanSummary");
     const coverageStatus = document.getElementById("indexCoverageStatus");
+    const scannerNote = document.getElementById("multiIndexScannerNote");
+    if (scannerNote) {
+      scannerNote.textContent = historicalMode
+        ? "HISTORICAL REVIEW ONLY: completed Upstox candles are used to show past technical bias. Option-chain, futures confirmation and breadth are not queried; CE/PE signals, paper entries and trade alerts are disabled."
+        : "CE/PE watchlist remains LOCKED until verified weighted constituent breadth, completed 5-minute breakout/breakdown → retest → confirmation candles, liquid option quotes, index-price risk below 1% and minimum 1.5R target all pass. Unweighted advance/decline is monitoring only. Paper signals only; no broker orders.";
+    }
     if (status) {
       status.textContent = stage === "LAST SCAN"
         ? "LAST SCAN: " + scanAt.toLocaleTimeString()
