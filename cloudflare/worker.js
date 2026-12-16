@@ -336,40 +336,46 @@ export default {
         // Optional official component weights. Never estimate or hardcode weights.
         // The JSON is configured by the operator from an exchange-authorized export.
         let weightStatus = "WEIGHTS_NOT_CONFIGURED";
+        let weightAsOfValue = null;
+        let configuredWeightSource = null;
         if (env.OFFICIAL_INDEX_WEIGHTS_JSON) {
           let allWeights;
           try { allWeights = JSON.parse(env.OFFICIAL_INDEX_WEIGHTS_JSON); }
           catch { throw new Error("OFFICIAL_WEIGHT_CONFIGURATION_INVALID_JSON"); }
           const config = allWeights?.[indexId];
-          const expectedWeightSource = source.exchange === "NSE"
-            ? "NSE_DATA_INTELLIGENCE_COMPONENT_STOCKS"
-            : "BSE_OFFICIAL_INDEX_COMPONENT_WEIGHTS";
-          if (!config || config.source !== expectedWeightSource || !Array.isArray(config.constituents)) {
-            throw new Error("OFFICIAL_INDEX_WEIGHT_SOURCE_NOT_CONFIGURED_OR_UNVERIFIED");
-          }
-          const weightAsOf = Date.parse(config.asOf || "");
-          const maxWeightAgeDays = source.exchange === "NSE" ? 45 : 100;
-          if (!Number.isFinite(weightAsOf) || weightAsOf > Date.now() + 86400000 ||
-              Date.now() - weightAsOf > maxWeightAgeDays * 86400000) {
-            throw new Error("OFFICIAL_INDEX_WEIGHTS_STALE_OR_INVALID");
-          }
-          const weightMap = new Map();
-          for (const row of config.constituents) {
-            const symbol = String(row?.symbol || "").trim().toUpperCase();
-            const weight = Number(row?.weight);
-            if (!symbol || !Number.isFinite(weight) || weight <= 0 || weightMap.has(symbol)) {
-              throw new Error("OFFICIAL_INDEX_WEIGHTS_INVALID_OR_DUPLICATE");
+          if (config) {
+            const expectedWeightSource = source.exchange === "NSE"
+              ? "NSE_DATA_INTELLIGENCE_COMPONENT_STOCKS"
+              : "BSE_OFFICIAL_INDEX_COMPONENT_WEIGHTS";
+            if (config.source !== expectedWeightSource || !Array.isArray(config.constituents)) {
+              throw new Error("OFFICIAL_INDEX_WEIGHT_SOURCE_NOT_CONFIGURED_OR_UNVERIFIED");
             }
-            weightMap.set(symbol, weight);
+            const weightAsOf = Date.parse(config.asOf || "");
+            const maxWeightAgeDays = source.exchange === "NSE" ? 45 : 100;
+            if (!Number.isFinite(weightAsOf) || weightAsOf > Date.now() + 86400000 ||
+                Date.now() - weightAsOf > maxWeightAgeDays * 86400000) {
+              throw new Error("OFFICIAL_INDEX_WEIGHTS_STALE_OR_INVALID");
+            }
+            const weightMap = new Map();
+            for (const row of config.constituents) {
+              const symbol = String(row?.symbol || "").trim().toUpperCase();
+              const weight = Number(row?.weight);
+              if (!symbol || !Number.isFinite(weight) || weight <= 0 || weightMap.has(symbol)) {
+                throw new Error("OFFICIAL_INDEX_WEIGHTS_INVALID_OR_DUPLICATE");
+              }
+              weightMap.set(symbol, weight);
+            }
+            const totalWeight = [...weightMap.values()].reduce((sum, value) => sum + value, 0);
+            if (Math.abs(totalWeight - 100) > 0.5 || weightMap.size !== mapped.length ||
+                mapped.some(member => !weightMap.has(member.symbol)) ||
+                [...weightMap.keys()].some(symbol => !mapped.some(member => member.symbol === symbol))) {
+              throw new Error("OFFICIAL_INDEX_WEIGHTS_MEMBERSHIP_OR_TOTAL_MISMATCH");
+            }
+            mapped = mapped.map(member => ({ ...member, weight: weightMap.get(member.symbol) }));
+            weightStatus = "OFFICIAL_WEIGHTED_COMPONENTS_READY";
+            weightAsOfValue = new Date(weightAsOf).toISOString();
+            configuredWeightSource = expectedWeightSource;
           }
-          const totalWeight = [...weightMap.values()].reduce((sum, value) => sum + value, 0);
-          if (Math.abs(totalWeight - 100) > 0.5 || weightMap.size !== mapped.length ||
-              mapped.some(member => !weightMap.has(member.symbol)) ||
-              [...weightMap.keys()].some(symbol => !mapped.some(member => member.symbol === symbol))) {
-            throw new Error("OFFICIAL_INDEX_WEIGHTS_MEMBERSHIP_OR_TOTAL_MISMATCH");
-          }
-          mapped = mapped.map(member => ({ ...member, weight: weightMap.get(member.symbol) }));
-          weightStatus = "OFFICIAL_WEIGHTED_COMPONENTS_READY";
         }
         const keys = mapped.map(item => item.instrumentKey);
         const quoteUrl = new URL("https://api.upstox.com/v3/market-quote/quotes");
@@ -395,10 +401,8 @@ export default {
           ok: true, provider: "UPSTOX", index: indexId, exchange: source.exchange,
           source: source.exchange + "_OFFICIAL_CONSTITUENT_FILE",
           mode: weightStatus === "OFFICIAL_WEIGHTED_COMPONENTS_READY" ? "WEIGHTED_CONSTITUENT" : "UNWEIGHTED_ADVANCE_DECLINE",
-          weightSource: weightStatus === "OFFICIAL_WEIGHTED_COMPONENTS_READY"
-            ? (source.exchange === "NSE" ? "NSE_DATA_INTELLIGENCE_COMPONENT_STOCKS" : "BSE_OFFICIAL_INDEX_COMPONENT_WEIGHTS") : null,
-          weightAsOf: weightStatus === "OFFICIAL_WEIGHTED_COMPONENTS_READY"
-            ? new Date(Date.parse(JSON.parse(env.OFFICIAL_INDEX_WEIGHTS_JSON)[indexId].asOf)).toISOString() : null,
+          weightSource: configuredWeightSource,
+          weightAsOf: weightAsOfValue,
           asOf, receivedAt: new Date().toISOString(),
           constituents: mapped, quotes: quoteRows
         }, 200, headers);
