@@ -20,6 +20,7 @@ on:
       - "tests/multi-market-scanner.test.cjs"
       - "tests/market-math.test.cjs"
       - "tests/worker-option-expiry.test.cjs"
+      - "tests/worker-live-smoke.mjs"
       - ".github/workflows/validate-js.yml"
   pull_request:
     branches: [main]
@@ -39,6 +40,7 @@ on:
       - "tests/multi-market-scanner.test.cjs"
       - "tests/market-math.test.cjs"
       - "tests/worker-option-expiry.test.cjs"
+      - "tests/worker-live-smoke.mjs"
       - ".github/workflows/validate-js.yml"
 
 jobs:
@@ -63,6 +65,8 @@ jobs:
         run: node --check multi-index-option-engine.js
       - name: Check multi-index breadth engine
         run: node --check multi-index-breadth.js
+      - name: Check live Worker smoke test
+        run: node --check tests/worker-live-smoke.mjs
       - name: Run indicator unit tests
         run: node --test tests/market-math.test.cjs tests/multi-market-config.test.cjs tests/multi-market-scanner.test.cjs tests/multi-index-option-engine.test.cjs tests/multi-index-price-action.test.cjs tests/multi-index-breadth.test.cjs tests/worker-option-expiry.test.cjs
       - name: Smoke-test deployed live Worker endpoints
