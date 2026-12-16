@@ -36,6 +36,21 @@ const insufficient = globalThis.MultiIndexScanner.analyzeCandles(makeCandles(5).
 assert.equal(insufficient.bias, "DATA NOT READY");
 
 
+// Historical/offline review may use the last completed candles, but the live path
+// must continue to reject the same out-of-session snapshot as stale.
+const historical = globalThis.MultiIndexScanner.analyzeCandles(makeCandles(25), 5, { historical: true });
+assert.equal(historical.bias, "BULLISH BIAS");
+assert.equal(historical.count, 80);
+assert.ok(Number.isFinite(Date.parse(historical.lastCandleAt)));
+
+const tooOldHistorical = globalThis.MultiIndexScanner.analyzeCandles(
+  makeCandles(8 * 24 * 60), 5, { historical: true }
+);
+assert.equal(tooOldHistorical.bias, "HISTORICAL DATA TOO OLD");
+assert.equal(typeof globalThis.MultiIndexScanner.startHistorical, "function");
+assert.equal(globalThis.MultiIndexScanner.getMode(), "idle");
+
+
 const fixedNow = Date.parse("2026-12-16T12:00:00+05:30");
 function makeFutureBars({ volumeEvery = 1, lastIndex = 32, includeUnfinished = false } = {}) {
   const bars = [];
