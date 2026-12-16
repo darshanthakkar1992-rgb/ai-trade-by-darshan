@@ -72,3 +72,10 @@ test("closed-market futures status clearly labels retained volume and VWAP as hi
 test("market close and unknown status start the historical-only scanner", () => {
   assert.match(script, /if \(window\.MultiIndexScanner\) window\.MultiIndexScanner\.startHistorical\(\)/);
 });
+
+
+test("closed market labels the saved candle snapshot as historical, not live", () => {
+  assert.match(script, /historicalCandleCount = candles\.filter\(candle => !candle\.provisional && !candle\.localLive\)\.length/);
+  assert.match(script, /OFFICIAL .*MIN CANDLES • HISTORICAL/);
+  assert.match(script, /LAST CANDLE SNAPSHOT • STATUS UNVERIFIED/);
+});
