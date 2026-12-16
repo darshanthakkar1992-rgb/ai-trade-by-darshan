@@ -25,6 +25,8 @@ jobs:
         id: nse_weights
         continue-on-error: true
         run: node scripts/prepare-nse-weights.mjs
+      - name: Install Wrangler v4
+        run: npm install --global wrangler@4
       - name: Deploy read-only market data Worker
         id: deploy_worker
         uses: cloudflare/wrangler-action@v3
@@ -35,9 +37,7 @@ jobs:
       - name: Update private Worker weight secret
         if: steps.nse_weights.outcome == 'success' && steps.deploy_worker.outcome == 'success'
         continue-on-error: true
-        run: |
-          npm install --global wrangler@4
-          wrangler secret put OFFICIAL_INDEX_WEIGHTS_JSON --name ai-trade-by-darshan-server < /tmp/official-index-weights.json
+        run: wrangler secret put OFFICIAL_INDEX_WEIGHTS_JSON --name ai-trade-by-darshan-server < /tmp/official-index-weights.json
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
