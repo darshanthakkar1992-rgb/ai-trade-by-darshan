@@ -1,5 +1,7 @@
 "use strict";
 
+import { inflateRawSync } from "node:zlib";
+
 const URLS = [
   "https://niftyindices.com/reports/monthly-reports",
   "https://www.niftyindices.com/reports/monthly-reports",
@@ -18,6 +20,41 @@ async function fetchText(url) {
   });
   const body = await response.text();
   return { status: response.status, finalUrl: response.url, body };
+}
+
+function readZipEntries(buffer) {
+  const bytes = Buffer.from(buffer);
+  let eocd = -1;
+  for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65557); i--) {
+    if (bytes.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd < 0) throw new Error("ZIP_END_OF_CENTRAL_DIRECTORY_NOT_FOUND");
+  const count = bytes.readUInt16LE(eocd + 10);
+  let offset = bytes.readUInt32LE(eocd + 16);
+  const files = [];
+  for (let n = 0; n < count; n++) {
+    if (bytes.readUInt32LE(offset) !== 0x02014b50) throw new Error("INVALID_ZIP_CENTRAL_DIRECTORY_ENTRY");
+    const method = bytes.readUInt16LE(offset + 10);
+    const compressedSize = bytes.readUInt32LE(offset + 20);
+    const uncompressedSize = bytes.readUInt32LE(offset + 24);
+    const nameLength = bytes.readUInt16LE(offset + 28);
+    const extraLength = bytes.readUInt16LE(offset + 30);
+    const commentLength = bytes.readUInt16LE(offset + 32);
+    const localOffset = bytes.readUInt32LE(offset + 42);
+    const name = bytes.subarray(offset + 46, offset + 46 + nameLength).toString("utf8");
+    if (bytes.readUInt32LE(localOffset) !== 0x04034b50) throw new Error("INVALID_ZIP_LOCAL_FILE_HEADER: " + name);
+    const localNameLength = bytes.readUInt16LE(localOffset + 26);
+    const localExtraLength = bytes.readUInt16LE(localOffset + 28);
+    const dataStart = localOffset + 30 + localNameLength + localExtraLength;
+    const compressed = bytes.subarray(dataStart, dataStart + compressedSize);
+    const data = method === 0 ? Buffer.from(compressed) :
+      method === 8 ? inflateRawSync(compressed) : null;
+    if (!data) throw new Error("UNSUPPORTED_ZIP_COMPRESSION_" + method + ": " + name);
+    if (data.length !== uncompressedSize) throw new Error("ZIP_SIZE_MISMATCH: " + name);
+    files.push({ name, data });
+    offset += 46 + nameLength + extraLength + commentLength;
+  }
+  return files;
 }
 
 function unique(values) {
@@ -41,6 +78,48 @@ async function inspectNse() {
   const anchors = [...html.matchAll(/<a\b[^>]*>[\s\S]*?<\/a>/gi)].map(m => m[0]);
   const relevantAnchors = anchors.filter(tag => /weightage|capitalisation|market cap|\.zip|download/i.test(tag));
   console.log("NSE RELEVANT ANCHORS:", JSON.stringify(relevantAnchors.slice(0, 40)));
+
+  const weightLink = relevantAnchors.find(tag =>
+    /Indices Market Capitalisation/i.test(tag) && /\\.zip/i.test(tag)
+  );
+  const weightHref = weightLink?.match(/href=["']([^"']+)["']/i)?.[1];
+  if (weightHref) {
+    const zipUrl = new URL(weightHref, page.finalUrl).href;
+    const response = await fetch(zipUrl, {
+      headers: {
+        "User-Agent": "Mozilla/5.0 (compatible; AITradeByDarshan/1.0)",
+        "Accept": "application/zip,application/octet-stream,*/*"
+      },
+      signal: AbortSignal.timeout(45000),
+      redirect: "follow"
+    });
+    const zipBuffer = await response.arrayBuffer();
+    console.log("NSE WEIGHT ZIP:", JSON.stringify({
+      status: response.status, finalUrl: response.url,
+      contentType: response.headers.get("content-type"),
+      bytes: zipBuffer.byteLength
+    }));
+    if (response.ok && zipBuffer.byteLength > 0) {
+      const files = readZipEntries(zipBuffer);
+      console.log("NSE WEIGHT ZIP FILES:", JSON.stringify(files.map(file => ({
+        name: file.name, bytes: file.data.length
+      }))));
+      for (const file of files) {
+        const text = file.data.toString("utf8");
+        const lines = text.split(/\\r?\\n/).filter(Boolean);
+        const requestedIndexes = ["NIFTY 50", "NIFTY BANK", "NIFTY FINANCIAL SERVICES", "NIFTY MIDCAP SELECT"];
+        console.log("NSE WEIGHT FILE CONTENT:", JSON.stringify({
+          name: file.name,
+          bytes: file.data.length,
+          preview: lines.slice(0, 8).map(line => line.slice(0, 260)),
+          indexNameMatches: requestedIndexes.filter(name => text.toUpperCase().includes(name)),
+          hasSymbolAndWeightColumns: /symbol|trading.?symbol/i.test(text) && /weight/i.test(text)
+        }));
+      }
+    }
+  } else {
+    console.log("NSE WEIGHT ZIP LINK NOT FOUND");
+  }
 
   const scriptSrcs = unique([...html.matchAll(/<script\b[^>]*src=["']([^"']+)["']/gi)].map(m => {
     try { return new URL(m[1], page.finalUrl).href; } catch { return null; }
