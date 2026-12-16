@@ -1,7 +1,7 @@
 
 "use strict";
 
-const CACHE_NAME = "ai-trade-darshan-v66";
+const CACHE_NAME = "ai-trade-darshan-v67";
 
 const FILES_TO_CACHE = [
   "./",
