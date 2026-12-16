@@ -53,3 +53,11 @@ test("paper signal entry is blocked when Upstox status is closed, stale, or unkn
   assert.match(script, /if \(!isIndianMarketSession\(new Date\(now\)\)\) \{[\s\S]*?UPSTOX STATUS UNKNOWN[\s\S]*?NO NEW PAPER ENTRY/);
   assert.match(script, /function updateScenarioStatus\(\) \{[\s\S]*?if \(!isIndianMarketSession\(\)\)/);
 });
+
+
+test("late asynchronous live responses are ignored after switching out of live mode", () => {
+  assert.match(script, /const payload = await response\.json\(\)\.catch\(\(\) => \(\{\}\)\);\s*if \(!isLiveMode \|\| exchange !== marketExchangeForIndex\(\)\) return/);
+  assert.match(script, /const rawResponse = await response\.text\(\);\s*if \(!isLiveMode\) return/);
+  assert.match(script, /async function refreshHeavyweights\(\) \{[\s\S]*?if \(!isLiveMode\) return/);
+  assert.match(script, /async function refreshOptionChain\(\) \{[\s\S]*?if \(!isLiveMode\) return/);
+});
