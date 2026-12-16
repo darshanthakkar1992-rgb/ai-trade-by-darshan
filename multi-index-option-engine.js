@@ -53,15 +53,13 @@
     }
     const breadth = input.breadth;
     const expectedWeightedBreadth = side === "BULLISH" ? "BULLISH BREADTH CONFIRM" : "BEARISH BREADTH CONFIRM";
-    const expectedAdvanceDecline = side === "BULLISH" ? "BULLISH ADVANCE/DECLINE BREADTH" : "BEARISH ADVANCE/DECLINE BREADTH";
     const breadthReceivedAt = Date.parse(breadth?.receivedAt || "");
     const allowedBreadthSources = breadth?.exchange === "NSE"
       ? breadth?.source === "NSE_OFFICIAL_CONSTITUENT_FILE"
       : breadth?.exchange === "BSE" && breadth?.source === "BSE_OFFICIAL_CONSTITUENT_FILE";
     const weightedMode = breadth?.status === expectedWeightedBreadth;
-    const advanceDeclineMode = breadth?.mode === "UNWEIGHTED_ADVANCE_DECLINE" &&
-      breadth?.status === expectedAdvanceDecline;
-    if (!breadth?.valid || (!weightedMode && !advanceDeclineMode) || !allowedBreadthSources ||
+    // Heavyweight confirmation requires verified constituent weights; unweighted breadth is never enough.
+    if (!breadth?.valid || !weightedMode || !allowedBreadthSources ||
         !Number.isFinite(breadthReceivedAt) || Date.now() - breadthReceivedAt > 60000 ||
         breadthReceivedAt - Date.now() > 30000 ||
         (technical.index && String(breadth.index || "").toUpperCase() !== String(technical.index).toUpperCase())) {
@@ -119,8 +117,8 @@
         riskPct: priceAction.riskPct, rewardRisk: priceAction.rewardRisk
       },
       reason: contract.greeksAvailable
-        ? "PRELIMINARY ONLY • COMPLETED-CANDLE RETEST + RISK CHECK PASSED; "+ (advanceDeclineMode ? "UNWEIGHTED ADVANCE/DECLINE" : "WEIGHTED") + " BREADTH CONFIRMATION PASSED"
-        : "PRELIMINARY ONLY • GREEKS UNAVAILABLE; COMPLETED-CANDLE RETEST + RISK CHECK PASSED; "+ (advanceDeclineMode ? "UNWEIGHTED ADVANCE/DECLINE" : "WEIGHTED") + " BREADTH CONFIRMATION PASSED"
+        ? "PRELIMINARY ONLY • COMPLETED-CANDLE RETEST + RISK CHECK PASSED; WEIGHTED HEAVYWEIGHT BREADTH CONFIRMATION PASSED"
+        : "PRELIMINARY ONLY • GREEKS UNAVAILABLE; COMPLETED-CANDLE RETEST + RISK CHECK PASSED; WEIGHTED HEAVYWEIGHT BREADTH CONFIRMATION PASSED"
     };
   }
 
