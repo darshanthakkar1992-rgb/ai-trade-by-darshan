@@ -80,6 +80,9 @@
     const chains = Array.isArray(input.chains) ? input.chains : [];
     const summaries = chains.map(summarizeChain).filter(item => item.valid);
     if (!summaries.length) return { action: "WAIT", reason: "VALID_OPTION_CHAIN_NOT_READY" };
+    if (new Set(summaries.map(item => item.expiry)).size < 2) {
+      return { action: "WAIT", reason: "TWO_DISTINCT_OPTION_EXPIRIES_REQUIRED" };
+    }
     const directional = summaries.filter(item => side === "BULLISH"
       ? item.pcr >= 1.05 && item.putOiChange > 0 && item.putOiChange > item.callOiChange
       : item.pcr <= 0.95 && item.callOiChange > 0 && item.callOiChange > item.putOiChange);
