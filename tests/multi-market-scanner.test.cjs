@@ -136,7 +136,7 @@ const conflictingHigherTimeframe = globalThis.MultiIndexScanner.evaluateMultiTim
   { index: "NIFTY", interval: 30, status: "BEARISH BIAS" }
 ], "NIFTY", "BULLISH");
 assert.equal(conflictingHigherTimeframe.valid, false);
-assert.equal(conflictingHigherTimeframe.reason, "15M_30M_DIRECTION_NOT_ALIGNED");
+assert.equal(conflictingHigherTimeframe.reason, "30M_DIRECTION_NOT_ALIGNED");
 
 const missingHigherTimeframe = globalThis.MultiIndexScanner.evaluateMultiTimeframeAlignment([
   { index: "NIFTY", interval: 15, status: "BULLISH BIAS" }
