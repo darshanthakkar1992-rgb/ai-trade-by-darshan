@@ -1,7 +1,7 @@
 
 "use strict";
 
-const CACHE_NAME = "ai-trade-darshan-v76";
+const CACHE_NAME = "ai-trade-darshan-v77";
 
 const FILES_TO_CACHE = [
   "./",
@@ -48,31 +48,46 @@ self.addEventListener("fetch", event => {
 
   if (url.origin !== self.location.origin) return;
 
+  // Market APIs, health and authentication responses are network-only.
+  // Never serve an old quote, candle, option chain or breadth snapshot offline.
+  if (url.pathname.startsWith("/api/") || url.pathname === "/health") {
+    event.respondWith(
+      fetch(event.request).catch(() => new Response(
+        JSON.stringify({ ok: false, error: "LIVE_DATA_UNAVAILABLE_OFFLINE" }),
+        {
+          status: 503,
+          headers: {
+            "Content-Type": "application/json; charset=utf-8",
+            "Cache-Control": "no-store"
+          }
+        }
+      ))
+    );
+    return;
+  }
+
   event.respondWith(
     fetch(event.request)
       .then(response => {
-        if (response && response.ok) {
+        const cacheControl = response.headers.get("Cache-Control") || "";
+        const responseUrl = response.url || event.request.url;
+        if (response.ok &&
+            !/no-store|private/i.test(cacheControl) &&
+            new URL(responseUrl).origin === self.location.origin) {
           const copy = response.clone();
-
-          caches.open(CACHE_NAME)
-            .then(cache => cache.put(event.request, copy));
+          event.waitUntil(
+            caches.open(CACHE_NAME).then(cache => cache.put(event.request, copy))
+          );
         }
-
         return response;
       })
       .catch(() =>
         caches.match(event.request).then(cached => {
           if (cached) return cached;
-
-          if (event.request.mode === "navigate") {
-            return caches.match("./index.html");
-          }
-
+          if (event.request.mode === "navigate") return caches.match("./index.html");
           return new Response("Offline - Please reconnect.", {
             status: 503,
-            headers: {
-              "Content-Type": "text/plain"
-            }
+            headers: { "Content-Type": "text/plain" }
           });
         })
       )
