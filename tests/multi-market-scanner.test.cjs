@@ -11,40 +11,60 @@ globalThis.MarketMath = {
 };
 require("../multi-market-scanner.js");
 
+const FIXED_NOW = Date.parse("2026-12-16T10:00:00+05:30");
+const IST_TEST_FORMATTER = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Kolkata", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+});
+function previousCashBarStart(timestamp) {
+  const candidate = timestamp - 5 * 60000;
+  const p = Object.fromEntries(IST_TEST_FORMATTER.formatToParts(new Date(candidate)).map(x => [x.type, x.value]));
+  const minute = Number(p.hour) * 60 + Number(p.minute);
+  if (["Sat", "Sun"].includes(p.weekday) || minute < 555) {
+    const day = new Date(candidate - 24 * 60 * 60000);
+    while (true) {
+      const q = Object.fromEntries(IST_TEST_FORMATTER.formatToParts(day).map(x => [x.type, x.value]));
+      if (!["Sat", "Sun"].includes(q.weekday)) break;
+      day.setTime(day.getTime() - 24 * 60 * 60000);
+    }
+    const date = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(day);
+    return Date.parse(date + "T15:25:00+05:30");
+  }
+  return candidate;
+}
 function makeCandles(lastAgeMinutes = 5) {
-  const now = Date.now();
-  const lastStart = now - lastAgeMinutes * 60000;
-  return Array.from({ length: 80 }, (_, index) => {
+  const times = [FIXED_NOW - lastAgeMinutes * 60000];
+  while (times.length < 80) times.push(previousCashBarStart(times[times.length - 1]));
+  times.reverse();
+  return times.map((timestamp, index) => {
     const close = 100 + index * 0.02;
-    const timestamp = new Date(lastStart - (79 - index) * 5 * 60000).toISOString();
-    return [timestamp, close - 0.01, close + 0.05, close - 0.05, close, 1000, 0];
+    return [new Date(timestamp).toISOString(), close - 0.01, close + 0.05, close - 0.05, close, 1000, 0];
   });
 }
 
-const fresh = globalThis.MultiIndexScanner.analyzeCandles(makeCandles(5), 5);
+const fresh = globalThis.MultiIndexScanner.analyzeCandles(makeCandles(5), 5, { now: FIXED_NOW });
 assert.equal(fresh.bias, "BULLISH BIAS");
 assert.equal(fresh.count, 80);
 
-const inProgress = globalThis.MultiIndexScanner.analyzeCandles(makeCandles(1), 5);
+const inProgress = globalThis.MultiIndexScanner.analyzeCandles(makeCandles(1), 5, { now: FIXED_NOW });
 assert.equal(inProgress.count, 79);
 assert.equal(inProgress.close, makeCandles(1)[78][4]);
 
-const stale = globalThis.MultiIndexScanner.analyzeCandles(makeCandles(25), 5);
+const stale = globalThis.MultiIndexScanner.analyzeCandles(makeCandles(25), 5, { now: FIXED_NOW });
 assert.equal(stale.bias, "STALE DATA");
 
-const insufficient = globalThis.MultiIndexScanner.analyzeCandles(makeCandles(5).slice(-30), 5);
+const insufficient = globalThis.MultiIndexScanner.analyzeCandles(makeCandles(5).slice(-30), 5, { now: FIXED_NOW });
 assert.equal(insufficient.bias, "DATA NOT READY");
 
 
 // Historical/offline review may use the last completed candles, but the live path
 // must continue to reject the same out-of-session snapshot as stale.
-const historical = globalThis.MultiIndexScanner.analyzeCandles(makeCandles(25), 5, { historical: true });
+const historical = globalThis.MultiIndexScanner.analyzeCandles(makeCandles(25), 5, { historical: true, now: FIXED_NOW });
 assert.equal(historical.bias, "BULLISH BIAS");
 assert.equal(historical.count, 80);
 assert.ok(Number.isFinite(Date.parse(historical.lastCandleAt)));
 
 const tooOldHistorical = globalThis.MultiIndexScanner.analyzeCandles(
-  makeCandles(8 * 24 * 60), 5, { historical: true }
+  makeCandles(8 * 24 * 60), 5, { historical: true, now: FIXED_NOW }
 );
 assert.equal(tooOldHistorical.bias, "HISTORICAL DATA TOO OLD");
 assert.equal(typeof globalThis.MultiIndexScanner.startHistorical, "function");
@@ -185,4 +205,32 @@ test("historical scanner mode is exported, refreshes on a separate cadence, and 
   assert.match(scanner.refreshHistorical.toString(), /HISTORICAL ONLY • NO SIGNAL/);
   assert.match(scanner.refreshHistorical.toString(), /NOT QUERIED • HISTORICAL MODE/);
   assert.doesNotMatch(scanner.refreshHistorical.toString(), /fetchOptionStatus|fetchFutureConfirmation|fetchBreadth/);
+});
+
+
+test("cash-session filter includes the final complete candle and rejects after-close candles", () => {
+  const scanner = globalThis.MultiIndexScanner;
+  assert.equal(scanner.isRegularCashSessionCandle("2026-12-16T15:29:00+05:30", 1), true);
+  assert.equal(scanner.isRegularCashSessionCandle("2026-12-16T15:25:00+05:30", 5), true);
+  assert.equal(scanner.isRegularCashSessionCandle("2026-12-16T15:30:00+05:30", 1), false);
+  assert.equal(scanner.isRegularCashSessionCandle("2026-12-16T15:30:00+05:30", 15), false);
+  assert.equal(scanner.isRegularCashSessionCandle("2026-12-16T09:14:00+05:30", 1), false);
+  assert.equal(scanner.isRegularCashSessionCandle("2026-12-19T11:00:00+05:30", 5), false);
+});
+
+test("historical bias excludes completed index candles outside regular cash hours", () => {
+  const valid = Array.from({ length: 60 }, (_, index) => {
+    const close = 100 + index * 0.02;
+    const time = Date.parse("2026-12-16T09:15:00+05:30") + index * 5 * 60000;
+    return [new Date(time).toISOString(), close - 0.01, close + 0.05, close - 0.05, close, 1000, 0];
+  });
+  valid.push(["2026-12-16T15:35:00+05:30", 105, 106, 104, 105, 1000, 0]);
+  valid.push(["2026-12-16T15:39:00+05:30", 105, 106, 104, 105, 1000, 0]);
+  const result = globalThis.MultiIndexScanner.analyzeCandles(valid, 5, {
+    historical: true, now: Date.parse("2026-12-16T16:00:00+05:30")
+  });
+  assert.equal(result.bias, "BULLISH BIAS");
+  assert.equal(result.count, 60);
+  assert.equal(result.excludedSessionCandles, 2);
+  assert.equal(Date.parse(result.lastCandleAt), Date.parse("2026-12-16T14:10:00+05:30"));
 });
