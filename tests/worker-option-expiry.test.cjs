@@ -4,6 +4,16 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const worker = fs.readFileSync("cloudflare/worker.js", "utf8");
 
+test("every private health and market-data route is behind the signed-session gate", () => {
+  const gate = worker.indexOf("const authenticated = await hasValidSession(request, env);");
+  const health = worker.indexOf('if (url.pathname === "/health")');
+  const login = worker.indexOf('if (url.pathname === "/api/auth/login")');
+  assert.ok(login >= 0 && gate > login, "public login route must be handled before the private gate");
+  assert.ok(health > gate, "health and subsequent market-data routes must be behind authentication");
+  assert.ok((worker.match(/ordersEnabled: false/g) || []).length >= 2,
+    "login and health responses must both declare broker orders disabled");
+});
+
 test("multi-index option-chain accepts ISO expiry dates", () => {
   const allowedExpiryFixed = "far_month|\\d{4}-\\d{2}-\\d{2}";
   const dateCheckFixed = "!/^\\d{4}-\\d{2}-\\d{2}$/.test(expiry)";
