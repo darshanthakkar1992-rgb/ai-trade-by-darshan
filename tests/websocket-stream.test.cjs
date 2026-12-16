@@ -31,3 +31,7 @@ test("WebSocket does not connect or retry outside the Indian market session", ()
   assert.match(script, /if \(!isIndianMarketSession\(new Date\(now\)\)\) \{[\s\S]*?liveWsConnected = false/);
   assert.match(script, /liveWs\.close\(1000, "Market session ended"\)/);
 });
+
+test("WebSocket reconnect timer prevents overlapping retry attempts", () => {
+  assert.match(script, /if \(liveWsReconnectTimer\) return;[\s\S]*?liveWs\.readyState/);
+});
