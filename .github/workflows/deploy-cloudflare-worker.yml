@@ -5,6 +5,7 @@ on:
     paths:
       - "cloudflare/worker.js"
       - "scripts/prepare-nse-weights.mjs"
+      - "scripts/audit-cloudflare-access.mjs"
       - ".github/workflows/deploy-cloudflare-worker.yml"
   schedule:
     - cron: "17 2 7 * *"
