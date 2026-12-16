@@ -174,6 +174,7 @@ let futureTradingSymbol = null;
 let futureReceivedAt = null;
 let futureCandleTotalCount = 0;
 let futureVolumeCandleCount = 0;
+let lastClosedFutureSnapshotAttemptAt = 0;
 let futureFeedConnected = false;
 let futureFeedError = null;
 let liveConnected = false;
@@ -1936,9 +1937,6 @@ function isIndianMarketSession(date = new Date()) {
 }
 
 function stopIntradayLivePolling() {
-  for (const key of ["liveQuoteTimer", "futureCandleTimer", "optionChainTimer", "heavyweightTimer"]) {
-    if (window[key]) clearInterval(window[key]);
-  }
   if (liveQuoteTimer) clearInterval(liveQuoteTimer);
   if (futureCandleTimer) clearInterval(futureCandleTimer);
   if (optionChainTimer) clearInterval(optionChainTimer);
@@ -1948,6 +1946,7 @@ function stopIntradayLivePolling() {
 
 function startIntradayLivePolling() {
   if (!isLiveMode || !isIndianMarketSession() || indexName !== "NIFTY") return;
+  lastClosedFutureSnapshotAttemptAt = 0;
   if (!liveQuoteTimer) {
     refreshLiveQuote();
     liveQuoteTimer = setInterval(refreshLiveQuote, 5000);
@@ -2000,7 +1999,11 @@ async function refreshUpstoxMarketStatus() {
         ? "MARKET CLOSED • LAST SNAPSHOT NOT LIVE"
         : "MARKET CLOSED • LIVE CHAIN PAUSED";
       renderOptionBuyerCandidate(null, "WAIT • MARKET CLOSED", "Live option-chain monitoring pauses outside the verified Upstox session.");
-      if (indexName === "NIFTY" && timeframeMinutes === 5) refreshNiftyFutureCandles();
+      if (indexName === "NIFTY" && timeframeMinutes === 5 &&
+          Date.now() - lastClosedFutureSnapshotAttemptAt >= 10 * 60 * 1000) {
+        lastClosedFutureSnapshotAttemptAt = Date.now();
+        refreshNiftyFutureCandles();
+      }
       updateScenarioStatus();
       return;
     }
@@ -2726,7 +2729,7 @@ async function refreshOptionChain() {
 }
 
 function switchToLive() {
-  if (window.MultiIndexScanner) window.MultiIndexScanner.start();
+  if (window.MultiIndexScanner) window.MultiIndexScanner.stop();
   activePaperTrade = null;
   lastPaperEntryCandleTime = null;
   restorePaperState();
