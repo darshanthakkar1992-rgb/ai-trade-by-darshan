@@ -2005,6 +2005,9 @@ async function refreshUpstoxMarketStatus() {
       if (liveWs) { const socket = liveWs; liveWs = null; try { socket.close(1000, "Upstox reports market closed"); } catch (_) {} }
       if (wsWatchdogTimer) { clearInterval(wsWatchdogTimer); wsWatchdogTimer = null; }
       $("liveConnectionState").textContent = "UPSTOX • MARKET CLOSED";
+      const historicalCandleCount = candles.filter(candle => !candle.provisional && !candle.localLive).length;
+      $("liveDataReceived").textContent = historicalCandleCount + " OFFICIAL " + timeframeMinutes + "-MIN CANDLES • HISTORICAL";
+      $("liveLastUpdate").textContent = lastLivePollAt ? lastLivePollAt.toLocaleTimeString() : "--";
       $("mainDetail").textContent = exchange + " market status from Upstox: " + payload.marketStatus + ". WebSocket stopped; historical candles remain available.";
       $("modeStatus").textContent = "UPSTOX ANALYTICS • MARKET CLOSED";
       $("modeStatus").className = "mode-status live";
@@ -2048,6 +2051,8 @@ async function refreshUpstoxMarketStatus() {
     if (liveWs) { const socket = liveWs; liveWs = null; try { socket.close(1000, "Upstox market status unavailable"); } catch (_) {} }
     if (wsWatchdogTimer) { clearInterval(wsWatchdogTimer); wsWatchdogTimer = null; }
     $("liveConnectionState").textContent = "UPSTOX STATUS UNAVAILABLE";
+    $("liveDataReceived").textContent = "LAST CANDLE SNAPSHOT • STATUS UNVERIFIED";
+    $("liveLastUpdate").textContent = lastLivePollAt ? lastLivePollAt.toLocaleTimeString() : "--";
     $("mainDetail").textContent = "Cannot verify " + exchange + " market status from Upstox. Live connection and signals are paused (fail-closed). " + String(error?.message || error).slice(0, 120);
     $("modeStatus").textContent = "UPSTOX ANALYTICS • STATUS UNKNOWN";
     $("chartStatus").textContent = "LIVE DATA PAUSED";
