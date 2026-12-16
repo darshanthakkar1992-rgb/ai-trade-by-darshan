@@ -65,16 +65,60 @@ function unique(values) {
   return [...new Set(values.filter(Boolean))];
 }
 
-async function fetchWorkerBreadth(index) {
-  const url = "https://ai-trade-by-darshan-server.darshanthakkar1992.workers.dev/api/index-breadth?index=" +
-    encodeURIComponent(index);
-  const response = await fetch(url, {
-    headers: { Accept: "application/json" },
-    signal: AbortSignal.timeout(45000),
-    cache: "no-store"
+function parseCsv(text) {
+  const lines = String(text || "").replace(/^\uFEFF/, "").split(/\r?\n/).filter(Boolean);
+  if (lines.length < 2) return [];
+  const parseLine = line => {
+    const cells = [];
+    let value = "", quoted = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"' && line[i + 1] === '"' && quoted) { value += '"'; i++; }
+      else if (ch === '"') quoted = !quoted;
+      else if (ch === "," && !quoted) { cells.push(value.trim()); value = ""; }
+      else value += ch;
+    }
+    cells.push(value.trim());
+    return cells;
+  };
+  const headers = parseLine(lines[0]).map(value => value.toLowerCase().replace(/[^a-z]/g, ""));
+  return lines.slice(1).map(line => {
+    const cells = parseLine(line);
+    const row = {};
+    headers.forEach((key, index) => { row[key] = cells[index] || ""; });
+    return row;
   });
-  const body = await response.json().catch(() => null);
-  return { status: response.status, body };
+}
+
+async function fetchOfficialNseMembers(index) {
+  const urls = {
+    NIFTY: "https://nsearchives.nseindia.com/content/indices/ind_nifty50list.csv",
+    BANKNIFTY: "https://nsearchives.nseindia.com/content/indices/ind_niftybanklist.csv",
+    FINNIFTY: "https://nsearchives.nseindia.com/content/indices/ind_niftyfinancelist.csv",
+    MIDCPNIFTY: "https://nsearchives.nseindia.com/content/indices/ind_niftymidcapselectlist.csv"
+  };
+  const url = urls[index];
+  if (!url) return { available: false, reason: "NO_OFFICIAL_NSE_MEMBER_URL" };
+  const response = await fetch(url, {
+    headers: {
+      "Accept": "text/csv,text/plain,*/*",
+      "User-Agent": "Mozilla/5.0 (compatible; AITradeByDarshan/1.0)",
+      "Referer": "https://www.niftyindices.com/"
+    },
+    signal: AbortSignal.timeout(30000),
+    redirect: "follow"
+  });
+  const text = await response.text();
+  if (!response.ok) return { available: false, httpStatus: response.status };
+  const rows = parseCsv(text);
+  const members = rows.map(row => String(row.symbol || row.tradingsymbol || "").trim().toUpperCase()).filter(Boolean);
+  const lastModified = response.headers.get("Last-Modified");
+  const asOf = lastModified && Number.isFinite(Date.parse(lastModified))
+    ? new Date(lastModified).toISOString() : null;
+  return {
+    available: members.length >= 5 && Boolean(asOf),
+    url, asOf, memberCount: members.length, members
+  };
 }
 
 async function inspectNse() {
@@ -172,22 +216,19 @@ async function inspectNse() {
           let membership = { available: false };
           if (index) {
             try {
-              const remote = await fetchWorkerBreadth(index);
-              const workerMembers = Array.isArray(remote.body?.constituents)
-                ? remote.body.constituents.map(row => String(row.symbol || "").trim().toUpperCase()).filter(Boolean)
-                : [];
+              const remote = await fetchOfficialNseMembers(index);
+              const officialMembers = remote.members || [];
               const pdfSymbols = weights.map(row => row.symbol);
               membership = {
-                available: remote.status === 200 && remote.body?.ok === true,
-                workerHttpStatus: remote.status,
-                workerMode: remote.body?.mode || null,
-                workerSource: remote.body?.source || null,
-                workerMemberCount: workerMembers.length,
-                exactMembership: workerMembers.length === pdfSymbols.length &&
-                  workerMembers.every(symbol => pdfSymbols.includes(symbol)) &&
-                  pdfSymbols.every(symbol => workerMembers.includes(symbol)),
-                missingFromPdf: workerMembers.filter(symbol => !pdfSymbols.includes(symbol)),
-                extraInPdf: pdfSymbols.filter(symbol => !workerMembers.includes(symbol))
+                available: remote.available,
+                sourceUrl: remote.url || null,
+                membershipAsOf: remote.asOf || null,
+                memberCount: remote.memberCount || 0,
+                exactMembership: officialMembers.length === pdfSymbols.length &&
+                  officialMembers.every(symbol => pdfSymbols.includes(symbol)) &&
+                  pdfSymbols.every(symbol => officialMembers.includes(symbol)),
+                missingFromPdf: officialMembers.filter(symbol => !pdfSymbols.includes(symbol)),
+                extraInPdf: pdfSymbols.filter(symbol => !officialMembers.includes(symbol))
               };
             } catch (error) {
               membership = { available: false, error: String(error?.message || error).slice(0, 160) };
