@@ -400,7 +400,7 @@
 <section class="panel" id="optionChainPanel" style="margin:12px 0;padding:14px;border:1px solid #294563;border-radius:12px;background:#0b1e33">
   <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
     <h2 style="margin:0;font-size:15px;color:#d8eaff">NIFTY OPTION CHAIN • OI / PCR</h2>
-    <strong id="optionChainStatus" style="font-size:11px;color:#ffb52e">WAITING FOR WORKER DEPLOYMENT</strong>
+    <strong id="optionChainStatus" style="font-size:11px;color:#ffb52e">CONNECTING • LOADING LIVE OPTION CHAIN</strong>
   </div>
   <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0">
     <div style="background:#10243b;padding:9px;border-radius:8px"><small style="color:#9eb6ce">TOTAL PCR</small><strong id="optionChainPcr" style="display:block;color:#fff">--</strong></div>
@@ -627,7 +627,7 @@
 <script src="./multi-index-breadth.js?v=20261216-11"></script>
 <script src="./multi-index-option-engine.js?v=20261216-11"></script>
 <script src="./multi-market-scanner.js?v=20261216-11"></script>
-<script src="./script.js?v=20261216-12"></script>
+<script src="./script.js?v=20261216-13"></script>
 
 <script>
 
@@ -709,7 +709,7 @@ window.addEventListener("appinstalled", () => {
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js?v=20261216-12")
+    navigator.serviceWorker.register("./sw.js?v=20261216-13")
       .catch(error => {
         console.warn("Service worker unavailable:", error);
       });
