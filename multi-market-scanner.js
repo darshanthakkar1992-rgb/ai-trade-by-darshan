@@ -254,6 +254,13 @@
     return output;
   }
 
+  function countGatedSetups(results) {
+    return INDEXES.filter(index => {
+      const row = results.find(item => item.index === index && item.interval === 5);
+      return row?.signalStatus === "GATED • CE SETUP" || row?.signalStatus === "GATED • PE SETUP";
+    }).length;
+  }
+
   function render(results, scanAt) {
     const body = document.getElementById("multiIndexScanRows");
     const status = document.getElementById("multiIndexScanStatus");
@@ -264,10 +271,7 @@
       const bull = results.filter(item => item.status === "BULLISH BIAS").length;
       const bear = results.filter(item => item.status === "BEARISH BIAS").length;
       const optionReady = INDEXES.filter(index => { const row = results.find(item => item.index === index); return row && row.optionStatus && !row.optionStatus.includes("NOT READY"); }).length;
-      const candidates = INDEXES.filter(index => {
-        const row = results.find(item => item.index === index && item.interval === 5);
-        return row?.signalStatus === "GATED • CE SETUP" || row?.signalStatus === "GATED • PE SETUP";
-      }).length;
+      const candidates = countGatedSetups(results);
       const futuresReady = INDEXES.filter(index => { const row = results.find(item => item.index === index); return row && row.futuresStatus && row.futuresStatus.includes("VWAP CONFIRM"); }).length;
       summary.textContent = ready + "/60 feeds validated • " + bull + " bullish bias • " + bear + " bearish bias • " + optionReady + "/6 option-chain feeds • " + futuresReady + "/6 futures VWAP confirmations • " + candidates + "/6 preliminary CE/PE setups";
     }
@@ -378,5 +382,5 @@
     timer = null;
   }
 
-  root.MultiIndexScanner = Object.freeze({ start, stop, refresh, fetchBreadth, evaluateFutureVwap, getResults: () => lastResults, getLastScanAt: () => lastScanAt, analyzeCandles: biasFromCandles });
+  root.MultiIndexScanner = Object.freeze({ start, stop, refresh, fetchBreadth, evaluateFutureVwap, getResults: () => lastResults, getLastScanAt: () => lastScanAt, analyzeCandles: biasFromCandles, countGatedSetups });
 })(typeof window !== "undefined" ? window : globalThis);
