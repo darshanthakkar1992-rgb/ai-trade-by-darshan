@@ -2338,10 +2338,16 @@ async function refreshLiveCandles() {
     $("liveLastUpdate").textContent = "--";
     $("indexCoverageStatus").textContent = selectedIndex + " • DATA UNAVAILABLE";
     if (selectedIndex === "NIFTY") $("coverageNiftyState").textContent = "NO LIVE CANDLE DATA";
-    $("dataSourceStatus").textContent = "UPSTOX ANALYTICS • ERROR";
-    $("chartStatus").textContent = "LIVE DATA UNAVAILABLE";
-    if (!candles.length) showNoLiveData();
-    else updateLiveAnalysis();
+    const statusKnown = hasFreshUpstoxMarketStatus();
+    const closed = statusKnown && upstoxMarketStatus.open === false;
+    $("dataSourceStatus").textContent = closed ? "UPSTOX • MARKET CLOSED" :
+      statusKnown ? "UPSTOX ANALYTICS • ERROR" : "UPSTOX • STATUS UNKNOWN";
+    $("chartStatus").textContent = closed ? "HISTORICAL CANDLES ONLY" :
+      statusKnown ? "LIVE DATA UNAVAILABLE" : "LIVE DATA PAUSED";
+    if (!candles.length) {
+      showNoLiveData();
+      updateScenarioStatus();
+    } else updateLiveAnalysis();
   } finally {
     liveRefreshInFlight = false;
     if (liveRefreshPending) {
@@ -2561,6 +2567,13 @@ async function refreshHeavyweights() {
     updateLiveAnalysis();
   } catch (error) {
     if (!isLiveMode) return;
+    if (!isIndianMarketSession()) {
+      const closed = hasFreshUpstoxMarketStatus() && upstoxMarketStatus.open === false;
+      setIndicatorText("heavyweightStatus", closed
+        ? "MARKET CLOSED • LAST SNAPSHOT NOT LIVE" : "UPSTOX STATUS UNKNOWN • PAUSED");
+      updateLiveAnalysis();
+      return;
+    }
     heavyweightSnapshot = null;
     setIndicatorText("heavyweightStatus", "UNAVAILABLE");
     setIndicatorText("heavyweightBreadth", String(error?.message || error).slice(0, 100));
