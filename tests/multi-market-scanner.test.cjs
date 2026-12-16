@@ -183,6 +183,6 @@ test("historical scanner mode is exported, refreshes on a separate cadence, and 
   assert.equal(typeof scanner.refreshHistorical, "function");
   assert.match(scanner.startHistorical.toString(), /15 \* 60 \* 1000/);
   assert.match(scanner.refreshHistorical.toString(), /HISTORICAL ONLY • NO SIGNAL/);
-  assert.match(scanner.refreshHistorical.toString(), /NOT QUERIED • MARKET CLOSED/);
+  assert.match(scanner.refreshHistorical.toString(), /NOT QUERIED • HISTORICAL MODE/);
   assert.doesNotMatch(scanner.refreshHistorical.toString(), /fetchOptionStatus|fetchFutureConfirmation|fetchBreadth/);
 });
