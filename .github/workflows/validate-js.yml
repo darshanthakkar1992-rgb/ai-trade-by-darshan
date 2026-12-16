@@ -30,6 +30,7 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - "cloudflare/wrangler.toml"
       - "script.js"
       - "sw.js"
       - "cloudflare/worker.js"
