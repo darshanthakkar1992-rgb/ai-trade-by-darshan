@@ -1,6 +1,6 @@
 # AI TRADE BY DARSHAN
 
-Read-only NIFTY market-data dashboard using Upstox Analytics through a Cloudflare Worker proxy.
+Read-only market-data dashboard and multi-index scanner using Upstox Analytics through a Cloudflare Worker proxy.
 
 ## Live data scope
 - NIFTY 50 Spot 5-minute candles are fetched from Upstox historical + intraday candle APIs.
@@ -9,7 +9,11 @@ Read-only NIFTY market-data dashboard using Upstox Analytics through a Cloudflar
 - Nearest unexpired NIFTY Futures candles provide derivative traded volume. Futures are not treated as the NIFTY Spot price.
 - A Spot-equivalent VWAP is shown only as an estimate: Futures typical-price candle VWAP adjusted by the latest completed matching Futures-minus-Spot candle basis. It is not tick-by-tick exchange VWAP.
 - NIFTY option-chain snapshots provide strike-wise CE/PE OI, previous OI, volume, LTP and a PCR calculated from the returned strike rows. Nearby OI maxima are reference levels, not guaranteed support/resistance.
-- Live data is restricted to NIFTY 5-minute. Other indices/timeframes are not connected.
+- The primary dashboard's paper-position engine remains NIFTY Spot 5-minute; the separate multi-index scanner fetches official candles for NIFTY, BANKNIFTY, FINNIFTY, MIDCPNIFTY, SENSEX and BANKEX across 1, 2, 3, 5, 10, 15, 30, 60, 120 and 240-minute intervals.
+- The scanner evaluates eligible directional timeframes with completed-candle breakout/retest price action, current index option-chain OI/PCR and contract liquidity, 5-minute futures VWAP confirmation, and official weighted constituent breadth. Unweighted advance/decline data is monitoring-only.
+- Scanner higher-timeframe alignment: 1/2/3/5-minute setups require 15m + 30m agreement; 10/15m require 30m + 60m; 30m requires 60m + 120m; 60m requires 120m + 240m; 120m requires 240m. The 240m frame has no higher supported confirmation timeframe and therefore cannot produce a gated setup.
+- Multi-timeframe entry plans must remain within 0.5% of the current 5-minute spot reference. This prevents a completed but older higher-timeframe candle from creating a stale option entry plan.
+- Scanner rows marked `GATED • CE SETUP` / `GATED • PE SETUP` are filtered paper-only candidates, not broker orders or guaranteed trade instructions.
 
 ## Data-quality safeguards
 - Live Spot candles, Futures candles, option-chain snapshots and WebSocket ticks are checked for timestamps/freshness.
@@ -21,7 +25,8 @@ Read-only NIFTY market-data dashboard using Upstox Analytics through a Cloudflar
 - EMA, Wilder RSI, MACD and Wilder ADX calculations are isolated in `market-math.js` and covered by automated Node unit tests.
 
 ## Signal and execution safety
-- Experimental paper candidates are evaluated only when completed NIFTY Spot candles, Futures-derived volume/VWAP estimate, option-chain OI/PCR and all ten heavyweight quotes pass freshness and consistency gates, with trend, breakout/retest, confirmation and risk filters aligned.
+- The primary NIFTY paper engine evaluates only completed NIFTY 5-minute Spot candles and requires the Futures-derived volume/VWAP estimate, option-chain OI/PCR, all ten heavyweight quotes, freshness and consistency gates, plus trend, breakout/retest, confirmation and risk filters.
+- The separate six-index scanner evaluates all supported minute intervals, but only produces a gated CE/PE paper candidate when the same index's official weighted breadth, current option chain, futures VWAP, price-action/risk plan and required higher-timeframe direction all agree. Missing, stale, unweighted or conflicting inputs fail closed.
 - The strategy is still under validation; paper results are not evidence of profitability and must be reviewed over time. The dashboard can return WAIT / NO ENTRY whenever confirmations are missing or conflict.
 - Paper exits are evaluated on completed 5-minute candles. Same-candle target/stop ambiguity is resolved conservatively in favor of stop-loss; early exit requires repeated reversal confirmation.
 - Closed paper trades are recorded in a local browser journal with underlying NIFTY index-point results, win rate and counts. This journal is not synced across devices and does not model option premium, brokerage, taxes, slippage or account-level returns.
@@ -34,7 +39,13 @@ Read-only NIFTY market-data dashboard using Upstox Analytics through a Cloudflar
 - `GET /api/candles?instrument_key=NSE_INDEX%7CNifty%2050&interval=5` — read-only NIFTY Spot candles.
 - `GET /api/nifty-future-candles?interval=5` — nearest NIFTY Futures candles with traded volume.
 - `GET /api/option-chain?underlying=NIFTY&expiry=current_week` — current-week NIFTY option-chain snapshot.
-- `GET /api/market-feed/authorize` — one-time WebSocket authorization URL; never share it.
+- `GET /api/index-universe` — official instrument-master resolution for the supported index universe.
+- `GET /api/index-candles?index=NIFTY&interval=5` — read-only Spot candles for a supported index and minute interval.
+- `GET /api/index-futures-candles?index=NIFTY&interval=5` — nearest unexpired index Futures candles with traded volume.
+- `GET /api/index-option-chain?index=NIFTY&expiry=current_week` — read-only option-chain snapshot for a supported index.
+- `GET /api/index-breadth?index=NIFTY` — official constituent quotes plus weighted or monitoring-only advance/decline breadth.
+- `GET /api/market-feed/authorize` — one-time NIFTY WebSocket authorization URL; never share it.
+- Legacy NIFTY-only routes `/api/ltp`, `/api/candles`, `/api/nifty-future-candles` and `/api/option-chain` remain available for the primary dashboard.
 
 ## Official weighted constituent breadth
 The scanner accepts heavyweight breadth only when the Worker returns `mode: "WEIGHTED_CONSTITUENT"` with verified source provenance, a fresh weight as-of date, an exact match to official constituent membership, complete fresh Upstox quotes, and weights summing to 100% (±0.5%). Membership-only advance/decline remains monitoring data and cannot unlock CE/PE candidates.
