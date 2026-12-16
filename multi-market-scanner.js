@@ -76,7 +76,7 @@
     const result = biasFromCandles(payload.data.data.candles, interval);
     return {
       index, interval, status: result.bias, rsi: result.rsi, close: result.close,
-      candleCount: result.count, candles: interval === 5 ? payload.data.data.candles : undefined, instrumentKey: payload.instrumentKey,
+      candleCount: result.count, candles: payload.data.data.candles, instrumentKey: payload.instrumentKey,
       receivedAt: payload.receivedAt, reason: null
     };
   }
@@ -254,29 +254,40 @@
     return output;
   }
 
-  function evaluateMultiTimeframeAlignment(results, index, side) {
+  function requiredConfirmationIntervals(interval) {
+    const map = {
+      1: [15, 30], 2: [15, 30], 3: [15, 30], 5: [15, 30],
+      10: [30, 60], 15: [30, 60], 30: [60, 120],
+      60: [120, 240], 120: [240]
+    };
+    return map[Number(interval)] || [];
+  }
+
+  function evaluateMultiTimeframeAlignment(results, index, side, interval = 5) {
     if (!["BULLISH", "BEARISH"].includes(side)) {
-      return { valid: false, reason: "NO_CONFIRMED_5M_DIRECTION" };
+      return { valid: false, reason: "NO_CONFIRMED_DIRECTION" };
+    }
+    const required = requiredConfirmationIntervals(interval);
+    if (!required.length) {
+      return { valid: false, reason: "HIGHER_TIMEFRAME_CONFIRMATION_UNAVAILABLE" };
     }
     const expected = side === "BULLISH" ? "BULLISH BIAS" : "BEARISH BIAS";
-    const fifteen = results.find(item => item.index === index && item.interval === 15);
-    const thirty = results.find(item => item.index === index && item.interval === 30);
-    if (!fifteen || !thirty ||
-        !["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(fifteen.status) ||
-        !["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(thirty.status)) {
-      return { valid: false, reason: "15M_30M_DATA_NOT_READY" };
+    for (const timeframe of required) {
+      const row = results.find(item => item.index === index && item.interval === timeframe);
+      if (!row || !["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(row.status)) {
+        return { valid: false, reason: timeframe + "M_DATA_NOT_READY" };
+      }
+      if (row.status !== expected) {
+        return { valid: false, reason: timeframe + "M_DIRECTION_NOT_ALIGNED" };
+      }
     }
-    if (fifteen.status !== expected || thirty.status !== expected) {
-      return { valid: false, reason: "15M_30M_DIRECTION_NOT_ALIGNED" };
-    }
-    return { valid: true, reason: "15M_30M_DIRECTION_ALIGNED" };
+    return { valid: true, reason: required.join("M + ") + "M_DIRECTION_ALIGNED" };
   }
 
   function countGatedSetups(results) {
-    return INDEXES.filter(index => {
-      const row = results.find(item => item.index === index && item.interval === 5);
-      return row?.signalStatus === "GATED • CE SETUP" || row?.signalStatus === "GATED • PE SETUP";
-    }).length;
+    return results.filter(item =>
+      item.signalStatus === "GATED • CE SETUP" || item.signalStatus === "GATED • PE SETUP"
+    ).length;
   }
 
   function render(results, scanAt) {
@@ -291,7 +302,7 @@
       const optionReady = INDEXES.filter(index => { const row = results.find(item => item.index === index); return row && row.optionStatus && !row.optionStatus.includes("NOT READY"); }).length;
       const candidates = countGatedSetups(results);
       const futuresReady = INDEXES.filter(index => { const row = results.find(item => item.index === index); return row && row.futuresStatus && row.futuresStatus.includes("VWAP CONFIRM"); }).length;
-      summary.textContent = ready + "/60 feeds validated • " + bull + " bullish bias • " + bear + " bearish bias • " + optionReady + "/6 option-chain feeds • " + futuresReady + "/6 futures VWAP confirmations • " + candidates + "/6 preliminary CE/PE setups";
+      summary.textContent = ready + "/60 feeds validated • " + bull + " bullish bias • " + bear + " bearish bias • " + optionReady + "/6 option-chain feeds • " + futuresReady + "/6 futures VWAP confirmations • " + candidates + " gated timeframe CE/PE setups";
     }
     if (!body) return;
     body.replaceChildren();
@@ -358,21 +369,29 @@
         item.optionStatus = optionData.status;
         item.futuresStatus = futuresMap.get(item.index) || "FUTURES DATA NOT READY";
         item.breadthStatus = breadthData.valid ? breadthData.status : "BREADTH NOT READY • " + breadthData.reason;
-        if (item.interval === 5) {
+        if (["BULLISH BIAS", "BEARISH BIAS"].includes(item.status)) {
+          const fiveMinute = results.find(row => row.index === item.index && row.interval === 5);
           let analysis = root.MultiIndexOptionEngine?.evaluate({
             technical: item,
             futuresStatus: item.futuresStatus,
             breadth: breadthData,
             chains: optionData.chains,
-            spot: item.close,
-            priceAction: root.MultiIndexPriceAction?.analyze(item.candles, item.status === "BULLISH BIAS" ? "BULLISH" : item.status === "BEARISH BIAS" ? "BEARISH" : null, { interval: 5, maxRiskPct: 1, rewardRisk: 1.5 })
+            // Option quotes are referenced to the current 5-minute spot snapshot;
+            // the risk plan itself is calculated from this row's own timeframe.
+            spot: Number.isFinite(fiveMinute?.close) ? fiveMinute.close : item.close,
+            priceAction: root.MultiIndexPriceAction?.analyze(
+              item.candles,
+              item.status === "BULLISH BIAS" ? "BULLISH" : "BEARISH",
+              { interval: item.interval, maxRiskPct: 1, rewardRisk: 1.5 }
+            )
           }) || { action: "WAIT", reason: "OPTION_ENGINE_NOT_LOADED" };
           if (analysis.action === "PRELIMINARY_CANDIDATE") {
-            const alignment = evaluateMultiTimeframeAlignment(results, item.index, analysis.side);
+            const alignment = evaluateMultiTimeframeAlignment(results, item.index, analysis.side, item.interval);
             if (!alignment.valid) analysis = { action: "WAIT", reason: alignment.reason };
           }
           item.signalStatus = analysis.action === "PRELIMINARY_CANDIDATE"
-            ? "GATED • " + analysis.optionType + " SETUP" : "WAIT • " + analysis.reason;
+            ? "GATED • " + analysis.optionType + " SETUP"
+            : "WAIT • " + analysis.reason;
           item.selectedContract = analysis.contract
             ? analysis.contract.strikePrice + " " + analysis.contract.optionType + " • " + analysis.contract.expiry +
               (analysis.underlyingPlan ? " • Spot E " + analysis.underlyingPlan.entry.toFixed(2) +
@@ -381,6 +400,9 @@
                 " (" + analysis.underlyingPlan.rewardRisk + "R)" : "")
             : "--";
           item.optionAnalysis = analysis;
+        } else {
+          item.signalStatus = "WAIT • NO CLEAR TECHNICAL DIRECTION";
+          item.selectedContract = "--";
         }
       }
       lastResults = results;
