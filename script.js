@@ -688,8 +688,8 @@ function updateLiveAnalysis() {
         (underlyingExit.reason === "MARKET_CLOSE" ? "MARKET_CLOSE" : "UNDERLYING_" + underlyingExit.reason);
       const closed = activePaperTrade;
       recordPaperTrade(closed, { exitPrice: exitQuote, reason, exitTime: new Date(now).toISOString() });
-      const exitAlert = reason === "TARGET" ? "TARGET" :
-        reason === "STOP_LOSS" ? "SL HIT" :
+      const exitAlert = reason === "TARGET" || reason === "UNDERLYING_TARGET" ? "TARGET" :
+        reason === "STOP_LOSS" || reason === "UNDERLYING_STOP_LOSS" ? "SL HIT" :
         reason.includes("EARLY_EXIT") ? "EARLY EXIT" : "PAPER EXIT";
       sendMarketNotification(exitAlert,
         "NIFTY " + closed.strikePrice + " " + closed.optionType +
