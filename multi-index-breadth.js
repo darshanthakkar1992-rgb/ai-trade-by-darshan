@@ -83,6 +83,7 @@
     else if (weightedChange <= -0.05 && decliners >= majority) confirmation = "BEARISH BREADTH CONFIRM";
     return {
       valid: true,
+      mode: "WEIGHTED_CONSTITUENT",
       status: confirmation,
       index: String(snapshot.index || "").toUpperCase(),
       exchange,
