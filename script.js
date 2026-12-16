@@ -243,6 +243,13 @@ function setDashboardStatus(source, chart, scenario, scenarioColor) {
 
 function updateScenarioStatus() {
   if (isLiveMode) {
+    if (!isIndianMarketSession()) {
+      const closed = hasFreshUpstoxMarketStatus() && upstoxMarketStatus.open === false;
+      setDashboardStatus(closed ? "UPSTOX • MARKET CLOSED" : "UPSTOX • STATUS UNKNOWN",
+        closed ? "HISTORICAL CANDLES ONLY" : "LIVE DATA PAUSED",
+        closed ? "NO ENTRY • MARKET CLOSED" : "NO ENTRY • STATUS UNVERIFIED", "#ffb52e");
+      return;
+    }
     if (activePaperTrade) {
       setDashboardStatus("UPSTOX ANALYTICS", "LIVE 5-MIN SPOT + FUTURES", "PAPER POSITION • NO ORDER", "#ffb52e");
     } else if (liveAnalysisResult?.action === "PAPER_CANDIDATE") {
@@ -768,6 +775,17 @@ function updateLiveAnalysis() {
   }
 
   // Never replace or re-enter while a paper position is being monitored.
+  if (activePaperTrade && !isIndianMarketSession(new Date(now))) {
+    $("mainEvent").textContent = "PAPER MONITOR PAUSED • MARKET CLOSED";
+    $("mainMessage").textContent = "OPEN PAPER POSITION • LIVE MONITORING PAUSED";
+    $("mainDetail").textContent = "Entry " + money(activePaperTrade.entry) +
+      " • Target " + money(activePaperTrade.target) +
+      " • SL " + money(activePaperTrade.stopLoss) +
+      " • Historical data remains visible; no live exit monitoring is claimed while the market is closed.";
+    setDashboardStatus("UPSTOX • MARKET CLOSED", "HISTORICAL CANDLES ONLY", "PAPER MONITOR PAUSED • NO ORDER", "#ffb52e");
+    return;
+  }
+
   if (activePaperTrade) {
     if (latest) { activePaperTrade.lastKnownPrice = Number(latest.close); activePaperTrade.lastKnownAt = latest.timestamp; }
     persistPaperState();
@@ -782,15 +800,20 @@ function updateLiveAnalysis() {
     return;
   }
 
-  const sessionStatus = indianMarketSessionStatus(new Date(now));
-  if (!sessionStatus.open) {
-    const calendarPending = ["CALENDAR_NOT_PUBLISHED", "CALENDAR_MODULE_UNAVAILABLE"].includes(sessionStatus.code);
-    $("mainEvent").textContent = calendarPending ? "NSE CALENDAR UPDATE REQUIRED" : "MARKET CLOSED • PAPER ENTRIES PAUSED";
-    $("mainMessage").textContent = calendarPending ? "LIVE SIGNALS PAUSED UNTIL THE OFFICIAL NSE CALENDAR IS LOADED" : "WAIT FOR THE NEXT LIVE SESSION";
-    $("mainDetail").textContent = sessionStatus.reason + ". No new paper position can open; regular-session signals remain disabled.";
-    $("ceStatus").textContent = calendarPending ? "WAIT • NSE CALENDAR PENDING" : "WAIT • MARKET CLOSED";
-    $("peStatus").textContent = calendarPending ? "WAIT • NSE CALENDAR PENDING" : "WAIT • MARKET CLOSED";
-    setDashboardStatus("UPSTOX ANALYTICS", calendarPending ? "NSE CALENDAR PENDING" : "MARKET CLOSED", "NO NEW PAPER ENTRY • NO ORDER", "#ffb52e");
+  if (!isIndianMarketSession(new Date(now))) {
+    const statusKnown = hasFreshUpstoxMarketStatus(now);
+    const closed = statusKnown && upstoxMarketStatus.open === false;
+    const label = closed ? "MARKET CLOSED" : "UPSTOX STATUS UNKNOWN";
+    $("mainEvent").textContent = label + " • PAPER ENTRIES PAUSED";
+    $("mainMessage").textContent = closed ? "WAIT FOR THE NEXT VERIFIED LIVE SESSION" : "LIVE SIGNALS PAUSED UNTIL MARKET STATUS IS VERIFIED";
+    $("mainDetail").textContent = closed
+      ? "Upstox confirms " + upstoxMarketStatus.status + ". Historical candles remain visible; no new paper position can open."
+      : "Upstox market status is missing, stale or mismatched. The signal engine fails closed; no new paper position can open.";
+    $("ceStatus").textContent = closed ? "WAIT • MARKET CLOSED" : "WAIT • STATUS UNKNOWN";
+    $("peStatus").textContent = closed ? "WAIT • MARKET CLOSED" : "WAIT • STATUS UNKNOWN";
+    setDashboardStatus(closed ? "UPSTOX • MARKET CLOSED" : "UPSTOX • STATUS UNKNOWN",
+      closed ? "HISTORICAL CANDLES ONLY" : "LIVE DATA PAUSED",
+      "NO NEW PAPER ENTRY • NO ORDER", "#ffb52e");
     return;
   }
 
@@ -1341,7 +1364,10 @@ function updateIndicatorPanel(x) {
   setIndicatorText("indVolume", !x.volumeAvailable ? "UNAVAILABLE" : (x.volumeOK ? "ABOVE AVG" : "AT / BELOW AVG"));
   setIndicatorText("indDataType", !isLiveMode ? "SYNTHETIC DEMO" : (x.vwap !== null && x.volumeAvailable ? "SPOT + FUTURES" : "SPOT ONLY • FUTURES CHECK"));
   const futuresStatus = x.futuresStatus || (futureFeedConnected ? "WAITING FOR SPOT ALIGNMENT" : "WAITING FOR FUTURES DATA");
-  setIndicatorText("futureFeedStatus", !isLiveMode ? "DEMO SYNTHETIC VOLUME" : (futureFeedConnected ? "CONNECTED • " + futuresStatus : (futureFeedError ? "ERROR • " + futureFeedError : "WAITING")));
+  const closed = isLiveMode && hasFreshUpstoxMarketStatus() && upstoxMarketStatus.open === false;
+  setIndicatorText("futureFeedStatus", !isLiveMode ? "DEMO SYNTHETIC VOLUME" :
+    closed ? (futureFeedConnected ? "HISTORICAL • " + futuresStatus : "MARKET CLOSED • HISTORICAL ONLY") :
+    (futureFeedConnected ? "CONNECTED • " + futuresStatus : (futureFeedError ? "ERROR • " + futureFeedError : "WAITING")));
   setIndicatorText("futureFeedInstrument", futureTradingSymbol ? futureTradingSymbol + " • " + (futureInstrumentKey || "") : (futureInstrumentKey || "--"));
   setIndicatorText("futureFeedLastUpdate", futureReceivedAt ? new Date(futureReceivedAt).toLocaleTimeString() : "--");
   setIndicatorText("futureFeedCandles", futureCandleTotalCount ? futureCandleTotalCount + " CANDLES • " + futureVolumeCandleCount + " WITH VOLUME" : "--");
@@ -1896,11 +1922,48 @@ function marketExchangeForIndex(index = indexName) {
   return ["SENSEX", "BANKEX"].includes(String(index).toUpperCase()) ? "BSE" : "NSE";
 }
 
-function isIndianMarketSession(date = new Date()) {
-  if (isLiveMode) return Boolean(upstoxMarketStatus?.open &&
+function hasFreshUpstoxMarketStatus(now = Date.now()) {
+  return Boolean(upstoxMarketStatus &&
     upstoxMarketExchange === marketExchangeForIndex() &&
-    upstoxMarketCheckedAt && Date.now() - upstoxMarketCheckedAt <= 90000);
+    upstoxMarketCheckedAt &&
+    now - upstoxMarketCheckedAt >= -30000 &&
+    now - upstoxMarketCheckedAt <= 90000);
+}
+
+function isIndianMarketSession(date = new Date()) {
+  if (isLiveMode) return hasFreshUpstoxMarketStatus(date.getTime()) && upstoxMarketStatus.open === true;
   return indianMarketSessionStatus(date).open;
+}
+
+function stopIntradayLivePolling() {
+  for (const key of ["liveQuoteTimer", "futureCandleTimer", "optionChainTimer", "heavyweightTimer"]) {
+    if (window[key]) clearInterval(window[key]);
+  }
+  if (liveQuoteTimer) clearInterval(liveQuoteTimer);
+  if (futureCandleTimer) clearInterval(futureCandleTimer);
+  if (optionChainTimer) clearInterval(optionChainTimer);
+  if (heavyweightTimer) clearInterval(heavyweightTimer);
+  liveQuoteTimer = futureCandleTimer = optionChainTimer = heavyweightTimer = null;
+}
+
+function startIntradayLivePolling() {
+  if (!isLiveMode || !isIndianMarketSession() || indexName !== "NIFTY") return;
+  if (!liveQuoteTimer) {
+    refreshLiveQuote();
+    liveQuoteTimer = setInterval(refreshLiveQuote, 5000);
+  }
+  if (!futureCandleTimer) {
+    refreshNiftyFutureCandles();
+    futureCandleTimer = setInterval(refreshNiftyFutureCandles, 60000);
+  }
+  if (!optionChainTimer) {
+    refreshOptionChain();
+    optionChainTimer = setInterval(refreshOptionChain, 30000);
+  }
+  if (!heavyweightTimer) {
+    refreshHeavyweights();
+    heavyweightTimer = setInterval(refreshHeavyweights, 30000);
+  }
 }
 
 async function refreshUpstoxMarketStatus() {
@@ -1919,6 +1982,8 @@ async function refreshUpstoxMarketStatus() {
     upstoxMarketExchange = exchange;
     upstoxMarketCheckedAt = Date.now();
     if (!payload.open) {
+      stopIntradayLivePolling();
+      if (window.MultiIndexScanner) window.MultiIndexScanner.stop();
       liveWsConnected = false;
       if (liveWsReconnectTimer) { clearTimeout(liveWsReconnectTimer); liveWsReconnectTimer = null; }
       if (liveWs) { const socket = liveWs; liveWs = null; try { socket.close(1000, "Upstox reports market closed"); } catch (_) {} }
@@ -1931,16 +1996,26 @@ async function refreshUpstoxMarketStatus() {
       $("dataSourceStatus").textContent = "UPSTOX • MARKET CLOSED";
       $("ceStatus").textContent = "WAIT • MARKET CLOSED";
       $("peStatus").textContent = "WAIT • MARKET CLOSED";
+      $("optionChainStatus").textContent = optionChainSnapshot
+        ? "MARKET CLOSED • LAST SNAPSHOT NOT LIVE"
+        : "MARKET CLOSED • LIVE CHAIN PAUSED";
+      renderOptionBuyerCandidate(null, "WAIT • MARKET CLOSED", "Live option-chain monitoring pauses outside the verified Upstox session.");
+      if (indexName === "NIFTY" && timeframeMinutes === 5) refreshNiftyFutureCandles();
+      updateScenarioStatus();
       return;
     }
     $("liveConnectionState").textContent = "UPSTOX • MARKET OPEN • CHECKING FEEDS";
     $("mainDetail").textContent = exchange + " market status confirmed OPEN by Upstox. Waiting for fresh market data and strategy confirmations.";
-    if (!wasOpen || !liveWs || liveWs.readyState === WebSocket.CLOSED) {
-      if (indexName === "NIFTY") {
-        connectUpstoxWebSocket(); refreshLiveQuote(); refreshNiftyFutureCandles(); refreshOptionChain(); refreshHeavyweights();
-      }
+    if (window.MultiIndexScanner) window.MultiIndexScanner.start();
+    if (indexName === "NIFTY") {
+      startIntradayLivePolling();
+      if (!wasOpen && (!liveWs || liveWs.readyState === WebSocket.CLOSED)) connectUpstoxWebSocket();
+    } else {
+      stopIntradayLivePolling();
     }
   } catch (error) {
+    stopIntradayLivePolling();
+    if (window.MultiIndexScanner) window.MultiIndexScanner.stop();
     upstoxMarketStatus = null; upstoxMarketExchange = exchange; upstoxMarketCheckedAt = 0; liveWsConnected = false;
     if (liveWsReconnectTimer) { clearTimeout(liveWsReconnectTimer); liveWsReconnectTimer = null; }
     if (liveWs) { const socket = liveWs; liveWs = null; try { socket.close(1000, "Upstox market status unavailable"); } catch (_) {} }
@@ -1952,6 +2027,8 @@ async function refreshUpstoxMarketStatus() {
     $("dataSourceStatus").textContent = "UPSTOX • STATUS UNKNOWN";
     $("ceStatus").textContent = "WAIT • STATUS UNKNOWN";
     $("peStatus").textContent = "WAIT • STATUS UNKNOWN";
+    $("optionChainStatus").textContent = "UPSTOX STATUS UNKNOWN • LIVE CHAIN PAUSED";
+    renderOptionBuyerCandidate(null, "WAIT • STATUS UNKNOWN", "Live option-chain monitoring requires a fresh verified Upstox market status.");
   }
 }
 
@@ -2381,7 +2458,7 @@ async function refreshNiftyFutureCandles() {
 }
 
 async function refreshHeavyweights() {
-  if (!isLiveMode || heavyweightInFlight) return;
+  if (!isLiveMode || !isIndianMarketSession() || heavyweightInFlight) return;
   heavyweightInFlight = true;
   try {
     const response = await fetch(LIVE_API + "/api/index-breadth?index=NIFTY", { cache: "no-store" });
@@ -2456,7 +2533,17 @@ async function refreshHeavyweights() {
 }
 
 async function refreshOptionChain() {
-  if (!isLiveMode || optionChainInFlight) return;
+  if (!isLiveMode || !isIndianMarketSession() || optionChainInFlight) {
+    if (isLiveMode && !isIndianMarketSession()) {
+      $("optionChainStatus").textContent = hasFreshUpstoxMarketStatus() && upstoxMarketStatus.open === false
+        ? "MARKET CLOSED • LIVE CHAIN PAUSED"
+        : "UPSTOX STATUS UNKNOWN • LIVE CHAIN PAUSED";
+      renderOptionBuyerCandidate(null, hasFreshUpstoxMarketStatus() && upstoxMarketStatus.open === false
+        ? "WAIT • MARKET CLOSED" : "WAIT • STATUS UNKNOWN",
+        "Live option-chain polling requires a fresh verified NORMAL_OPEN status from Upstox.");
+    }
+    return;
+  }
   if (indexName !== "NIFTY") {
     setIndicatorText("optionChainStatus", "NIFTY OPTION CHAIN ONLY");
     renderOptionBuyerCandidate(null, "WAIT • OPTION CHAIN NOT VERIFIED", "Current option-chain UI is NIFTY-only.");
@@ -2648,7 +2735,7 @@ function switchToLive() {
   updateLiveScopeControls();
   stopDemoTimer();
   if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
-  if (liveQuoteTimer) { clearInterval(liveQuoteTimer); liveQuoteTimer = null; }
+  stopIntradayLivePolling();
   activeSide = null;
   chartLevels = null;
   markers = [];
@@ -2691,19 +2778,9 @@ function switchToLive() {
   futureCandleTotalCount = 0;
   futureVolumeCandleCount = 0;
   refreshLiveCandles();
-  // WebSocket and live analytics are enabled only after Upstox confirms NORMAL_OPEN.
-  if (isIndianMarketSession() && indexName === "NIFTY") {
-    refreshNiftyFutureCandles(); refreshLiveQuote(); connectUpstoxWebSocket(); refreshOptionChain(); refreshHeavyweights();
-  }
-  if (heavyweightTimer) clearInterval(heavyweightTimer);
-  heavyweightTimer = setInterval(() => { if (indexName === "NIFTY") refreshHeavyweights(); }, 30000);
+  // Historical spot candles may refresh while closed; all intraday analytics start
+  // only after the official Upstox status endpoint confirms NORMAL_OPEN.
   liveTimer = setInterval(refreshLiveCandles, 60000);
-  if (futureCandleTimer) clearInterval(futureCandleTimer);
-  futureCandleTimer = setInterval(() => { if (indexName === "NIFTY") refreshNiftyFutureCandles(); }, 60000);
-  if (optionChainTimer) clearInterval(optionChainTimer);
-  optionChainTimer = setInterval(() => { if (indexName === "NIFTY") refreshOptionChain(); }, 30000);
-  if (liveQuoteTimer) clearInterval(liveQuoteTimer);
-  liveQuoteTimer = setInterval(refreshLiveQuote, 5000);
 }
 
 /* TIMEFRAME */
@@ -2770,10 +2847,12 @@ function changeIndex(value) {
     }
     refreshLiveCandles();
     if (indexName === "NIFTY") {
-      refreshNiftyFutureCandles();
-      refreshOptionChain();
-      refreshHeavyweights();
-      if (!liveWs || liveWs.readyState === WebSocket.CLOSED) connectUpstoxWebSocket();
+      if (isIndianMarketSession()) startIntradayLivePolling();
+      else stopIntradayLivePolling();
+      if (!isIndianMarketSession() && liveWs) {
+        const socket = liveWs; liveWs = null; try { socket.close(1000, "Market status not verified"); } catch (_) {}
+        liveWsConnected = false;
+      }
     } else {
       futureFeedConnected = false;
       futureFeedError = "NIFTY FUTURES MODULE ONLY";
