@@ -237,7 +237,7 @@
     };
   }
 
-  async function runPool(tasks, concurrency) {
+  async function runPool(tasks, concurrency, onResult = null) {
     const output = new Array(tasks.length);
     let cursor = 0;
     async function worker() {
@@ -248,6 +248,7 @@
           output[index] = { index: "—", interval: "—", status: "DATA NOT READY",
             reason: String(error?.message || error).slice(0, 100) };
         }
+        if (typeof onResult === "function") onResult(output[index], index);
       }
     }
     await Promise.all(Array.from({ length: Math.min(concurrency, tasks.length) }, worker));
@@ -364,7 +365,27 @@
           reason: String(error?.message || error).slice(0, 100)
         }))
       ));
-      const results = await runPool(tasks, CONCURRENCY);
+      const progressRows = INDEXES.flatMap(index => TIMEFRAMES.map(interval => ({
+        index, interval, status: "FETCHING CANDLES",
+        optionStatus: "CHECKING", futuresStatus: "CHECKING",
+        breadthStatus: "CHECKING", signalStatus: "WAIT • VALIDATION PENDING",
+        selectedContract: "--"
+      })));
+      lastResults = progressRows;
+      lastScanAt = new Date();
+      render(progressRows, lastScanAt);
+      const results = await runPool(tasks, CONCURRENCY, (item, index) => {
+        progressRows[index] = {
+          ...item,
+          optionStatus: "CHECKING",
+          futuresStatus: "CHECKING",
+          breadthStatus: "CHECKING",
+          signalStatus: "WAIT • VALIDATION PENDING",
+          selectedContract: "--"
+        };
+        lastResults = progressRows;
+        render(progressRows, lastScanAt || new Date());
+      });
       const optionStatuses = await runPool(INDEXES.map(index => async () => {
         const fiveMinute = results.find(item => item.index === index && item.interval === 5);
         const validSpot = fiveMinute && ["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(fiveMinute.status)
