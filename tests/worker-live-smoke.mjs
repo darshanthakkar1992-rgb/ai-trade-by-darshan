@@ -179,7 +179,7 @@ async function main() {
   const bankexBreadth = await getJson("/api/index-breadth?index=BANKEX");
   if (bankexBreadth.ok !== true || bankexBreadth.provider !== "UPSTOX" ||
       bankexBreadth.index !== "BANKEX" || bankexBreadth.exchange !== "BSE" ||
-      bankexBreadth.source !== "BSE_OFFICIAL_CONSTITUENT_FILE" ||
+      bankexBreadth.source !== "BSE_OFFICIAL_CONSTITUENT_API" ||
       !Array.isArray(bankexBreadth.constituents) || bankexBreadth.constituents.length !== 14 ||
       !Array.isArray(bankexBreadth.quotes) || bankexBreadth.quotes.length !== 14) {
     throw new Error("BANKEX official breadth roster/quote validation failed: " +
