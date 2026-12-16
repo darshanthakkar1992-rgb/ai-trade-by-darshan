@@ -14,6 +14,8 @@ function snapshot(direction = "UP") {
   }));
   return {
     index: "NIFTY", exchange: "NSE", source: "NSE_OFFICIAL_CONSTITUENT_FILE",
+    weightSource: "NSE_DATA_INTELLIGENCE_COMPONENT_STOCKS",
+    weightAsOf: new Date(now - 86400000).toISOString(),
     asOf: new Date(now - 86400000).toISOString(),
     receivedAt: new Date(now).toISOString(), constituents, quotes
   };
