@@ -18,6 +18,16 @@
     if (!["NSE", "BSE"].includes(exchange) || snapshot.source !== ALLOWED_SOURCES[exchange]) {
       return invalid("UNVERIFIED_EXCHANGE_SOURCE");
     }
+    const expectedWeightSource = exchange === "NSE"
+      ? "NSE_DATA_INTELLIGENCE_COMPONENT_STOCKS"
+      : "BSE_OFFICIAL_INDEX_COMPONENT_WEIGHTS";
+    if (snapshot.weightSource !== expectedWeightSource) return invalid("UNVERIFIED_WEIGHT_SOURCE");
+    const weightAsOf = Date.parse(snapshot.weightAsOf || "");
+    const maxWeightAgeDays = exchange === "NSE" ? 45 : 100;
+    if (!Number.isFinite(weightAsOf) || weightAsOf > now + 86400000 ||
+        now - weightAsOf > maxWeightAgeDays * 86400000) {
+      return invalid("WEIGHT_SOURCE_STALE_OR_INVALID");
+    }
     const asOf = Date.parse(snapshot.asOf || "");
     if (!Number.isFinite(asOf) || asOf > now + 86400000 ||
         now - asOf > MAX_CONSTITUENT_AGE_DAYS * 86400000) {
