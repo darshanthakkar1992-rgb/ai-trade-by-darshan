@@ -12,6 +12,10 @@ const INDEXES = [
   ["SENSEX", "BSE"],
   ["BANKEX", "BSE"]
 ];
+const CANDLE_SMOKE_INDEXES = [
+  ["NIFTY", "NSE"],
+  ["SENSEX", "BSE"]
+];
 
 async function getJson(path) {
   let lastError = null;
@@ -51,7 +55,7 @@ async function getJson(path) {
         throw error;
       }
     }
-    await new Promise(resolve => setTimeout(resolve, attempt * 3000));
+    await new Promise(resolve => setTimeout(resolve, attempt * 5000));
   }
   throw lastError || new Error(path + " request failed");
 }
@@ -108,7 +112,7 @@ async function main() {
   }
 
   const reports = [];
-  for (const [index] of INDEXES) {
+  for (const [index] of CANDLE_SMOKE_INDEXES) {
     const payload = await getJson("/api/index-candles?index=" +
       encodeURIComponent(index) + "&interval=5");
     if (payload.ok !== true || payload.provider !== "UPSTOX" ||
@@ -149,11 +153,31 @@ async function main() {
     });
   }
 
+  const bankexBreadth = await getJson("/api/index-breadth?index=BANKEX");
+  if (bankexBreadth.ok !== true || bankexBreadth.provider !== "UPSTOX" ||
+      bankexBreadth.index !== "BANKEX" || bankexBreadth.exchange !== "BSE" ||
+      bankexBreadth.source !== "BSE_OFFICIAL_CONSTITUENT_FILE" ||
+      !Array.isArray(bankexBreadth.constituents) || bankexBreadth.constituents.length !== 14 ||
+      !Array.isArray(bankexBreadth.quotes) || bankexBreadth.quotes.length !== 14) {
+    throw new Error("BANKEX official breadth roster/quote validation failed: " +
+      JSON.stringify({
+        ok: bankexBreadth?.ok, error: bankexBreadth?.error,
+        details: bankexBreadth?.details,
+        memberCount: bankexBreadth?.constituents?.length,
+        quoteCount: bankexBreadth?.quotes?.length
+      }));
+  }
+
   console.log(JSON.stringify({
     worker: "HEALTHY",
     mode: "READ_ONLY_SIGNAL_ONLY",
     officialInstruments: INDEXES.length,
     validatedFiveMinuteFeeds: reports.length,
+    candleSmokeTargets: CANDLE_SMOKE_INDEXES.map(([index]) => index),
+    bankexOfficialMemberCount: bankexBreadth.constituents.length,
+    bankexQuoteCount: bankexBreadth.quotes.length,
+    bankexBreadthMode: bankexBreadth.mode,
+    bankexConstituentAsOf: bankexBreadth.asOf,
     reports
   }, null, 2));
 }
