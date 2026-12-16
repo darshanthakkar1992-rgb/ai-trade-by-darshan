@@ -568,10 +568,11 @@ function updateLiveAnalysis() {
   if (!isLiveMode) return;
   if (indexName !== "NIFTY" || timeframeMinutes !== 5) {
     liveAnalysisResult = null;
-    const closed = !isIndianMarketSession();
-    setDashboardStatus(closed ? "UPSTOX • MARKET CLOSED" : "UPSTOX ANALYTICS",
-      closed ? "HISTORICAL CANDLES ONLY" : "LIVE " + timeframeMinutes + "-MIN CANDLES",
-      closed ? "WAIT • MARKET CLOSED" : "WAIT • SIGNAL ENGINE NIFTY 5-MIN ONLY", "#ffb52e");
+    const statusKnown = hasFreshUpstoxMarketStatus();
+    const closed = statusKnown && upstoxMarketStatus.open === false;
+    setDashboardStatus(closed ? "UPSTOX • MARKET CLOSED" : statusKnown ? "UPSTOX ANALYTICS" : "UPSTOX • STATUS UNKNOWN",
+      closed ? "HISTORICAL CANDLES ONLY" : statusKnown ? "LIVE " + timeframeMinutes + "-MIN CANDLES" : "LIVE DATA PAUSED",
+      closed ? "WAIT • MARKET CLOSED" : statusKnown ? "WAIT • SIGNAL ENGINE NIFTY 5-MIN ONLY" : "WAIT • STATUS UNKNOWN", "#ffb52e");
     return;
   }
   const now = Date.now();
@@ -2001,6 +2002,10 @@ async function refreshUpstoxMarketStatus() {
       $("optionChainStatus").textContent = optionChainSnapshot
         ? "MARKET CLOSED • LAST SNAPSHOT NOT LIVE"
         : "MARKET CLOSED • LIVE CHAIN PAUSED";
+      setIndicatorText("heavyweightStatus", heavyweightSnapshot
+        ? "HISTORICAL • LAST SNAPSHOT NOT LIVE" : "MARKET CLOSED • PAUSED");
+      const scannerStatus = $("multiIndexScanStatus");
+      if (scannerStatus) scannerStatus.textContent = "MARKET CLOSED • SCAN PAUSED";
       renderOptionBuyerCandidate(null, "WAIT • MARKET CLOSED", "Live option-chain monitoring pauses outside the verified Upstox session.");
       if (indexName === "NIFTY" && timeframeMinutes === 5 &&
           Date.now() - lastClosedFutureSnapshotAttemptAt >= 10 * 60 * 1000) {
@@ -2034,6 +2039,9 @@ async function refreshUpstoxMarketStatus() {
     $("ceStatus").textContent = "WAIT • STATUS UNKNOWN";
     $("peStatus").textContent = "WAIT • STATUS UNKNOWN";
     $("optionChainStatus").textContent = "UPSTOX STATUS UNKNOWN • LIVE CHAIN PAUSED";
+    setIndicatorText("heavyweightStatus", "UPSTOX STATUS UNKNOWN • PAUSED");
+    const scannerStatus = $("multiIndexScanStatus");
+    if (scannerStatus) scannerStatus.textContent = "UPSTOX STATUS UNKNOWN • SCAN PAUSED";
     renderOptionBuyerCandidate(null, "WAIT • STATUS UNKNOWN", "Live option-chain monitoring requires a fresh verified Upstox market status.");
   }
 }
@@ -2682,7 +2690,9 @@ async function refreshOptionChain() {
     if (!isIndianMarketSession()) {
       $("optionChainStatus").textContent = hasFreshUpstoxMarketStatus() && upstoxMarketStatus.open === false
         ? "MARKET CLOSED • LIVE CHAIN PAUSED" : "UPSTOX STATUS UNKNOWN • LIVE CHAIN PAUSED";
-      renderOptionBuyerCandidate(null, "WAIT • MARKET CLOSED", "An option-chain request completed after the verified exchange session ended; its response is not treated as a live snapshot.");
+      const closed = hasFreshUpstoxMarketStatus() && upstoxMarketStatus.open === false;
+      renderOptionBuyerCandidate(null, closed ? "WAIT • MARKET CLOSED" : "WAIT • STATUS UNKNOWN",
+        "An option-chain request completed without a verified open session; its response is not treated as a live snapshot.");
       return;
     }
     optionChainSnapshot = {
