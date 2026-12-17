@@ -671,7 +671,7 @@ export class MarketFeedRelay {
       else return;
       if (source.length > 4096) return;
       const payload = JSON.parse(source);
-      if (payload?.method !== "sub" || payload?.data?.mode !== "full" ||
+      if (payload?.method !== "sub" || payload?.data?.mode !== "ltpc" ||
           !Array.isArray(payload?.data?.instrumentKeys)) return;
       const incoming = [...new Set(payload.data.instrumentKeys)];
       if (!incoming.length || incoming.length > 6 ||
@@ -708,7 +708,7 @@ export class MarketFeedRelay {
     const payload = {
       guid: "ai-trade-darshan-relay-" + Date.now(),
       method: "sub",
-      data: { mode: "full", instrumentKeys: missing }
+      data: { mode: "ltpc", instrumentKeys: missing }
     };
     try {
       socket.send(new TextEncoder().encode(JSON.stringify(payload)));
