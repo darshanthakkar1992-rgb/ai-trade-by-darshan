@@ -490,3 +490,25 @@ test("daily percentage stays unavailable when the selected index 5-minute refere
   assert.ok(overview.includes('$("indexChange").textContent = "PREVIOUS CLOSE NOT AVAILABLE"'));
   assert.ok(overview.includes('$("dayChange").textContent = "--"'));
 });
+
+
+test("server-side feed relay keeps Upstox credentials off the browser and uses SQLite Durable Objects", () => {
+  const worker = fs.readFileSync("cloudflare/worker.js", "utf8");
+  const config = fs.readFileSync("cloudflare/wrangler.toml", "utf8");
+  const start = script.indexOf("async function connectUpstoxWebSocket()");
+  const end = script.indexOf("function setCoverageCard", start);
+  const connect = script.slice(start, end);
+  assert.match(worker, /export class MarketFeedRelay/);
+  assert.match(worker, /\/api\/market-feed\/socket/);
+  assert.match(worker, /MARKET_FEED_RELAY/);
+  assert.match(worker, /api\.upstox\.com\/v3\/feed\/market-data-feed\/authorize/);
+  assert.match(worker, /new WebSocket\(socketUrl\)/);
+  assert.match(worker, /14 \* 60 \* 1000/);
+  assert.match(worker, /Date\.now\(\) \+ 60000/);
+  assert.match(config, /name = "MARKET_FEED_RELAY"/);
+  assert.match(config, /\[exports\.MarketFeedRelay\]/);
+  assert.match(config, /storage = "sqlite"/);
+  assert.match(connect, /\/api\/market-feed\/socket/);
+  assert.doesNotMatch(connect, /\/api\/market-feed\/authorize/);
+  assert.doesNotMatch(connect, /authorizedRedirectUri/);
+});
