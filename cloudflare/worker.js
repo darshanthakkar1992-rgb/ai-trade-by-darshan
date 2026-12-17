@@ -33,6 +33,25 @@ function json(data, status, headers) {
   });
 }
 
+function normalizeInstrumentIdentity(value) {
+  return String(value || "").trim().replace(/:/g, "|").toUpperCase();
+}
+
+// Upstox V3 quote objects are keyed by EXCHANGE:TRADING_SYMBOL, while the
+// instrument master stores EXCHANGE|TRADING_SYMBOL. Match the documented
+// instrument_token first; only fall back to a normalized response-object key.
+function findQuoteForInstrumentKey(quoteData, instrumentKey) {
+  const expected = normalizeInstrumentIdentity(instrumentKey);
+  if (!expected || !quoteData || typeof quoteData !== "object") return null;
+  if (quoteData[instrumentKey]) return quoteData[instrumentKey];
+  for (const [responseKey, quote] of Object.entries(quoteData)) {
+    const returnedInstrument = quote?.instrument_token || quote?.instrument_key;
+    const candidate = normalizeInstrumentIdentity(returnedInstrument || responseKey);
+    if (candidate === expected) return quote;
+  }
+  return null;
+}
+
 // Upstox documents a 30-minute standard-API limit window. On HTTP 429,
 // stop further upstream REST calls in this Worker isolate until that window
 // can safely reset; never turn a rate-limit response into a retry storm.
@@ -1976,15 +1995,22 @@ export default {
         }
         const quoteData = quoteBody?.data || {};
         const indices = {};
+        let matchedQuotes = 0;
         for (const [indexId, instrumentKey] of Object.entries(resolved)) {
-          const quote = quoteData[instrumentKey] || {};
-          const lastPrice = Number(quote.last_price ?? quote.lastPrice ?? quote.ltp);
+          const quote = findQuoteForInstrumentKey(quoteData, instrumentKey);
+          const lastPrice = Number(quote?.last_price ?? quote?.lastPrice ?? quote?.ltp);
+          const validPrice = Number.isFinite(lastPrice) && lastPrice > 0;
+          if (quote && validPrice) matchedQuotes++;
           indices[indexId] = {
             instrumentKey,
-            lastPrice: Number.isFinite(lastPrice) && lastPrice > 0 ? lastPrice : null
+            lastPrice: validPrice ? lastPrice : null,
+            quoteMatched: Boolean(quote && validPrice)
           };
         }
-        return json({ ok: true, provider: "UPSTOX", receivedAt: new Date().toISOString(), indices }, 200, headers);
+        return json({
+          ok: true, provider: "UPSTOX", receivedAt: new Date().toISOString(),
+          matchedQuotes, expectedQuotes: Object.keys(resolved).length, indices
+        }, 200, headers);
       } catch (error) {
         return json({ ok: false, provider: "UPSTOX", error: "INDEX_OVERVIEW_UNAVAILABLE",
           details: String(error?.message || error).slice(0, 180) }, 503, headers);
