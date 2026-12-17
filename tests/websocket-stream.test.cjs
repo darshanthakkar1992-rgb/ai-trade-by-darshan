@@ -185,3 +185,34 @@ test("daily percentage change uses a prior session close and is not based on old
   assert.match(script, /startPrice = previousSessionClose\(unique\) \|\| 0/);
   assert.match(script, /PREVIOUS CLOSE NOT AVAILABLE/);
 });
+
+
+test("single verified option expiry remains visible but does not enable a paper setup", () => {
+  const start = script.indexOf("async function refreshOptionChain()");
+  const end = script.indexOf("function switchToLive()", start);
+  const body = script.slice(start, end);
+  assert.match(body, /if \(!available\.length\) \{[\s\S]*?No verified live option expiry/);
+  assert.match(body, /available = available\.slice\(0, 2\)/);
+  assert.match(body, /expiryCoverageReady = comparedExpiries\.length >= 2/);
+  assert.match(body, /LIVE • SINGLE EXPIRY • SIGNAL LOCKED/);
+});
+
+test("Market Overview uses independent full-session 5-minute candles when chart timeframe is lower", () => {
+  assert.match(script, /async function refreshSelectedIndexOverviewCandles\(selectedIndex = indexName\)/);
+  assert.match(script, /new URLSearchParams\(\{ index: selectedIndex, interval: "5" \}\)/);
+  assert.match(script, /marketOverviewCandles = rows/);
+  const start = script.indexOf("function updateMarket(x)");
+  const end = script.indexOf("function showNoLiveData()", start);
+  const body = script.slice(start, end);
+  assert.match(body, /marketOverviewIndex === indexName \? marketOverviewCandles : \[\]/);
+  assert.match(body, /istSessionDate\(row\.timestamp\) === overviewDate/);
+  assert.match(body, /highLowCandles\.length[\s\S]*?dayHigh/);
+});
+
+test("session high and low remain unavailable instead of using a partial lower-timeframe chart window", () => {
+  const start = script.indexOf("function updateMarket(x)");
+  const end = script.indexOf("function showNoLiveData()", start);
+  const body = script.slice(start, end);
+  assert.match(body, /highLowCandles\.length\s*\?\s*money/);
+  assert.match(body, /highLowCandles\.length\s*\?\s*money[\s\S]*?: "--"/);
+});
