@@ -28,8 +28,8 @@ test("all historical and intraday candle endpoint pairs use bounded fetch calls"
   assert.ok(!worker.includes("fetch(historicalUrl,"));
   assert.ok(!worker.includes("fetch(intradayUrl,"));
   assert.ok((worker.match(/fetchHistoricalCandleCached\(historicalUrl,/g) || []).length >= 4);
-  assert.ok((worker.match(/fetchUpstream(historicalUrl,/g) || []).length >= 1);
-  assert.ok((worker.match(/fetchUpstream(intradayUrl,/g) || []).length >= 5);
+  assert.ok((worker.match(/fetchUpstream\\(historicalUrl,/g) || []).length >= 1);
+  assert.ok((worker.match(/fetchUpstream\\(intradayUrl,/g) || []).length >= 5);
   assert.ok(worker.includes("async function fetchHistoricalCandleCached(input, init = {}, timeoutMs = 15000)"));
 });
 
