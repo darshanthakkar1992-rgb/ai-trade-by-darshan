@@ -36,8 +36,8 @@ If Upstox approval/token generation is still pending, leave the secret unset. Th
 - Upstox LTP Quotes V3: https://upstox.com/developer/api-documentation/ltp-v3/
 - Upstox Market Data Feed V3 (streaming): https://upstox.com/developer/api-documentation/v3/get-market-data-feed/
 
-## Important next engineering step
-The current PWA chart and indicators are still synthetic-demo logic. After the server is deployed and a real feed is verified, implement a separate live-data adapter and construct five-minute candles from timestamped live ticks. Keep demo and live data paths isolated, and do not enable live signals until real-data handling, market hours, stale-feed detection, and exit logic have been tested.
+## Current live-data implementation and validation status
+The earlier instruction below to build a live-data adapter was written before the current implementation and is superseded. The current app has a separate read-only live-data path: the Cloudflare Worker owns the Upstox V3 upstream WebSocket relay, the browser subscribes to the six supported index instruments in LTPC mode, and the scanner obtains official candles, futures data, option-chain snapshots and breadth through Worker APIs. Synthetic demo mode remains separate from live mode. Remaining validation is operational: verify simultaneous fresh ticks for all six indexes, background-tab/app return behavior on PC and mobile during market hours, and the live signal engine against fresh market data. Do not treat code presence or a successful deployment as proof of live-market behavior. Do not place broker orders.
 
 
 ## Current implementation notes
