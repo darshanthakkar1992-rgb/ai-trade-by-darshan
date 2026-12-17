@@ -2139,15 +2139,15 @@ function startIntradayLivePolling() {
   }
   if (!futureCandleTimer) {
     refreshSelectedIndexFutureCandles();
-    futureCandleTimer = setInterval(refreshSelectedIndexFutureCandles, 60000);
+    futureCandleTimer = setInterval(refreshSelectedIndexFutureCandles, 300000);
   }
   if (!optionChainTimer) {
     refreshOptionChain();
-    optionChainTimer = setInterval(refreshOptionChain, 30000);
+    optionChainTimer = setInterval(refreshOptionChain, 60000);
   }
   if (indexName === "NIFTY" && !heavyweightTimer) {
     refreshHeavyweights();
-    heavyweightTimer = setInterval(refreshHeavyweights, 30000);
+    heavyweightTimer = setInterval(refreshHeavyweights, 120000);
   }
 }
 
@@ -2205,7 +2205,7 @@ async function refreshUpstoxMarketStatus() {
     $("liveConnectionState").textContent = "UPSTOX • MARKET OPEN • CHECKING FEEDS";
     $("mainDetail").textContent = exchange + " market status confirmed OPEN by Upstox. Waiting for fresh market data and strategy confirmations.";
     if (!wasOpen) refreshLiveCandles();
-    if (!liveTimer) liveTimer = setInterval(refreshLiveCandles, 60000);
+    if (!liveTimer) liveTimer = setInterval(refreshLiveCandles, 300000);
     if (window.MultiIndexScanner) window.MultiIndexScanner.start();
     startIntradayLivePolling();
     if (!wasOpen && (!liveWs || liveWs.readyState === WebSocket.CLOSED)) connectUpstoxWebSocket();
@@ -3149,7 +3149,7 @@ function switchToLive() {
   upstoxMarketStatus = null; upstoxMarketExchange = marketExchangeForIndex(); upstoxMarketCheckedAt = 0;
   refreshUpstoxMarketStatus();
   if (upstoxMarketStatusTimer) clearInterval(upstoxMarketStatusTimer);
-  upstoxMarketStatusTimer = setInterval(refreshUpstoxMarketStatus, 30000);
+  upstoxMarketStatusTimer = setInterval(refreshUpstoxMarketStatus, 60000);
   futureCandles = [];
   futureFeedConnected = false;
   futureFeedError = null;
