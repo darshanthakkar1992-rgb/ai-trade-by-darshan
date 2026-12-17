@@ -54,6 +54,7 @@ let liveIndexInstrumentKey = null;
 let liveIndexInstrumentOwner = null;
 let marketOverviewCandles = [];
 let marketOverviewIndex = null;
+let marketOverviewPreviousClose = null;
 let marketOverviewInFlight = false;
 let marketOverviewPendingIndex = null;
 let liveWsInstrumentKey = null;
@@ -1491,9 +1492,15 @@ function updateMarket(x) {
   $("indexName").textContent = indexName;
   $("indexPrice").textContent = money(price);
 
-  const hasPreviousClose = Number.isFinite(startPrice) && startPrice > 0;
-  const ch = hasPreviousClose ? price - startPrice : NaN;
-  const pct = hasPreviousClose ? ch / startPrice * 100 : NaN;
+  // Daily change must use the official 5-minute previous-session close,
+  // even when the visible chart is 1h/2h/4h and its last in-session bar
+  // finishes before the cash close.
+  const dailyReferenceClose = isLiveMode
+    ? marketOverviewIndex === indexName ? Number(marketOverviewPreviousClose) : NaN
+    : startPrice;
+  const hasPreviousClose = Number.isFinite(dailyReferenceClose) && dailyReferenceClose > 0;
+  const ch = hasPreviousClose ? price - dailyReferenceClose : NaN;
+  const pct = hasPreviousClose ? ch / dailyReferenceClose * 100 : NaN;
 
   $("indexChange").textContent = hasPreviousClose
     ? (ch >= 0 ? "▲ +" : "▼ ") + money(ch) + " (" + pct.toFixed(2) + "%)"
@@ -1968,6 +1975,7 @@ function switchToDemo() {
   futureCandles = [];
   marketOverviewCandles = [];
   marketOverviewIndex = null;
+  marketOverviewPreviousClose = null;
   marketOverviewPendingIndex = null;
   optionChainSnapshot = null;
   heavyweightSnapshot = null;
@@ -2477,13 +2485,17 @@ async function refreshSelectedIndexOverviewCandles(selectedIndex = indexName) {
     }
     marketOverviewCandles = rows;
     marketOverviewIndex = selectedIndex;
+    marketOverviewPreviousClose = previousSessionClose(rows) || 0;
     updateMarket(indicators());
   } catch (_) {
     if (isLiveMode && indexName === selectedIndex && timeframeMinutes !== 5) {
       marketOverviewCandles = [];
       marketOverviewIndex = null;
+      marketOverviewPreviousClose = null;
       $("dayHigh").textContent = "--";
       $("dayLow").textContent = "--";
+      $("indexChange").textContent = "PREVIOUS CLOSE NOT AVAILABLE";
+      $("dayChange").textContent = "--";
     }
   } finally {
     marketOverviewInFlight = false;
@@ -2550,9 +2562,11 @@ async function refreshLiveCandles() {
     if (selectedInterval === 5) {
       marketOverviewCandles = unique;
       marketOverviewIndex = selectedIndex;
+      marketOverviewPreviousClose = previousSessionClose(unique) || 0;
     } else {
       marketOverviewCandles = [];
       marketOverviewIndex = null;
+      marketOverviewPreviousClose = null;
     }
     candles = unique.slice(-110);
     price = candles[candles.length - 1].close;
@@ -2599,8 +2613,11 @@ async function refreshLiveCandles() {
     if (selectedIndex === "NIFTY") $("coverageNiftyState").textContent = "NO LIVE CANDLE DATA";
     marketOverviewCandles = [];
     marketOverviewIndex = null;
+    marketOverviewPreviousClose = null;
     $("dayHigh").textContent = "--";
     $("dayLow").textContent = "--";
+    $("indexChange").textContent = "PREVIOUS CLOSE NOT AVAILABLE";
+    $("dayChange").textContent = "--";
     const statusKnown = hasFreshUpstoxMarketStatus();
     const closed = statusKnown && upstoxMarketStatus.open === false;
     $("dataSourceStatus").textContent = closed ? "UPSTOX • MARKET CLOSED" :
@@ -3107,6 +3124,7 @@ function switchToLive() {
   startPrice = 0;
   marketOverviewCandles = [];
   marketOverviewIndex = null;
+  marketOverviewPreviousClose = null;
   marketOverviewPendingIndex = null;
   $("liveConnectionState").textContent = "CONNECTING";
   $("liveDataReceived").textContent = "WAITING FOR LIVE MODE";
@@ -3251,6 +3269,7 @@ function changeIndex(value) {
     liveAnalysisResult = null;
     marketOverviewCandles = [];
     marketOverviewIndex = null;
+    marketOverviewPreviousClose = null;
     marketOverviewPendingIndex = null;
     optionChainSnapshot = null;
     heavyweightSnapshot = null;
