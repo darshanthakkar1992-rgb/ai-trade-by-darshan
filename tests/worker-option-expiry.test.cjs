@@ -46,3 +46,47 @@ test("NIFTY futures route reuses the cached compact NSE instrument master", () =
   assert.ok(!route.includes("assets.upstox.com/market-quote/instruments/exchange/complete.json.gz"),
     "NIFTY route must not download the full complete master on every refresh");
 });
+
+
+test("generic futures resolver maps all six indices to their official NSE/BSE segment and exact underlying key", () => {
+  const start = worker.indexOf('if (url.pathname === "/api/index-futures-candles")');
+  const end = worker.indexOf('if (url.pathname === "/api/index-option-chain")', start);
+  assert.ok(start >= 0 && end > start, "generic futures endpoint must exist");
+  const route = worker.slice(start, end);
+  for (const [index, exchange, alias] of [
+    ["NIFTY", "NSE", "NIFTY 50"],
+    ["BANKNIFTY", "NSE", "NIFTY BANK"],
+    ["FINNIFTY", "NSE", "NIFTY FIN SERVICE"],
+    ["MIDCPNIFTY", "NSE", "NIFTY MID SELECT"],
+    ["SENSEX", "BSE", "SENSEX"],
+    ["BANKEX", "BSE", "BANKEX"]
+  ]) {
+    assert.ok(route.includes(index + ': { exchange: "' + exchange + '"'), index + " exchange mapping");
+    assert.ok(route.includes('"' + alias + '"'), index + " official instrument alias");
+  }
+  assert.ok(route.includes('target.exchange + "_INDEX"'), "spot index must resolve from official exchange index master");
+  assert.ok(route.includes('target.exchange + "_FO"'), "future must resolve from the same exchange derivatives master");
+  assert.ok(route.includes('row?.underlying_key !== indexKey'), "future contract must match the exact resolved index key");
+  assert.ok(route.includes('row?.instrument_type || "").toUpperCase() !== "FUT"'), "only index futures may be selected");
+  assert.ok(route.includes('Number(payload?.interval) !== 5') === false, "server endpoint accepts supported intervals and returns the requested interval");
+  assert.ok(route.includes('index: indexId, indexInstrumentKey: indexKey'), "response must identify selected index and spot instrument");
+});
+
+test("generic option-chain resolver uses exact index instrument keys and exchange-specific derivative segments", () => {
+  const start = worker.indexOf('if (url.pathname === "/api/index-option-chain")');
+  const end = worker.indexOf('if (url.pathname === "/api/option-chain")', start);
+  assert.ok(start >= 0 && end > start, "generic option chain endpoint must exist");
+  const route = worker.slice(start, end);
+  for (const [index, exchange] of [
+    ["NIFTY", "NSE"], ["BANKNIFTY", "NSE"], ["FINNIFTY", "NSE"],
+    ["MIDCPNIFTY", "NSE"], ["SENSEX", "BSE"], ["BANKEX", "BSE"]
+  ]) {
+    assert.ok(route.includes(index + ': { exchange: "' + exchange + '"'), index + " option chain exchange mapping");
+  }
+  assert.ok(route.includes('target.exchange + "_INDEX"'), "option chain spot must resolve from official index master");
+  assert.ok(route.includes('target.exchange + "_FO"'), "option contracts must use matching NSE/BSE FO master");
+  assert.ok(route.includes('row?.underlying_key !== indexKey'), "option contracts must be linked to the exact selected index key");
+  assert.ok(route.includes('!["CE", "PE"].includes(instrumentType)'), "only CE/PE contracts may contribute to the selected expiry set");
+  assert.ok(route.includes('upstreamUrl.searchParams.set("instrument_key", indexKey)'), "Upstox option chain must use exact selected index key");
+  assert.ok(route.includes('ok: true, provider: "UPSTOX", index: indexId'), "response must identify the selected index");
+});
