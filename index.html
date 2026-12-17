@@ -19,7 +19,7 @@
 <title>AI TRADE BY DARSHAN</title>
 
 <link rel="manifest" href="./manifest.json">
-<link rel="stylesheet" href="./styles.css?v=20261217-12">
+<link rel="stylesheet" href="./styles.css?v=20261217-13">
 
 <style>
 .signal-card[hidden],
@@ -620,15 +620,15 @@
 
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/protobufjs@7.4.0/dist/protobuf.min.js"></script>
-<script src="./market-math.js?v=20261217-04"></script>
-<script src="./multi-market-config.js?v=20261216-11"></script>
-<script src="./multi-index-price-action.js?v=20261216-11"></script>
-<script src="./multi-index-breadth.js?v=20261216-11"></script>
-<script src="./multi-index-option-engine.js?v=20261216-11"></script>
-<script src="./multi-market-scanner.js?v=20261217-21"></script>
-<script src="./market-calendar.js?v=20261216-19"></script>
-<script src="./script.js?v=20261217-18"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/protobufjs@7.4.0/dist/protobuf.min.js"></script>
+<script defer src="./market-math.js?v=20261217-04"></script>
+<script defer src="./multi-market-config.js?v=20261216-11"></script>
+<script defer src="./multi-index-price-action.js?v=20261216-11"></script>
+<script defer src="./multi-index-breadth.js?v=20261216-11"></script>
+<script defer src="./multi-index-option-engine.js?v=20261216-11"></script>
+<script defer src="./multi-market-scanner.js?v=20261217-22"></script>
+<script defer src="./market-calendar.js?v=20261216-19"></script>
+<script defer src="./script.js?v=20261217-19"></script>
 
 <script>
 
@@ -710,7 +710,7 @@ window.addEventListener("appinstalled", () => {
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js?v=20261217-23")
+    navigator.serviceWorker.register("./sw.js?v=20261217-24")
       .catch(error => {
         console.warn("Service worker unavailable:", error);
       });
