@@ -710,7 +710,7 @@ window.addEventListener("appinstalled", () => {
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js?v=20261217-33")
+    navigator.serviceWorker.register("./sw.js?v=20261217-34")
       .catch(error => {
         console.warn("Service worker unavailable:", error);
       });
