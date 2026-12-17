@@ -156,6 +156,24 @@ test("futures VWAP and volume are valid only for the selected index's own 5-minu
   assert.match(feed, /futureIndex = selectedIndex/);
 });
 
+test("all six index coverage cards select the main chart and stay in sync with the dropdown", () => {
+  const html = fs.readFileSync("index.html", "utf8");
+  const indexes = ["NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "SENSEX", "BANKEX"];
+  for (const index of indexes) {
+    assert.match(html, new RegExp('data-chart-index="' + index + '"'));
+    assert.match(html, new RegExp('aria-label="Open ' + index + ' chart"'));
+  }
+  const syncStart = script.indexOf("function syncSelectedIndexUI()");
+  const syncEnd = script.indexOf("function setDashboardStatus", syncStart);
+  assert.ok(syncStart >= 0 && syncEnd > syncStart);
+  const sync = script.slice(syncStart, syncEnd);
+  assert.match(sync, /selector\.value = indexName/);
+  assert.match(sync, /card\.dataset\.chartIndex === indexName/);
+  assert.match(script, /indexBoard\?\.addEventListener\("click"/);
+  assert.match(script, /indexBoard\?\.addEventListener\("keydown"/);
+  assert.match(script, /changeIndex\(card\.dataset\.chartIndex\)/);
+});
+
 test("changing index clears the previous index price and NIFTY WebSocket state", () => {
   const start = script.indexOf("function changeIndex(value)");
   const end = script.indexOf("/* BUTTONS */", start);
