@@ -3325,18 +3325,22 @@ function updateCandleCountdown() {
 
   if (isLiveMode) {
     const now = new Date();
-    const sessionStatus = indianMarketSessionStatus(now);
-    if (!sessionStatus.open) {
-      el.textContent = sessionStatus.code === "CALENDAR_NOT_PUBLISHED" || sessionStatus.code === "CALENDAR_MODULE_UNAVAILABLE"
-        ? "NSE CALENDAR PENDING"
-        : "MARKET CLOSED";
+    if (!hasFreshUpstoxMarketStatus()) {
+      el.textContent = "STATUS UNKNOWN";
       return;
     }
-    const elapsed = (now.getMinutes() % 5) * 60 + now.getSeconds();
-    const remaining = 300 - elapsed;
+    if (upstoxMarketStatus.open !== true) {
+      el.textContent = "MARKET CLOSED";
+      return;
+    }
+    const parts = indiaTimeParts(now);
+    const sessionEnd = Date.UTC(parts.year, parts.month - 1, parts.day, 15, 30) - 330 * 60 * 1000;
+    const bucket = currentSelectedCandleBucket(now, timeframeMinutes);
+    const boundary = Math.min(bucket.getTime() + timeframeMinutes * 60000, sessionEnd);
+    const remaining = Math.max(0, Math.ceil((boundary - now.getTime()) / 1000));
     const mm = String(Math.floor(remaining / 60)).padStart(2, "0");
     const ss = String(remaining % 60).padStart(2, "0");
-    el.textContent = mm + ":" + ss + " • LIVE SAMPLE";
+    el.textContent = mm + ":" + ss + " • LIVE " + timeframeMinutes + "M";
     return;
   }
   if (paused) {
