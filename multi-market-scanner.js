@@ -905,7 +905,7 @@
         completed++;
         lastResults = progressRows;
         render(progressRows, lastScanAt, "HISTORICAL REVIEW • CANDLES " + completed + "/60");
-      }, 2000);
+      }, () => rateLimitState.detected ? 0 : 2000);
       if (!isCurrent()) return;
       const results = INDEXES.flatMap(index => TIMEFRAMES.map(interval =>
         orderedResults.find(item => item.index === index && item.interval === interval) ||
