@@ -683,9 +683,9 @@
       })));
       lastResults = progressRows;
       lastScanAt = new Date();
-      render(progressRows, lastScanAt, "FETCHING 60 CANDLE FEEDS • 0/60");
-      const orderedResults = await runPool(tasks, 1, (item) => {
-        if (!isCurrent()) return;
+      render(progressRows, lastScanAt, "LOADING SIX PRIMARY 5-MINUTE INDEX FEEDS TOGETHER");
+
+      const recordCandleProgress = item => {
         const rowIndex = INDEXES.indexOf(item.index) * TIMEFRAMES.length + TIMEFRAMES.indexOf(item.interval);
         if (rowIndex >= 0) progressRows[rowIndex] = {
           ...item,
@@ -696,10 +696,32 @@
           selectedContract: "--"
         };
         candleCompleted++;
+      };
+
+      // The six 5-minute spot feeds are the dashboard's primary data set.
+      // Fetch those six first with bounded concurrency and publish the complete
+      // six-index snapshot together, instead of revealing one index at a time.
+      // The Worker paces individual Upstox REST calls and applies its 429
+      // circuit breaker; no client-side delay is added to this priority batch.
+      const primaryResults = await runPool(tasks.slice(0, INDEXES.length), CONCURRENCY);
+      if (!isCurrent()) return;
+      for (const item of primaryResults) recordCandleProgress(item);
+      lastResults = progressRows;
+      const primaryReady = primaryResults.filter(item =>
+        ["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(item.status)
+      ).length;
+      render(progressRows, lastScanAt, "PRIMARY 5-MINUTE INDEX BATCH • " + primaryReady + "/6 READY");
+
+      // Remaining timeframes continue in the background. They use the same
+      // bounded concurrency; upstream pacing is enforced centrally by Worker.
+      const secondaryResults = await runPool(tasks.slice(INDEXES.length), CONCURRENCY, item => {
+        if (!isCurrent()) return;
+        recordCandleProgress(item);
         lastResults = progressRows;
         render(progressRows, lastScanAt, "CANDLE FEEDS • " + candleCompleted + "/60");
-      }, () => rateLimitState.detected ? 0 : 2000);
+      });
       if (!isCurrent()) return;
+      const orderedResults = [...primaryResults, ...secondaryResults];
       const results = INDEXES.flatMap(index => TIMEFRAMES.map(interval =>
         orderedResults.find(item => item.index === index && item.interval === interval) ||
         { index, interval, status: "DATA NOT READY", reason: "FEED_NOT_RETURNED" }
