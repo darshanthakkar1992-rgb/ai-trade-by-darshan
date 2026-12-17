@@ -624,7 +624,7 @@ export class LoginRateLimiter {
 // Server-side Upstox V3 relay. The browser connects only to this authenticated
 // Worker endpoint; the Upstox access token and one-time redirect URL stay server-side.
 // The upstream socket is kept only while at least one signed-in dashboard is connected.
-const MARKET_FEED_SESSION_LEASE_MS = 8 * 60 * 60 * 1000;
+const MARKET_FEED_SESSION_LEASE_MS = 8 * 60 * 60 * 1000; // Renewed by each valid six-index subscription.
 
 export class MarketFeedRelay {
   constructor(state, env) {
