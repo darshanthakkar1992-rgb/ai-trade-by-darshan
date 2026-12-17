@@ -1188,10 +1188,10 @@ function updateAlertControl() {
   }
 
   if (Notification.permission !== "granted") alertsEnabled = false;
-  state.textContent = alertsEnabled ? "ON" : "OFF";
+  state.textContent = alertsEnabled ? "ON • APP" : "OFF";
   button.title = alertsEnabled
-    ? "Live paper-signal browser alerts are enabled."
-    : "Click to enable browser alerts for confirmed live paper signals.";
+    ? "Browser alerts are enabled while this dashboard is running. App-closed push alerts are not configured yet."
+    : "Click to enable browser notifications. They are delivered only while this dashboard is running; app-closed push alerts are not configured yet.";
 }
 
 function sendMarketNotification(title, body, tag) {
@@ -3350,8 +3350,8 @@ $("notifyBtn")?.addEventListener("click", async () => {
   updateAlertControl();
 
   if (alertsEnabled) {
-    sendMarketNotification("AI TRADE ALERTS ON",
-      "Confirmed live paper signals and exits will notify while the dashboard is running. No broker orders.",
+    sendMarketNotification("AI TRADE ALERTS ON • APP ONLY",
+      "Browser alerts work while this dashboard is running. App-closed push alerts are not configured. No broker orders.",
       "ai-trade-alerts-enabled");
   }
 });
