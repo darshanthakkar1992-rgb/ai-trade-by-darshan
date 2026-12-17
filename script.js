@@ -3721,6 +3721,19 @@ window.addEventListener("pageshow", event => {
   if (event.persisted) resumeLiveFeedsAfterTabReturn("pageshow");
 });
 
+// Chrome may freeze background pages and later emit the Page Lifecycle
+// "resume" event. Recover feeds directly instead of waiting for a click.
+document.addEventListener("resume", () => {
+  resumeLiveFeedsAfterTabReturn("lifecycle-resume");
+});
+
+// A restored network connection should also recover the shared market stream.
+window.addEventListener("online", () => {
+  if (document.visibilityState === "visible") {
+    resumeLiveFeedsAfterTabReturn("network-online");
+  }
+});
+
 
 /* CANDLE COUNTDOWN — updates every second */
 function updateCandleCountdown() {
