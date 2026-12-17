@@ -3153,6 +3153,7 @@ function changeTimeframe(value) {
     $("liveDataReceived").textContent = "WAITING FOR " + getTimeframeLabel() + " CANDLES";
     $("chartStatus").textContent = "CONNECTING";
     refreshLiveCandles();
+    refreshSelectedIndexFutureCandles();
     return;
   }
 
