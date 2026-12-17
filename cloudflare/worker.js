@@ -39,7 +39,6 @@ function json(data, status, headers) {
 let upstreamRateLimitUntil = 0;
 // Serialize all Upstox REST traffic through this Worker isolate and keep a
 // conservative gap between requests across candles, options, futures and quotes.
-let upstreamRequestQueue = Promise.resolve();
 let upstreamNextRequestAt = 0;
 const UPSTREAM_MIN_GAP_MS = 1300;
 
@@ -81,32 +80,28 @@ async function fetchUpstream(input, init = {}, timeoutMs = 15000) {
     return fetch(input, signal ? { ...init, signal } : init);
   }
 
-  // A promise-based mutex prevents concurrent requests from bypassing pacing.
-  const previous = upstreamRequestQueue;
-  let release;
-  upstreamRequestQueue = new Promise(resolve => { release = resolve; });
-  await previous;
-  try {
-    if (upstreamRateLimitUntil > Date.now()) return makeUpstreamRateLimitResponse();
-    const waitMs = Math.max(0, upstreamNextRequestAt - Date.now());
-    if (waitMs > 0) await new Promise(resolve => setTimeout(resolve, waitMs));
-    if (upstreamRateLimitUntil > Date.now()) return makeUpstreamRateLimitResponse();
+  // Reserve a paced slot synchronously without a module-global Promise mutex.
+  // Cloudflare may reuse an isolate across requests, but request-scoped Promises
+  // must never be awaited by a different request.
+  if (upstreamRateLimitUntil > Date.now()) return makeUpstreamRateLimitResponse();
+  const now = Date.now();
+  const slotAt = Math.max(now, upstreamNextRequestAt);
+  upstreamNextRequestAt = slotAt + UPSTREAM_MIN_GAP_MS;
+  const waitMs = Math.max(0, slotAt - now);
+  if (waitMs > 0) await new Promise(resolve => setTimeout(resolve, waitMs));
+  if (upstreamRateLimitUntil > Date.now()) return makeUpstreamRateLimitResponse();
 
-    upstreamNextRequestAt = Date.now() + UPSTREAM_MIN_GAP_MS;
-    const signal = typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
-      ? AbortSignal.timeout(timeoutMs)
-      : undefined;
-    const response = await fetch(input, signal ? { ...init, signal } : init);
-    if (response.status === 429) {
-      const suggested = Number(response.headers.get("Retry-After"));
-      const cooldownSeconds = Number.isFinite(suggested) && suggested > 0
-        ? Math.max(60, Math.min(1800, suggested)) : 1800;
-      upstreamRateLimitUntil = Math.max(upstreamRateLimitUntil, Date.now() + cooldownSeconds * 1000);
-    }
-    return response;
-  } finally {
-    release();
+  const signal = typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+    ? AbortSignal.timeout(timeoutMs)
+    : undefined;
+  const response = await fetch(input, signal ? { ...init, signal } : init);
+  if (response.status === 429) {
+    const suggested = Number(response.headers.get("Retry-After"));
+    const cooldownSeconds = Number.isFinite(suggested) && suggested > 0
+      ? Math.max(60, Math.min(1800, suggested)) : 1800;
+    upstreamRateLimitUntil = Math.max(upstreamRateLimitUntil, Date.now() + cooldownSeconds * 1000);
   }
+  return response;
 }
 
 // Historical candles do not need to be downloaded on every live refresh.
@@ -266,7 +261,6 @@ async function parseInstrumentMasterResponse(response) {
 // Share a compact exchange-specific instrument snapshot across concurrent requests
 // in the same Worker isolate. Never load Upstox's much larger complete master here.
 const exchangeMasterMemory = new Map();
-const exchangeMasterInflight = new Map();
 
 async function loadExchangeInstrumentMaster(exchange) {
   if (!["NSE", "BSE"].includes(exchange)) {
@@ -275,10 +269,7 @@ async function loadExchangeInstrumentMaster(exchange) {
   const now = Date.now();
   const memoryEntry = exchangeMasterMemory.get(exchange);
   if (memoryEntry && memoryEntry.expiresAt > now) return memoryEntry.rows;
-  const pending = exchangeMasterInflight.get(exchange);
-  if (pending) return pending;
-
-  const promise = (async () => {
+  const rows = await (async () => {
     const cache = typeof caches !== "undefined" ? caches.default : null;
     const cacheKey = new Request(
       "https://ai-trade-by-darshan.internal/compact-instrument-master-v5-" + exchange
@@ -389,13 +380,7 @@ async function loadExchangeInstrumentMaster(exchange) {
     });
     return rows;
   })();
-
-  exchangeMasterInflight.set(exchange, promise);
-  try {
-    return await promise;
-  } finally {
-    if (exchangeMasterInflight.get(exchange) === promise) exchangeMasterInflight.delete(exchange);
-  }
+  return rows;
 }
 
 
