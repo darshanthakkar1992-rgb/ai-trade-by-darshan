@@ -2557,7 +2557,9 @@ async function refreshAllIndexCoverage() {
   if (!isLiveMode || coverageRefreshInFlight) return;
   coverageRefreshInFlight = true;
   const indexes = Object.keys(COVERAGE_INDEXES);
-  $("indexCoverageStatus").textContent = "LOADING 6 INDEX FEEDS";
+  $("indexCoverageStatus").textContent = "LOADING ALL 6 INDEX FEEDS";
+  // Do not paint cards as each request finishes. Wait for the full batch,
+  // then update all six cards in one render pass so they appear together.
   const results = await Promise.allSettled(indexes.map(async index => {
     const query = new URLSearchParams({ index, interval: "5" });
     const response = await fetch(LIVE_API + "/api/index-candles?" + query.toString(), liveRequestOptions(18000));
@@ -2570,20 +2572,23 @@ async function refreshAllIndexCoverage() {
     const validation = window.MultiMarketConfig?.validateCandleSnapshot(payload, payload.instrumentKey, 5);
     if (!validation?.valid) throw new Error(validation?.reason || "CANDLE VALIDATION FAILED");
     const rows = payload.data.data.candles;
-    const latest = rows[rows.length - 1];
-    const last = Number(latest?.[4]);
+    const last = Number(rows[rows.length - 1]?.[4]);
     if (!Number.isFinite(last) || last <= 0) throw new Error("LATEST PRICE NOT AVAILABLE");
-    coverageInstrumentKeys[index] = String(payload.instrumentKey);
-    coverageLastPrices[index] = last;
-    setCoverageCard(index, last, "UPSTOX • 5-MIN CANDLES READY");
-    return index;
+    return { index, instrumentKey: String(payload.instrumentKey), last };
   }));
   if (!isLiveMode) { coverageRefreshInFlight = false; return; }
-  const ready = results.filter(x => x.status === "fulfilled").length;
+  let ready = 0;
   results.forEach((result, i) => {
-    if (result.status === "rejected") {
-      setCoverageCard(indexes[i], null, "DATA UNAVAILABLE • " + String(result.reason?.message || "FEED ERROR").slice(0, 48));
-      delete coverageInstrumentKeys[indexes[i]];
+    const index = indexes[i];
+    if (result.status === "fulfilled") {
+      const item = result.value;
+      coverageInstrumentKeys[index] = item.instrumentKey;
+      coverageLastPrices[index] = item.last;
+      setCoverageCard(index, item.last, "UPSTOX • 5-MIN CANDLES READY");
+      ready++;
+    } else {
+      setCoverageCard(index, null, "DATA UNAVAILABLE • " + String(result.reason?.message || "FEED ERROR").slice(0, 48));
+      delete coverageInstrumentKeys[index];
     }
   });
   $("indexCoverageStatus").textContent = ready + "/6 INDEX CANDLE FEEDS READY";
@@ -2633,8 +2638,11 @@ function startAllIndexCoverageFeeds() {
   if (coverageQuoteTimer) clearInterval(coverageQuoteTimer);
   coverageInstrumentKeys = {};
   for (const index of Object.keys(COVERAGE_INDEXES)) {
-    setCoverageCard(index, null, "FETCHING 5-MIN DATA");
+    setCoverageCard(index, null, "LOADING WITH ALL INDEXES");
   }
+  // Kick off the single six-index quote request immediately, not after the
+  // first 3-second interval or after individual candle requests finish.
+  refreshAllIndexLiveQuotes();
   refreshAllIndexCoverage();
   coverageFeedTimer = setInterval(refreshAllIndexCoverage, 5 * 60 * 1000);
   coverageQuoteTimer = setInterval(refreshAllIndexLiveQuotes, 3000);
