@@ -60,6 +60,8 @@ on:
       - "tests/worker-option-expiry.test.cjs"
       - "tests/worker-upstream-timeout.test.cjs"
       - "tests/websocket-stream.test.cjs"
+      - "tests/market-calendar.test.cjs"
+      - "tests/pwa-offline.test.cjs"
       - "tests/worker-live-smoke.mjs"
       - "scripts/inspect-official-weight-sources.mjs"
       - "scripts/prepare-nse-weights.mjs"
