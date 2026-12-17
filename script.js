@@ -89,14 +89,12 @@ let paperTradeHistory = [];
 
 function persistPaperState() {
   try {
-    if (activePaperTrade) {
-      localStorage.setItem(PAPER_STATE_KEY, JSON.stringify({
-        activePaperTrade,
-        lastPaperEntryCandleTime
-      }));
-    } else {
-      localStorage.removeItem(PAPER_STATE_KEY);
-    }
+    // Keep the last-entry candle lock even after a position closes. Otherwise a
+    // page reload could reopen the same signal candle as a duplicate paper trade.
+    localStorage.setItem(PAPER_STATE_KEY, JSON.stringify({
+      activePaperTrade: activePaperTrade || null,
+      lastPaperEntryCandleTime
+    }));
   } catch (_) {
     // Paper tracking remains in-memory if browser storage is unavailable.
   }
@@ -174,7 +172,12 @@ function restorePaperState() {
     const raw = localStorage.getItem(PAPER_STATE_KEY);
     if (!raw) return;
     const saved = JSON.parse(raw);
+    const savedLastEntryTime = Date.parse(saved?.lastPaperEntryCandleTime || "");
+    if (Number.isFinite(savedLastEntryTime) && savedLastEntryTime <= Date.now() + 30000) {
+      lastPaperEntryCandleTime = new Date(savedLastEntryTime).toISOString();
+    }
     const position = saved?.activePaperTrade;
+    if (!position) return;
     const entryTime = Date.parse(position?.entryTime || "");
     const today = new Intl.DateTimeFormat("en-CA", {
       timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit"
@@ -194,9 +197,13 @@ function restorePaperState() {
       // Keep the feed identity explicit when restoring older saved positions.
       position.index = position.index || "NIFTY";
       activePaperTrade = position;
-      lastPaperEntryCandleTime = saved.lastPaperEntryCandleTime || position.entryTime;
+      lastPaperEntryCandleTime = lastPaperEntryCandleTime ||
+        position.lastEvaluatedAt || position.entryTime;
     } else {
-      localStorage.removeItem(PAPER_STATE_KEY);
+      // Discard an invalid open position, but retain any valid entry-candle
+      // lock so a reload cannot duplicate a signal already consumed today.
+      activePaperTrade = null;
+      persistPaperState();
     }
   } catch (_) {
     try { localStorage.removeItem(PAPER_STATE_KEY); } catch (_) {}
@@ -671,6 +678,7 @@ function updateLiveAnalysis() {
         if (chainFresh && Number.isFinite(recoveryBid) && recoveryBid > 0) {
           const recovered = activePaperTrade;
           recordPaperTrade(recovered, { exitPrice: recoveryBid, reason: "SESSION_RECOVERY_EXIT", exitTime: new Date(now).toISOString() });
+          lastPaperEntryCandleTime = latest?.timestamp || activePaperTrade.lastEvaluatedAt || lastPaperEntryCandleTime;
           activePaperTrade = null;
           persistPaperState();
           $("mainEvent").textContent = "OPTION PAPER SESSION RECOVERED";
@@ -705,6 +713,7 @@ function updateLiveAnalysis() {
         }
         const recovered = { ...recoveredExit, detail: (recoveredExit.detail || "Recovered from prior session data.") + " Historical completed candles were replayed because browser monitoring was unavailable." };
         recordPaperTrade(activePaperTrade, recovered);
+        lastPaperEntryCandleTime = latest.timestamp;
         activePaperTrade = null;
         persistPaperState();
         $("mainEvent").textContent = "PAPER SESSION RECOVERED";
@@ -805,6 +814,8 @@ function updateLiveAnalysis() {
         (underlyingExit.reason === "MARKET_CLOSE" ? "MARKET_CLOSE" : "UNDERLYING_" + underlyingExit.reason);
       const closed = activePaperTrade;
       recordPaperTrade(closed, { exitPrice: exitQuote, reason, exitTime: new Date(now).toISOString() });
+      // Do not allow the same completed signal candle to open another position.
+      lastPaperEntryCandleTime = latest?.timestamp || closed.lastEvaluatedAt || lastPaperEntryCandleTime;
       const exitAlert = reason === "TARGET" || reason === "UNDERLYING_TARGET" ? "TARGET" :
         reason === "STOP_LOSS" || reason === "UNDERLYING_STOP_LOSS" ? "SL HIT" :
         reason.includes("EARLY_EXIT") ? "EARLY EXIT" : "PAPER EXIT";
