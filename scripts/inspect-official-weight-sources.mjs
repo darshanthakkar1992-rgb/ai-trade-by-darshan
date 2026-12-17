@@ -13,14 +13,35 @@ const URLS = [
   "https://www.bseindices.com/sitemap.xml"
 ];
 
+const SOURCE_FETCH_TIMEOUT_MS = 60000;
+const SOURCE_FETCH_ATTEMPTS = 2;
+
+async function fetchWithRetry(url, init = {}, timeoutMs = SOURCE_FETCH_TIMEOUT_MS) {
+  let lastError = null;
+  for (let attempt = 1; attempt <= SOURCE_FETCH_ATTEMPTS; attempt++) {
+    try {
+      return await fetch(url, {
+        ...init,
+        signal: AbortSignal.timeout(timeoutMs),
+        redirect: init.redirect || "follow"
+      });
+    } catch (error) {
+      lastError = error;
+      if (attempt < SOURCE_FETCH_ATTEMPTS) {
+        await new Promise(resolve => setTimeout(resolve, attempt * 1500));
+      }
+    }
+  }
+  throw new Error("OFFICIAL_SOURCE_FETCH_FAILED_AFTER_RETRIES: " +
+    String(lastError?.message || lastError).slice(0, 180));
+}
+
 async function fetchText(url) {
-  const response = await fetch(url, {
+  const response = await fetchWithRetry(url, {
     headers: {
       "User-Agent": "Mozilla/5.0 (compatible; AITradeByDarshan/1.0)",
       "Accept": "text/html,application/xml,text/plain,*/*"
-    },
-    signal: AbortSignal.timeout(30000),
-    redirect: "follow"
+    }
   });
   const body = await response.text();
   return { status: response.status, finalUrl: response.url, body };
@@ -99,14 +120,12 @@ async function fetchOfficialNseMembers(index) {
   };
   const url = urls[index];
   if (!url) return { available: false, reason: "NO_OFFICIAL_NSE_MEMBER_URL" };
-  const response = await fetch(url, {
+  const response = await fetchWithRetry(url, {
     headers: {
       "Accept": "text/csv,text/plain,*/*",
       "User-Agent": "Mozilla/5.0 (compatible; AITradeByDarshan/1.0)",
       "Referer": "https://www.niftyindices.com/"
-    },
-    signal: AbortSignal.timeout(30000),
-    redirect: "follow"
+    }
   });
   const text = await response.text();
   const lastModified = response.headers.get("Last-Modified");
@@ -181,14 +200,12 @@ async function inspectNse() {
   const weightHref = weightLink?.match(/href=["']([^"']+)["']/i)?.[1];
   if (weightHref) {
     const zipUrl = new URL(weightHref, page.finalUrl).href;
-    const response = await fetch(zipUrl, {
+    const response = await fetchWithRetry(zipUrl, {
       headers: {
         "User-Agent": "Mozilla/5.0 (compatible; AITradeByDarshan/1.0)",
         "Accept": "application/zip,application/octet-stream,*/*"
-      },
-      signal: AbortSignal.timeout(45000),
-      redirect: "follow"
-    });
+      }
+    }, 90000);
     const zipBuffer = await response.arrayBuffer();
     console.log("NSE WEIGHT ZIP:", JSON.stringify({
       status: response.status, finalUrl: response.url,
@@ -468,7 +485,23 @@ async function inspectBseDiscovery() {
   }
 }
 
-Promise.all([inspectNse(), inspectNseMidcapPage(), inspectBseDiscovery()]).catch(error => {
-  console.error("OFFICIAL WEIGHT SOURCE INSPECTION FAILED:", error.message);
+const inspections = [
+  ["NSE monthly-report weights", inspectNse],
+  ["NSE Midcap Select constituent source", inspectNseMidcapPage],
+  ["BSE official constituent-source discovery", inspectBseDiscovery]
+];
+
+const results = await Promise.allSettled(
+  inspections.map(async ([label, inspect]) => {
+    console.log("STARTING OFFICIAL SOURCE INSPECTION:", label);
+    await inspect();
+    console.log("COMPLETED OFFICIAL SOURCE INSPECTION:", label);
+  })
+);
+const failures = results.flatMap((result, index) => result.status === "rejected"
+  ? [{ label: inspections[index][0], error: String(result.reason?.message || result.reason) }]
+  : []);
+if (failures.length) {
+  console.error("OFFICIAL WEIGHT SOURCE INSPECTION FAILED:", JSON.stringify(failures));
   process.exitCode = 1;
-});
+}
