@@ -379,6 +379,11 @@ test("live scanner fetches the six primary 5-minute index feeds as one bounded b
   assert.match(refreshBody, /tasks\.slice\(0, INDEXES\.length\), PRIMARY_CONCURRENCY\)/);
   assert.match(refreshBody, /PRIMARY 5-MINUTE INDEX BATCH/);
   assert.match(refreshBody, /tasks\.slice\(INDEXES\.length\), CONCURRENCY/);
+  assert.ok(refreshBody.indexOf("let optionsCompleted = 0;") <
+    refreshBody.indexOf("const secondaryResults = await runPool"),
+    "option/futures/breadth validation must begin before the 54 secondary candle feeds");
+  assert.match(refreshBody, /PRIMARY 5-MINUTE FEEDS READY • STARTING VALIDATION/);
+
   assert.doesNotMatch(refreshBody, /runPool\(tasks, 1,/);
 });
 
