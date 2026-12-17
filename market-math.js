@@ -95,6 +95,109 @@
     return value;
   }
 
+  // Compare a completed 5-minute futures candle with the same time slot
+  // from recent prior sessions. This avoids waiting for 21 candles after
+  // today's open and reduces time-of-day volume bias.
+  function evaluateIntradayRelativeVolume(rawCandles, now = Date.now(), options = {}) {
+    const unavailable = (reason, extra = {}) => ({
+      available: false, volumeAvailable: false, volumeOK: false, reason, ...extra
+    });
+    if (!Array.isArray(rawCandles) || !Number.isFinite(now)) {
+      return unavailable("FUTURES_VOLUME_INPUT_INVALID");
+    }
+
+    const minimumHistory = Number.isInteger(options.minimumHistoricalSessions)
+      ? Math.max(1, options.minimumHistoricalSessions) : 3;
+    const maximumHistory = Number.isInteger(options.maximumHistoricalSessions)
+      ? Math.max(minimumHistory, options.maximumHistoricalSessions) : 5;
+    const maximumAgeMs = Number.isFinite(options.maximumAgeMs)
+      ? Math.max(5 * 60000, options.maximumAgeMs) : 10 * 60000;
+    const formatter = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Kolkata", weekday: "short", year: "numeric",
+      month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
+      hourCycle: "h23"
+    });
+    const getParts = timestamp => Object.fromEntries(
+      formatter.formatToParts(new Date(timestamp)).map(part => [part.type, part.value])
+    );
+    const nowParts = getParts(now);
+    const today = nowParts.year + "-" + nowParts.month + "-" + nowParts.day;
+    const validBars = [];
+
+    for (const row of rawCandles) {
+      const timestamp = row?.timestamp ?? row?.[0];
+      const time = Date.parse(timestamp || "");
+      const open = Number(row?.open ?? row?.[1]);
+      const high = Number(row?.high ?? row?.[2]);
+      const low = Number(row?.low ?? row?.[3]);
+      const close = Number(row?.close ?? row?.[4]);
+      const volume = Number(row?.volume ?? row?.[5]);
+      if (!Number.isFinite(time) || ![open, high, low, close, volume].every(Number.isFinite) ||
+          open <= 0 || high <= 0 || low <= 0 || close <= 0 || volume < 0 ||
+          high < Math.max(open, close) || low > Math.min(open, close) || high < low ||
+          time + 5 * 60000 > now) continue;
+
+      const parts = getParts(time);
+      const minuteOfDay = Number(parts.hour) * 60 + Number(parts.minute);
+      if (!["Mon", "Tue", "Wed", "Thu", "Fri"].includes(parts.weekday) ||
+          minuteOfDay < 555 || minuteOfDay + 5 > 930 ||
+          (minuteOfDay - 555) % 5 !== 0) continue;
+
+      validBars.push({
+        time,
+        day: parts.year + "-" + parts.month + "-" + parts.day,
+        slot: Math.floor((minuteOfDay - 555) / 5),
+        volume
+      });
+    }
+
+    validBars.sort((a, b) => a.time - b.time);
+    const todayBars = validBars.filter(bar => bar.day === today);
+    const latest = todayBars[todayBars.length - 1];
+    if (!latest) return unavailable("NO_COMPLETED_CURRENT_SESSION_VOLUME_CANDLE");
+    if (now - latest.time > maximumAgeMs) {
+      return unavailable("LATEST_COMPLETED_VOLUME_CANDLE_STALE", { latestTime: latest.time });
+    }
+    if (latest.volume <= 0) {
+      return unavailable("LATEST_COMPLETED_VOLUME_CANDLE_HAS_NO_VOLUME", { latestTime: latest.time });
+    }
+
+    // Keep one observation per prior trading session for the exact same
+    // 5-minute slot (for example, today's 09:20 bar vs prior 09:20 bars).
+    const bySession = new Map();
+    for (const bar of validBars) {
+      if (bar.day >= today || bar.slot !== latest.slot || bar.volume <= 0) continue;
+      const previous = bySession.get(bar.day);
+      if (!previous || bar.time > previous.time) bySession.set(bar.day, bar);
+    }
+    const samples = [...bySession.values()]
+      .sort((a, b) => b.time - a.time)
+      .slice(0, maximumHistory);
+    if (samples.length < minimumHistory) {
+      return unavailable("INSUFFICIENT_SAME_TIME_VOLUME_HISTORY", {
+        latestTime: latest.time, latestVolume: latest.volume,
+        historicalSamples: samples.length, requiredSamples: minimumHistory
+      });
+    }
+
+    const averageVolume = samples.reduce((sum, bar) => sum + bar.volume, 0) / samples.length;
+    if (!Number.isFinite(averageVolume) || averageVolume <= 0) {
+      return unavailable("HISTORICAL_VOLUME_BASELINE_INVALID", {
+        latestTime: latest.time, historicalSamples: samples.length
+      });
+    }
+    return {
+      available: true,
+      volumeAvailable: true,
+      volumeOK: latest.volume > averageVolume,
+      latestTime: latest.time,
+      latestVolume: latest.volume,
+      averageVolume,
+      historicalSamples: samples.length,
+      slot: latest.slot
+    };
+  }
+
   function heavyweightConfirmation(quotes) {
     if (!Array.isArray(quotes) || quotes.length !== 10) {
       return { available: false, confirmedSide: null, reason: "Need all 10 heavyweight quotes" };
@@ -358,5 +461,5 @@
     return { action: "HOLD", reason: null, exitPremium: ltp };
   }
 
-  return { ema, rsi, macd, adx, evaluateLiveSetup, evaluatePaperExit, evaluateOptionPremiumExit, selectOptionContract, heavyweightConfirmation };
+  return { ema, rsi, macd, adx, evaluateLiveSetup, evaluatePaperExit, evaluateOptionPremiumExit, selectOptionContract, heavyweightConfirmation, evaluateIntradayRelativeVolume };
 });

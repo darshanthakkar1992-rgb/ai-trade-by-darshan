@@ -2,7 +2,74 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { ema, rsi, macd, adx, evaluateLiveSetup, heavyweightConfirmation } = require("../market-math.js");
+const { ema, rsi, macd, adx, evaluateLiveSetup, heavyweightConfirmation, evaluateIntradayRelativeVolume } = require("../market-math.js");
+
+function futureVolumeBar(day, time, volume) {
+  const timestamp = new Date(day + "T" + time + ":00+05:30").toISOString();
+  return { timestamp, open: 100, high: 101, low: 99, close: 100.5, volume };
+}
+
+test("relative futures volume compares the latest completed candle with the same time slot in prior sessions", () => {
+  const now = Date.parse("2026-12-17T09:28:00+05:30");
+  const rows = [
+    futureVolumeBar("2026-12-11", "09:20", 1000),
+    futureVolumeBar("2026-12-14", "09:20", 1100),
+    futureVolumeBar("2026-12-15", "09:20", 900),
+    futureVolumeBar("2026-12-16", "09:20", 1000),
+    futureVolumeBar("2026-12-17", "09:20", 1300),
+    // The in-progress 09:25 candle must not replace the completed 09:20 bar.
+    futureVolumeBar("2026-12-17", "09:25", 9000)
+  ];
+  const result = evaluateIntradayRelativeVolume(rows, now);
+  assert.equal(result.available, true);
+  assert.equal(result.volumeAvailable, true);
+  assert.equal(result.volumeOK, true);
+  assert.equal(result.latestVolume, 1300);
+  assert.equal(result.historicalSamples, 4);
+  assert.equal(result.averageVolume, 1000);
+});
+
+test("relative futures volume rejects below-average volume without blocking valid history", () => {
+  const now = Date.parse("2026-12-17T09:28:00+05:30");
+  const rows = [
+    futureVolumeBar("2026-12-11", "09:20", 1000),
+    futureVolumeBar("2026-12-14", "09:20", 1100),
+    futureVolumeBar("2026-12-15", "09:20", 900),
+    futureVolumeBar("2026-12-16", "09:20", 1000),
+    futureVolumeBar("2026-12-17", "09:20", 800)
+  ];
+  const result = evaluateIntradayRelativeVolume(rows, now);
+  assert.equal(result.available, true);
+  assert.equal(result.volumeOK, false);
+});
+
+test("relative futures volume remains unavailable without three prior same-time sessions", () => {
+  const now = Date.parse("2026-12-17T09:28:00+05:30");
+  const rows = [
+    futureVolumeBar("2026-12-15", "09:20", 900),
+    futureVolumeBar("2026-12-16", "09:20", 1000),
+    futureVolumeBar("2026-12-17", "09:20", 1200)
+  ];
+  const result = evaluateIntradayRelativeVolume(rows, now);
+  assert.equal(result.available, false);
+  assert.equal(result.reason, "INSUFFICIENT_SAME_TIME_VOLUME_HISTORY");
+});
+
+test("relative futures volume ignores in-progress and out-of-session bars", () => {
+  const now = Date.parse("2026-12-17T09:28:00+05:30");
+  const rows = [
+    futureVolumeBar("2026-12-11", "09:20", 1000),
+    futureVolumeBar("2026-12-14", "09:20", 1100),
+    futureVolumeBar("2026-12-15", "09:20", 900),
+    futureVolumeBar("2026-12-16", "09:20", 1000),
+    futureVolumeBar("2026-12-17", "09:25", 2000),
+    futureVolumeBar("2026-12-17", "08:55", 99999),
+    futureVolumeBar("2026-12-17", "09:20", 1300)
+  ];
+  const result = evaluateIntradayRelativeVolume(rows, now);
+  assert.equal(result.available, true);
+  assert.equal(result.latestVolume, 1300);
+});
 
 test("EMA uses SMA seed and exponential smoothing", () => {
   assert.equal(ema([1, 2, 3, 4, 5], 3), 4);

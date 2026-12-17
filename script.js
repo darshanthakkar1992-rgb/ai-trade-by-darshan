@@ -414,7 +414,7 @@ function futureVolumeMetrics() {
     return { vwap: null, volumeAvailable: false, volumeOK: false, basis: null, status: "FUTURES / SPOT TIME MISMATCH" };
   }
 
-  // Use an exact common 5-minute candle for the Futures-minus-Spot basis.
+  // Use an exact common completed 5-minute candle for the Futures-minus-Spot basis.
   const spotByTime = new Map(candles
     .filter(row => row.timestamp && Number.isFinite(Date.parse(row.timestamp)))
     .map(row => [Date.parse(row.timestamp), row]));
@@ -422,8 +422,6 @@ function futureVolumeMetrics() {
   let commonSpot = null;
   for (let i = futureCandles.length - 1; i >= 0; i--) {
     const candidateTime = Date.parse(futureCandles[i].timestamp);
-    // Use the latest completed common candle for basis conversion, not two
-    // asynchronous in-progress bars whose closes may be sampled at different moments.
     if (marketOpen && candidateTime >= activeBucketTime) continue;
     const match = spotByTime.get(candidateTime);
     if (match) {
@@ -438,8 +436,8 @@ function futureVolumeMetrics() {
     return { vwap: null, volumeAvailable: false, volumeOK: false, basis: null, status: "NO MATCHING SPOT / FUTURES CANDLE" };
   }
 
-  // Convert Futures VWAP to a comparable Spot reference using the exact
-  // same 5-minute candle's Futures-minus-Spot basis.
+  // The VWAP remains today's cumulative futures VWAP, converted to a
+  // comparable spot reference using the exact common candle's basis.
   const basis = commonFuture.close - commonSpot.close;
   const sessionDate = String(latestFuture.timestamp).slice(0, 10);
   const sessionRows = futureCandles.filter(row =>
@@ -457,24 +455,17 @@ function futureVolumeMetrics() {
     }
   }
 
-  const sessionCandles = futureCandles.filter(row => String(row.timestamp || "").slice(0, 10) === sessionDate);
-  // Compare a completed 5-minute candle with the prior 20 completed candles.
-  // Comparing an in-progress candle against full candles biases volume downward.
-  const completedSessionCandles = marketOpen
-    ? sessionCandles.filter(row => Date.parse(row.timestamp) < activeBucketTime)
-    : sessionCandles;
-  const last21 = completedSessionCandles.slice(-21);
-  const volumeAvailable = last21.length === 21 && last21.every(row => Number(row.volume) > 0);
-  const previous20 = volumeAvailable ? last21.slice(0, 20).map(row => Number(row.volume)) : [];
-  const averageVolume = previous20.length
-    ? previous20.reduce((sum, value) => sum + value, 0) / previous20.length
-    : null;
-  const latestCompletedVolume = volumeAvailable ? Number(last21[20].volume) : 0;
+  // Relative volume compares today's latest completed 5-minute candle with
+  // the same time slot in up to five prior sessions, reducing intraday
+  // time-of-day bias. At least three prior sessions are mandatory.
+  const relativeVolume = MarketMath.evaluateIntradayRelativeVolume(futureCandles, Date.now());
 
   return {
     vwap: totalVolume > 0 ? (pv / totalVolume) - basis : null,
-    volumeAvailable,
-    volumeOK: volumeAvailable && latestCompletedVolume > averageVolume,
+    volumeAvailable: relativeVolume.available === true,
+    volumeOK: relativeVolume.available === true && relativeVolume.volumeOK === true,
+    volumeBaseline: relativeVolume.averageVolume ?? null,
+    volumeSamples: relativeVolume.historicalSamples || 0,
     basis,
     status: totalVolume > 0 ? "LIVE FUTURES VOLUME" : "VWAP NOT AVAILABLE"
   };
