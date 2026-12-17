@@ -350,3 +350,18 @@ test("browser alert control clearly states app-closed push is not configured", (
   assert.ok(!body.includes('state.textContent = alertsEnabled ? "ON" : "OFF"'));
   assert.doesNotMatch(script, /navigator\.serviceWorker\.ready\.then[\s\S]{0,800}pushManager/);
 });
+
+
+test("a selected-index Futures refresh is queued instead of dropped while the previous index request is in flight", () => {
+  assert.ok(script.includes("let futureCandleRefreshPending = false"));
+  const start = script.indexOf("async function refreshSelectedIndexFutureCandles()");
+  const end = script.indexOf("async function refreshHeavyweights()", start);
+  const body = script.slice(start, end);
+  assert.ok(body.includes("if (futureCandleInFlight)"));
+  assert.ok(body.includes("futureCandleRefreshPending = true"));
+  assert.ok(body.includes("queueMicrotask(() => refreshSelectedIndexFutureCandles())"));
+  const changeStart = script.indexOf("function changeIndex(value)");
+  const changeEnd = script.indexOf("/* BUTTONS */", changeStart);
+  const changeBody = script.slice(changeStart, changeEnd);
+  assert.ok(changeBody.includes("futureCandleRefreshPending = false"));
+});
