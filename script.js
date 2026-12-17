@@ -48,6 +48,7 @@ let liveQuoteInFlight = false;
 let liveRefreshPending = false;
 let liveWs = null;
 let liveWsReconnectTimer = null;
+let liveWsAuthInFlight = false;
 let liveWsConnected = false;
 let liveWsRetryDelay = 3000;
 let liveIndexInstrumentKey = null;
@@ -2317,9 +2318,12 @@ async function connectUpstoxWebSocket() {
       : "UPSTOX STATUS UNKNOWN • WEBSOCKET PAUSED";
     return;
   }
-  // The reconnect timer owns the next attempt; ignore overlapping poll triggers.
-  if (liveWsReconnectTimer) return;
+  // One authorization/connection attempt at a time. Candle refresh and
+  // the quote watchdog can both request a socket; without this guard, a slow
+  // authorize response can create duplicate one-time URLs and sockets.
+  if (liveWsReconnectTimer || liveWsAuthInFlight) return;
   if (liveWs && (liveWs.readyState === WebSocket.OPEN || liveWs.readyState === WebSocket.CONNECTING)) return;
+  liveWsAuthInFlight = true;
   try {
     $("liveConnectionState").textContent = "AUTHORIZING WEBSOCKET";
     const response = await fetch(LIVE_API + "/api/market-feed/authorize", liveRequestOptions(12000));
@@ -2443,6 +2447,8 @@ async function connectUpstoxWebSocket() {
       connectUpstoxWebSocket();
     }, liveWsRetryDelay);
     liveWsRetryDelay = Math.min(liveWsRetryDelay * 2, 30000);
+  } finally {
+    liveWsAuthInFlight = false;
   }
 }
 
