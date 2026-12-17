@@ -217,3 +217,48 @@ test("session high and low remain unavailable instead of using a partial lower-t
   assert.match(body, /highLowCandles\.length\s*\?\s*money/);
   assert.match(body, /highLowCandles\.length\s*\?\s*money[\s\S]*?: "--"/);
 });
+
+
+test("stale spot candles cannot be treated as live when exchange is open", () => {
+  assert.ok(script.includes("function validateLatestCandleFreshness(rows, interval"));
+  const start = script.indexOf("async function refreshLiveCandles()");
+  const end = script.indexOf("// WebSocket V3 supplies", start);
+  const body = script.slice(start, end);
+  assert.ok(body.includes("isIndianMarketSession() && !validateLatestCandleFreshness(unique, selectedInterval).valid"));
+  assert.ok(body.includes("LATEST \" + selectedIndex + \" \" + selectedInterval + \"-MIN CANDLE STALE"));
+});
+
+test("live market-data requests have explicit abort timeouts", () => {
+  assert.ok(script.includes("function liveRequestOptions(timeoutMs = 15000)"));
+  assert.ok(script.includes("AbortSignal.timeout(timeoutMs)"));
+  assert.ok(script.includes("liveRequestOptions(18000)"));
+});
+
+test("unfinished futures candles are excluded from cumulative VWAP", () => {
+  const start = script.indexOf("function futureVolumeMetrics()");
+  const end = script.indexOf("function indicators(", start);
+  const body = script.slice(start, end);
+  assert.ok(body.includes("!marketOpen || rowTime < activeBucketTime"));
+});
+
+test("non-5-minute chart bias is descriptive and cannot enable the primary signal engine", () => {
+  const start = script.indexOf("function updateMarket(x)");
+  const end = script.indexOf("function showNoLiveData()", start);
+  const body = script.slice(start, end);
+  assert.ok(body.includes("timeframeMinutes !== 5 || Number.isFinite(bias.vwap)"));
+  assert.ok(body.includes("timeframeMinutes !== 5 || liveClose > bias.vwap"));
+  const signalStart = script.indexOf("function updateLiveAnalysis()");
+  const signalEnd = script.indexOf("// The live strategy only accepts", signalStart);
+  const signalBody = script.slice(signalStart, signalEnd > signalStart ? signalEnd : signalStart + 1500);
+  assert.ok(signalBody.includes('indexName !== "NIFTY" || timeframeMinutes !== 5'));
+});
+
+test("option paper exits require a fresh verified exchange state", () => {
+  const start = script.indexOf("// Option paper positions are evaluated on the option's bid quote");
+  const end = script.indexOf("// Monitor an existing paper position", start);
+  const body = script.slice(start, end);
+  assert.ok(body.indexOf("if (!hasFreshUpstoxMarketStatus())") >= 0);
+  assert.ok(body.indexOf("if (upstoxMarketStatus.open === false)") >
+    body.indexOf("if (!hasFreshUpstoxMarketStatus())"));
+  assert.ok(body.includes("finalCompletedSessionCandle"));
+});
