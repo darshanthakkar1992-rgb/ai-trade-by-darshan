@@ -48,6 +48,8 @@ let liveQuoteInFlight = false;
 let liveRefreshPending = false;
 let liveWs = null;
 let liveWsReconnectTimer = null;
+let liveWsHandshakeTimer = null;
+let liveWsConnectStartedAt = 0;
 let liveWsAuthInFlight = false;
 let liveWsConnected = false;
 let liveWsRetryDelay = 3000;
@@ -2366,10 +2368,23 @@ async function connectUpstoxWebSocket() {
     const socket = new WebSocket(relayUrl.toString());
     socket.binaryType = "arraybuffer";
     liveWs = socket;
+    liveWsConnectStartedAt = Date.now();
+    if (liveWsHandshakeTimer) clearTimeout(liveWsHandshakeTimer);
+    const handshakeTimer = setTimeout(() => {
+      if (liveWsHandshakeTimer === handshakeTimer) liveWsHandshakeTimer = null;
+      if (socket !== liveWs || socket.readyState !== WebSocket.CONNECTING) return;
+      $("liveConnectionState").textContent = "WEBSOCKET HANDSHAKE TIMEOUT • RECONNECTING";
+      $("mainDetail").textContent = "Browser-to-server WebSocket did not complete its handshake within 20 seconds. Closing the stuck connection so the automatic reconnect can create a fresh six-index stream.";
+      try { socket.close(4001, "BROWSER_HANDSHAKE_TIMEOUT"); } catch (_) {}
+    }, 20000);
+    liveWsHandshakeTimer = handshakeTimer;
     liveWsInstrumentKey = instrumentKey;
     liveWsIndex = selectedIndex;
     socket.onopen = () => {
       if (socket !== liveWs || !isLiveMode) return;
+      if (liveWsHandshakeTimer) clearTimeout(liveWsHandshakeTimer);
+      liveWsHandshakeTimer = null;
+      liveWsConnectStartedAt = 0;
       liveWsConnected = true;
       lastWsTickAt = 0;
       lastAnyIndexTickAt = 0;
@@ -2470,6 +2485,9 @@ async function connectUpstoxWebSocket() {
     };
     socket.onclose = event => {
       if (socket !== liveWs) return;
+      if (liveWsHandshakeTimer) clearTimeout(liveWsHandshakeTimer);
+      liveWsHandshakeTimer = null;
+      liveWsConnectStartedAt = 0;
       liveWsConnected = false;
       liveWs = null;
       liveWsInstrumentKey = null;
@@ -3640,8 +3658,8 @@ async function resumeLiveFeedsAfterTabReturn(source = "tab-return") {
       socketState === WebSocket.CLOSED ||
       socketState === WebSocket.CLOSING ||
       (activityAt > 0 && now - activityAt > 20000) ||
-      (socketState === WebSocket.CONNECTING && lastWsConnectionAt > 0 &&
-        now - lastWsConnectionAt > 20000)
+      (socketState === WebSocket.CONNECTING && liveWsConnectStartedAt > 0 &&
+        now - liveWsConnectStartedAt > 20000)
     );
 
     if (staleSocket) {
@@ -3659,6 +3677,11 @@ async function resumeLiveFeedsAfterTabReturn(source = "tab-return") {
         clearTimeout(liveWsReconnectTimer);
         liveWsReconnectTimer = null;
       }
+      if (liveWsHandshakeTimer) {
+        clearTimeout(liveWsHandshakeTimer);
+        liveWsHandshakeTimer = null;
+      }
+      liveWsConnectStartedAt = 0;
       try { socket.close(4000, "BACKGROUND_TAB_RESUME"); } catch (_) {}
       $("liveConnectionState").textContent = "TAB RESUMED • RECONNECTING LIVE FEED";
     } else {
