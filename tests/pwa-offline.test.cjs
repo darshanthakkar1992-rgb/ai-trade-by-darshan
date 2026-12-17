@@ -12,7 +12,7 @@ const swSource = fs.readFileSync("sw.js", "utf8");
 function cachedFilesFromSource(source = swSource) {
   const match = source.match(/const FILES_TO_CACHE = \[([\s\S]*?)\];/);
   assert.ok(match, "service worker must declare its precache list");
-  return Function('"use strict"; return [' + match[1] + '];')();
+  return JSON.parse("[" + match[1] + "]");
 }
 
 function createHarness(fetchImpl) {
