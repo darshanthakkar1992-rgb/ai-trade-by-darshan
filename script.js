@@ -464,9 +464,12 @@ function futureVolumeMetrics() {
   // comparable spot reference using the exact common candle's basis.
   const basis = commonFuture.close - commonSpot.close;
   const sessionDate = String(latestFuture.timestamp).slice(0, 10);
-  const sessionRows = futureCandles.filter(row =>
-    String(row.timestamp || "").slice(0, 10) === sessionDate && Number(row.volume) > 0
-  );
+  const sessionRows = futureCandles.filter(row => {
+    const rowTime = Date.parse(row.timestamp || "");
+    return String(row.timestamp || "").slice(0, 10) === sessionDate &&
+      Number(row.volume) > 0 && Number.isFinite(rowTime) &&
+      (!marketOpen || rowTime < activeBucketTime);
+  });
 
   let pv = 0;
   let totalVolume = 0;
