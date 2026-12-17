@@ -37,6 +37,24 @@ function previousCashBarStart(timestamp) {
   }
   return candidate;
 }
+function make240mCashCandles(count = 59) {
+  const timestamps = [];
+  let cursor = Date.parse("2026-12-16T09:15:00+05:30");
+  const weekdayFormatter = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Kolkata", weekday: "short"
+  });
+  while (timestamps.length < count) {
+    const weekday = weekdayFormatter.format(new Date(cursor));
+    if (!["Sat", "Sun"].includes(weekday)) timestamps.push(cursor);
+    cursor -= 24 * 60 * 60 * 1000;
+  }
+  timestamps.reverse();
+  return timestamps.map((timestamp, index) => {
+    const close = 100 + index * 0.02;
+    return [new Date(timestamp).toISOString(), close - 0.01, close + 0.05, close - 0.05, close, 1000, 0];
+  });
+}
+
 function makeCandles(lastAgeMinutes = 5) {
   const times = [FIXED_NOW - lastAgeMinutes * 60000];
   while (times.length < 80) times.push(previousCashBarStart(times[times.length - 1]));
@@ -46,6 +64,19 @@ function makeCandles(lastAgeMinutes = 5) {
     return [new Date(timestamp).toISOString(), close - 0.01, close + 0.05, close - 0.05, close, 1000, 0];
   });
 }
+
+const fourHourNow = Date.parse("2026-12-16T16:00:00+05:30");
+const fourHour59 = globalThis.MultiIndexScanner.analyzeCandles(
+  make240mCashCandles(59), 240, { now: fourHourNow }
+);
+assert.equal(fourHour59.count, 59);
+assert.equal(fourHour59.bias, "BULLISH BIAS",
+  "59 completed cash-session 240m candles are enough to calculate EMA50, RSI14, MACD and ADX14");
+const fourHour49 = globalThis.MultiIndexScanner.analyzeCandles(
+  make240mCashCandles(49), 240, { now: fourHourNow }
+);
+assert.equal(fourHour49.bias, "DATA NOT READY",
+  "240m data must still be blocked below the 50-bar EMA warm-up");
 
 const fresh = globalThis.MultiIndexScanner.analyzeCandles(makeCandles(5), 5, { now: FIXED_NOW });
 assert.equal(fresh.bias, "BULLISH BIAS");
@@ -240,6 +271,20 @@ test("historical scanner mode is exported, refreshes on a separate cadence, and 
   assert.doesNotMatch(scanner.refreshHistorical.toString(), /fetchOptionStatus|fetchFutureConfirmation|fetchBreadth/);
 });
 
+
+test("live scanner skips overlapping refresh ticks instead of queuing an immediate second full scan", () => {
+  const refreshStart = scannerSource.indexOf("async function refresh()");
+  const refreshEnd = scannerSource.indexOf("async function refreshHistorical()", refreshStart);
+  assert.ok(refreshStart >= 0 && refreshEnd > refreshStart);
+  const refreshBody = scannerSource.slice(refreshStart, refreshEnd);
+  assert.match(refreshBody, /if \(running\) return;/);
+  assert.doesNotMatch(refreshBody, /liveRefreshPending/);
+  assert.doesNotMatch(scannerSource, /liveRefreshPending/);
+  const startStart = scannerSource.indexOf("function start()");
+  const startEnd = scannerSource.indexOf("function startHistorical()", startStart);
+  assert.ok(startStart >= 0 && startEnd > startStart);
+  assert.match(scannerSource.slice(startStart, startEnd), /setInterval\(refresh, REFRESH_MS\)/);
+});
 
 test("cash-session filter includes the final complete candle and rejects after-close candles", () => {
   const scanner = globalThis.MultiIndexScanner;
