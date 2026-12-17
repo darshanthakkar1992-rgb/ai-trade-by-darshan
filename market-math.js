@@ -447,6 +447,32 @@
       expiriesCompared: [...new Set(candidates.map(item => item.expiry))] };
   }
 
+  function calculateOptionLotPnl(entryPremium, exitPremium, lotSize, lots = 1) {
+    const entry = Number(entryPremium);
+    const exit = Number(exitPremium);
+    const lot = Number(lotSize);
+    const count = Number(lots);
+    if (![entry, exit, lot, count].every(Number.isFinite) ||
+        entry <= 0 || exit <= 0 || !Number.isInteger(lot) || lot <= 0 ||
+        !Number.isInteger(count) || count <= 0) {
+      return { available: false, reason: "OFFICIAL_LOT_PNL_INPUT_INVALID" };
+    }
+    const quantity = lot * count;
+    const entryValue = entry * quantity;
+    const exitValue = exit * quantity;
+    const grossPnl = (exit - entry) * quantity;
+    if (![quantity, entryValue, exitValue, grossPnl].every(Number.isFinite) ||
+        !Number.isSafeInteger(quantity)) {
+      return { available: false, reason: "OPTION_LOT_PNL_OUT_OF_RANGE" };
+    }
+    return {
+      available: true, lotSize: lot, lots: count, quantity,
+      entryPremium: entry, exitPremium: exit,
+      entryValue, exitValue, grossPnl,
+      chargesIncluded: false
+    };
+  }
+
   function evaluateOptionPremiumExit(position, premium, options = {}) {
     const entry = Number(position?.entryPremium);
     const target = Number(position?.targetPremium);
@@ -464,5 +490,5 @@
     return { action: "HOLD", reason: null, exitPremium: ltp };
   }
 
-  return { ema, rsi, macd, adx, evaluateLiveSetup, evaluatePaperExit, evaluateOptionPremiumExit, selectOptionContract, heavyweightConfirmation, evaluateIntradayRelativeVolume };
+  return { ema, rsi, macd, adx, evaluateLiveSetup, evaluatePaperExit, evaluateOptionPremiumExit, calculateOptionLotPnl, selectOptionContract, heavyweightConfirmation, evaluateIntradayRelativeVolume };
 });
