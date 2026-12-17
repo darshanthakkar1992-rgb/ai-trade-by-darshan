@@ -24,9 +24,10 @@ test("V3 feed decoder maps each subscribed index key to its own fresh LTPC price
   assert.match(script, /fullFeed\?\.indexFF\?\.ltpc/);
 });
 
-test("WebSocket watchdog waits for stale stream activity and records close diagnostics", () => {
-  assert.ok(script.includes("const lastValidActivity = lastWsTickAt || lastWsConnectionAt"));
-  assert.ok(!script.includes("Math.max(lastWsTickAt, lastWsMessageAt)"));
+test("shared WebSocket watchdog uses valid activity from any subscribed index", () => {
+  assert.ok(script.includes("const lastValidActivity = lastAnyIndexTickAt || lastWsConnectionAt"));
+  assert.ok(script.includes("let lastAnyIndexTickAt = 0;"));
+  assert.match(script, /lastAnyIndexTickAt = Date\.now\(\)/);
   assert.match(script, /socket\.onclose = event =>/);
   assert.match(script, /event\?\.code/);
   assert.match(script, /messages received /);
@@ -126,15 +127,19 @@ test("WebSocket ticks cannot overwrite a different selected index", () => {
   assert.match(tickBody, /currentSelectedCandleBucket\(now, timeframeMinutes\)/);
 });
 
-test("WebSocket authorization, message handling and reconnects remain bound to selected index/instrument", () => {
+test("one stable V3 WebSocket streams all six indexes without depending on chart selection", () => {
   const start = script.indexOf("async function connectUpstoxWebSocket(");
-  const end = script.indexOf("async function refreshLiveCandles(", start);
+  const end = script.indexOf("async function refreshSelectedIndexOverviewCandles", start);
   const body = script.slice(start, end);
-  assert.match(body, /indexName !== selectedIndex/);
-  assert.match(body, /liveIndexInstrumentKey !== instrumentKey/);
-  assert.match(body, /liveWsInstrumentKey = instrumentKey/);
-  assert.match(body, /liveWsIndex = selectedIndex/);
-  assert.match(body, /liveWs\.close\(\)/);
+  assert.match(body, /const activeIndex = indexName/);
+  assert.match(body, /for \(const \[index, key\] of Object\.entries\(coverageInstrumentKeys\)\)/);
+  assert.match(body, /lastAnyIndexTickAt = Date\.now\(\)/);
+  assert.match(body, /No fresh LTPC tick received from any subscribed index/);
+  const messageStart = body.indexOf("socket.onmessage");
+  const messageEnd = body.indexOf("socket.onerror", messageStart);
+  const messageBody = body.slice(messageStart, messageEnd);
+  assert.doesNotMatch(messageBody, /indexName !== selectedIndex/);
+  assert.doesNotMatch(messageBody, /liveIndexInstrumentKey !== instrumentKey/);
 });
 
 test("selected-index candle refresh updates its own headline price and indicators", () => {
@@ -179,14 +184,17 @@ test("all six index coverage cards select the main chart and stay in sync with t
   assert.match(script, /changeIndex\(card\.dataset\.chartIndex\)/);
 });
 
-test("changing index clears the previous index price and NIFTY WebSocket state", () => {
+test("changing index reloads chart context but preserves the shared six-index WebSocket", () => {
   const start = script.indexOf("function changeIndex(value)");
   const end = script.indexOf("/* BUTTONS */", start);
   const body = script.slice(start, end);
   assert.ok(body.includes('$("indexPrice").textContent = "--"'));
   assert.match(body, /stopIntradayLivePolling\(\)/);
-  assert.match(body, /liveWs = null/);
+  assert.match(body, /shared six-index WebSocket/);
   assert.match(body, /lastWsTickAt = 0/);
+  assert.doesNotMatch(body, /liveWs = null/);
+  assert.doesNotMatch(body, /oldSocket\.close/);
+  assert.doesNotMatch(body, /lastWsMessageAt = 0/);
 });
 
 
@@ -528,4 +536,21 @@ test("six-index live stream uses lightweight LTPC mode instead of unnecessary fu
   const sendStart = worker.indexOf("sendSubscription(keys)");
   const sendEnd = worker.indexOf("async ensureUpstream", sendStart);
   assert.match(worker.slice(sendStart, sendEnd), /mode: "ltpc"/);
+});
+
+
+test("all selected index cards receive the same live tick label, not a NIFTY-only special case", () => {
+  const start = script.indexOf("function updateFromWebSocketTick(");
+  const end = script.indexOf("async function connectUpstoxWebSocket(", start);
+  const body = script.slice(start, end);
+  assert.match(body, /setCoverageCard\(feedIndex, ltp, "WEBSOCKET V3 • LIVE TICK"\)/);
+  assert.doesNotMatch(body, /feedIndex === "NIFTY"/);
+});
+
+test("selected instrument changes reuse an already-open multi-index socket", () => {
+  const start = script.indexOf("function changeIndex(value)");
+  const end = script.indexOf("/* BUTTONS */", start);
+  const body = script.slice(start, end);
+  assert.match(body, /subscribeAvailableIndexFeeds\(liveWs\)/);
+  assert.match(script, /if \(!liveWs \|\| liveWs\.readyState === WebSocket\.CLOSED\) connectUpstoxWebSocket\(\)/);
 });
