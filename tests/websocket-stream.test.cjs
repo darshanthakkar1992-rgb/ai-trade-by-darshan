@@ -365,3 +365,15 @@ test("a selected-index Futures refresh is queued instead of dropped while the pr
   const changeBody = script.slice(changeStart, changeEnd);
   assert.ok(changeBody.includes("futureCandleRefreshPending = false"));
 });
+
+
+test("changing chart timeframe immediately refreshes or clears selected-index Futures status", () => {
+  const start = script.indexOf("function changeTimeframe(value)");
+  const end = script.indexOf("/* INDEX CHANGE */", start);
+  const body = script.slice(start, end);
+  assert.ok(body.includes("refreshSelectedIndexFutureCandles()"));
+  const futureStart = script.indexOf("async function refreshSelectedIndexFutureCandles()");
+  const futureEnd = script.indexOf("async function refreshHeavyweights()", futureStart);
+  const futureBody = script.slice(futureStart, futureEnd);
+  assert.ok(futureBody.includes('futureFeedError = "SELECT 5-MIN FOR FUTURES VWAP"'));
+});
