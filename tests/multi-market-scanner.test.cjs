@@ -397,3 +397,12 @@ test("historical scanner also batches all six primary 5-minute index feeds", () 
   assert.match(refreshBody, /tasks\.slice\(INDEXES\.length\), CONCURRENCY/);
   assert.doesNotMatch(refreshBody, /runPool\(tasks, 1,/);
 });
+
+
+test("live startup avoids a duplicate chart-candle request after market status confirms open", () => {
+  const appSource = fs.readFileSync("script.js", "utf8");
+  assert.match(appSource, /if \(!wasOpen && !liveRefreshInFlight && \(!candles\.length \|\| !liveConnected\)\)\s*\{\s*refreshLiveCandles\(\);\s*\}/);
+  const startup = appSource.slice(appSource.indexOf("function switchToLive()"), appSource.indexOf("/* TIMEFRAME */"));
+  assert.match(startup, /refreshLiveCandles\(\);/);
+  assert.match(startup, /refreshUpstoxMarketStatus\(\);/);
+});
