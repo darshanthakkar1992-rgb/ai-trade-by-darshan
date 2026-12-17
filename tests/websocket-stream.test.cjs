@@ -18,7 +18,7 @@ test("Upstox V3 subscription batches all resolved official index instrument keys
 test("V3 feed decoder maps each subscribed index key to its own fresh LTPC price", () => {
   assert.match(script, /for \(const \[index, key\] of Object\.entries\(coverageInstrumentKeys\)\)/);
   assert.match(script, /feeds\[key\]/);
-  assert.match(script, /UPSTOX • LIVE WEBSOCKET/);
+  assert.match(script, /WEBSOCKET V3 • LIVE TICK/);
   assert.doesNotMatch(script, /feeds\["NSE_INDEX\|Nifty 50"\]/);
   assert.match(script, /feed\?\.ltpc/);
   assert.match(script, /fullFeed\?\.indexFF\?\.ltpc/);
