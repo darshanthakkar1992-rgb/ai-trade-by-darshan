@@ -2343,16 +2343,14 @@ async function connectUpstoxWebSocket() {
   if (liveWs && (liveWs.readyState === WebSocket.OPEN || liveWs.readyState === WebSocket.CONNECTING)) return;
   liveWsAuthInFlight = true;
   try {
-    $("liveConnectionState").textContent = "AUTHORIZING WEBSOCKET";
-    const response = await fetch(LIVE_API + "/api/market-feed/authorize", liveRequestOptions(12000));
-    const auth = await response.json().catch(() => ({}));
-    if (!response.ok || !auth.ok || typeof auth.authorizedRedirectUri !== "string") {
-      throw new Error(auth.error || "WebSocket authorization failed");
-    }
-    // The selected index/instrument can change while authorization is pending.
+    $("liveConnectionState").textContent = "CONNECTING SERVER-SIDE MARKET FEED";
+    // The signed-in Worker validates the session. The Durable Object holds the
+    // Upstox socket server-side; no access token or one-time Upstox URL reaches this tab.
     if (!isLiveMode || indexName !== selectedIndex ||
         liveIndexInstrumentOwner !== selectedIndex || liveIndexInstrumentKey !== instrumentKey) return;
-    const socket = new WebSocket(auth.authorizedRedirectUri);
+    const relayUrl = new URL(LIVE_API + "/api/market-feed/socket");
+    relayUrl.protocol = relayUrl.protocol === "https:" ? "wss:" : "ws:";
+    const socket = new WebSocket(relayUrl.toString());
     socket.binaryType = "arraybuffer";
     liveWs = socket;
     liveWsInstrumentKey = instrumentKey;
@@ -2466,7 +2464,7 @@ async function connectUpstoxWebSocket() {
         " • reason " + (closeReason || "not supplied") +
         " • messages received " + wsMessageCount +
         " • last feed key " + (wsLastFeedKey || "--") +
-        ". Requesting a fresh one-time Upstox authorization URL before reconnecting.";
+        ". Requesting a fresh authenticated server-side feed connection.";
       if (liveWsReconnectTimer) clearTimeout(liveWsReconnectTimer);
       liveWsReconnectTimer = setTimeout(() => {
         liveWsReconnectTimer = null;
@@ -2478,7 +2476,7 @@ async function connectUpstoxWebSocket() {
     if (!isLiveMode || indexName !== selectedIndex) return;
     liveWsConnected = false;
     $("liveConnectionState").textContent = "WEBSOCKET AUTH ERROR • RETRYING";
-    $("mainDetail").textContent = "Upstox WebSocket authorization/connection failed: " + String(error?.message || error).slice(0, 180);
+    $("mainDetail").textContent = "Server-side market-feed connection failed: " + String(error?.message || error).slice(0, 180);
     if (liveWsReconnectTimer) clearTimeout(liveWsReconnectTimer);
     liveWsReconnectTimer = setTimeout(() => {
       liveWsReconnectTimer = null;
