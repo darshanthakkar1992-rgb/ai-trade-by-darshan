@@ -2578,7 +2578,7 @@ function subscribeAvailableIndexFeeds(socket = liveWs) {
   const subscription = {
     guid: "ai-trade-darshan-" + Date.now(),
     method: "sub",
-    data: { mode: "full", instrumentKeys: missing }
+    data: { mode: "ltpc", instrumentKeys: missing }
   };
   socket.send(new TextEncoder().encode(JSON.stringify(subscription)));
   for (const key of missing) liveWsSubscribedKeys.add(key);
