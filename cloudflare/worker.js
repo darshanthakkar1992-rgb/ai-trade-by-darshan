@@ -624,6 +624,8 @@ export class LoginRateLimiter {
 // Server-side Upstox V3 relay. The browser connects only to this authenticated
 // Worker endpoint; the Upstox access token and one-time redirect URL stay server-side.
 // The upstream socket is kept only while at least one signed-in dashboard is connected.
+const MARKET_FEED_SESSION_LEASE_MS = 8 * 60 * 60 * 1000;
+
 export class MarketFeedRelay {
   constructor(state, env) {
     this.state = state;
@@ -633,12 +635,18 @@ export class MarketFeedRelay {
     this.instrumentKeys = [];
     this.subscribedKeys = new Set();
     this.keysLoaded = false;
+    this.feedLeaseUntil = 0;
+    this.upstreamConnectedAt = 0;
   }
 
   async loadKeys() {
     if (this.keysLoaded) return;
-    const stored = await this.state.storage.get("instrumentKeys");
+    const [stored, savedLease] = await Promise.all([
+      this.state.storage.get("instrumentKeys"),
+      this.state.storage.get("feedLeaseUntil")
+    ]);
     this.instrumentKeys = Array.isArray(stored) ? stored : [];
+    this.feedLeaseUntil = Number(savedLease) || 0;
     this.keysLoaded = true;
   }
 
@@ -680,7 +688,9 @@ export class MarketFeedRelay {
       const merged = [...new Set([...this.instrumentKeys, ...incoming])];
       if (merged.length > 6) return;
       this.instrumentKeys = merged;
+      this.feedLeaseUntil = Date.now() + MARKET_FEED_SESSION_LEASE_MS;
       await this.state.storage.put("instrumentKeys", merged);
+      await this.state.storage.put("feedLeaseUntil", this.feedLeaseUntil);
       await this.ensureUpstream();
       this.sendSubscription(incoming);
     } catch {
@@ -688,16 +698,25 @@ export class MarketFeedRelay {
     }
   }
 
-  async webSocketClose() {
-    if (this.state.getWebSockets().length === 0) {
-      await this.state.storage.setAlarm(Date.now() + 60000);
+  async scheduleFeedMaintenance() {
+    if (this.feedLeaseUntil > Date.now() && this.instrumentKeys.length) {
+      // Keep the server-side Upstox intake alive after a browser tab disconnects.
+      // Recycle before Cloudflare's 15-minute outbound-WebSocket keepalive window.
+      const recycleAt = this.upstreamConnectedAt
+        ? this.upstreamConnectedAt + 14 * 60 * 1000
+        : Date.now() + 10000;
+      await this.state.storage.setAlarm(Math.max(Date.now() + 1000, recycleAt));
+      return;
     }
+    await this.state.storage.setAlarm(Date.now() + 60000);
+  }
+
+  async webSocketClose() {
+    if (this.state.getWebSockets().length === 0) await this.scheduleFeedMaintenance();
   }
 
   async webSocketError() {
-    if (this.state.getWebSockets().length === 0) {
-      await this.state.storage.setAlarm(Date.now() + 60000);
-    }
+    if (this.state.getWebSockets().length === 0) await this.scheduleFeedMaintenance();
   }
 
   sendSubscription(keys) {
@@ -723,7 +742,8 @@ export class MarketFeedRelay {
     if (this.upstreamSocket &&
         (this.upstreamSocket.readyState === WebSocket.OPEN ||
          this.upstreamSocket.readyState === WebSocket.CONNECTING)) return;
-    if (!this.instrumentKeys.length || this.state.getWebSockets().length === 0) return;
+    if (!this.instrumentKeys.length) return;
+    if (this.state.getWebSockets().length === 0 && this.feedLeaseUntil <= Date.now()) return;
 
     this.connecting = (async () => {
       if (!this.env.UPSTOX_ACCESS_TOKEN) throw new Error("UPSTOX_TOKEN_NOT_CONFIGURED");
@@ -749,9 +769,10 @@ export class MarketFeedRelay {
 
       upstream.addEventListener("open", async () => {
         if (this.upstreamSocket !== upstream) return;
+        this.upstreamConnectedAt = Date.now();
         this.sendSubscription(this.instrumentKeys);
         // Recycle before the 15-minute outbound-connection keepalive window ends.
-        await this.state.storage.setAlarm(Date.now() + 14 * 60 * 1000);
+        await this.state.storage.setAlarm(this.upstreamConnectedAt + 14 * 60 * 1000);
       });
       upstream.addEventListener("message", event => {
         if (this.upstreamSocket !== upstream) return;
@@ -768,8 +789,10 @@ export class MarketFeedRelay {
         if (this.upstreamSocket !== upstream) return;
         this.upstreamSocket = null;
         this.subscribedKeys.clear();
-        if (this.state.getWebSockets().length) {
+        if (this.state.getWebSockets().length || this.feedLeaseUntil > Date.now()) {
           await this.state.storage.setAlarm(Date.now() + 10000);
+        } else {
+          await this.state.storage.setAlarm(Date.now() + 60000);
         }
       });
       upstream.addEventListener("error", () => {
@@ -793,15 +816,23 @@ export class MarketFeedRelay {
 
   async alarm() {
     await this.loadKeys();
-    if (this.state.getWebSockets().length === 0) {
+    const hasClients = this.state.getWebSockets().length > 0;
+    const leaseActive = this.feedLeaseUntil > Date.now();
+    if (!hasClients && !leaseActive) {
       const old = this.upstreamSocket;
       this.upstreamSocket = null;
       this.subscribedKeys.clear();
-      if (old) { try { old.close(1000, "No dashboard clients"); } catch (_) {} }
+      this.upstreamConnectedAt = 0;
+      if (old) { try { old.close(1000, "Feed session expired"); } catch (_) {} }
       await this.state.storage.delete("instrumentKeys");
+      await this.state.storage.delete("feedLeaseUntil");
       this.instrumentKeys = [];
+      this.feedLeaseUntil = 0;
       return;
     }
+    if (!this.instrumentKeys.length) return;
+    // Keep the stream active for the signed-in dashboard session even when its
+    // browser socket is temporarily unavailable or the tab is backgrounded.
     // Proactive reconnect refreshes the one-time Upstox URL and subscription.
     const old = this.upstreamSocket;
     this.upstreamSocket = null;
