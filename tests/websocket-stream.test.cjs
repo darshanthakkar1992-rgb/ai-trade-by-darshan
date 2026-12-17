@@ -615,6 +615,23 @@ test("tab return recovery explicitly replaces stale OPEN sockets instead of trus
   assert.match(body, /const staleSocket = socket &&/);
   assert.match(body, /liveWs = null/);
   assert.match(body, /socket\.close\(4000, "BACKGROUND_TAB_RESUME"\)/);
+  assert.match(body, /socketState === WebSocket\.CONNECTING && liveWsConnectStartedAt > 0[\s\S]*?now - liveWsConnectStartedAt > 20000/);
+  assert.doesNotMatch(body, /socketState === WebSocket\.CONNECTING && lastWsConnectionAt/);
   assert.match(body, /await Promise\.all\(\[[\s\S]*?refreshAllIndexLiveQuotes\(\)[\s\S]*?refreshLiveCandles\(\)/);
   assert.match(body, /startIntradayLivePolling\(\)/);
+});
+
+
+test("browser WebSocket CONNECTING handshake has a bounded timeout and recovers", () => {
+  assert.match(script, /let liveWsHandshakeTimer = null/);
+  assert.match(script, /let liveWsConnectStartedAt = 0/);
+  const start = script.indexOf("async function connectUpstoxWebSocket()");
+  const end = script.indexOf("async function refreshSelectedIndexOverviewCandles", start);
+  const body = script.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.match(body, /liveWsConnectStartedAt = Date\.now\(\)/);
+  assert.match(body, /setTimeout\([\s\S]*?socket\.readyState !== WebSocket\.CONNECTING[\s\S]*?20000\)/);
+  assert.match(body, /BROWSER_HANDSHAKE_TIMEOUT/);
+  assert.match(body, /socket\.onopen = \(\) => \{[\s\S]*?clearTimeout\(liveWsHandshakeTimer\)/);
+  assert.match(body, /socket\.onclose = event => \{[\s\S]*?clearTimeout\(liveWsHandshakeTimer\)/);
 });
