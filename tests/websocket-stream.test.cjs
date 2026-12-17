@@ -134,7 +134,7 @@ test("changing index clears the previous index price and NIFTY WebSocket state",
   const start = script.indexOf("function changeIndex(value)");
   const end = script.indexOf("/* BUTTONS */", start);
   const body = script.slice(start, end);
-  assert.match(body, /\$("indexPrice"\)\.textContent = "--"/);
+  assert.ok(body.includes('$("indexPrice").textContent = "--"'));
   assert.match(body, /stopIntradayLivePolling\(\)/);
   assert.match(body, /liveWs = null/);
   assert.match(body, /lastWsTickAt = 0/);
