@@ -425,8 +425,11 @@
         Date.parse(today + "T00:00:00+05:30")) / 86400000));
       const score = strikeDistancePct * 10 + spreadPct * 2 +
         deltaPenalty + thetaPenalty - Math.log10(volume + 1) * 0.15;
+      const lotSizeValue = Number(leg.lotSize);
+      const lotSize = Number.isInteger(lotSizeValue) && lotSizeValue > 0 ? lotSizeValue : null;
       candidates.push({ instrumentKey, strikePrice: strike,
         optionType: side === "BULLISH" ? "CE" : "PE",
+        lotSize,
         ltp, bidPrice: bid, askPrice: ask, bidQty, askQty, volume, oi,
         previousOi: Number(leg.previousOi) || 0, spreadPct, strikeDistancePct, score,
         expiry: expiryDate, expiryDays, delta: Number.isFinite(rawDelta) ? rawDelta : null,
