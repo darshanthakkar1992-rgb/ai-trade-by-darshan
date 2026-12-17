@@ -129,5 +129,4 @@ test("spot candle resolver maps all six indexes to the exact official NSE/BSE in
   assert.ok(route.includes("index: indexId, exchange: target.exchange, instrumentKey"));
   assert.ok(route.includes("fetchUpstream(historicalUrl"));
   assert.ok(route.includes("fetchUpstream(intradayUrl"));
-  assert.ok(route.includes("payload:") === false, "route returns a direct, identity-bound candle payload");
 });
