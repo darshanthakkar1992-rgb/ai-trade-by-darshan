@@ -130,3 +130,38 @@ test("spot candle resolver maps all six indexes to the exact official NSE/BSE in
   assert.ok(route.includes("fetchHistoricalCandleCached(historicalUrl"));
   assert.ok(route.includes("fetchIntradayCandleCached(intradayUrl"));
 });
+
+
+test("Upstox V3 LTP quotes are matched by instrument_token, not the response object key", () => {
+  const vm = require("node:vm");
+  const helperStart = worker.indexOf("function normalizeInstrumentIdentity(value)");
+  const helperEnd = worker.indexOf("// Upstox documents a 30-minute standard-API limit window.", helperStart);
+  assert.ok(helperStart >= 0 && helperEnd > helperStart, "quote identity helpers must exist before upstream calls");
+  const helpers = vm.runInNewContext(
+    worker.slice(helperStart, helperEnd) +
+    ";({ normalizeInstrumentIdentity, findQuoteForInstrumentKey })"
+  );
+  const v3Response = {
+    "NSE_INDEX:NIFTY 50": {
+      instrument_token: "NSE_INDEX|NIFTY 50", last_price: 25619.7
+    },
+    "NSE_INDEX:NIFTY BANK": {
+      instrument_token: "NSE_INDEX|NIFTY BANK", last_price: 63491.7
+    },
+    "BSE_INDEX:SENSEX": {
+      instrument_token: "BSE_INDEX|SENSEX", last_price: 83456.36
+    }
+  };
+  assert.equal(helpers.findQuoteForInstrumentKey(v3Response, "NSE_INDEX|NIFTY 50").last_price, 25619.7);
+  assert.equal(helpers.findQuoteForInstrumentKey(v3Response, "NSE_INDEX|NIFTY BANK").last_price, 63491.7);
+  assert.equal(helpers.findQuoteForInstrumentKey(v3Response, "BSE_INDEX|SENSEX").last_price, 83456.36);
+  assert.equal(helpers.findQuoteForInstrumentKey(v3Response, "BSE_INDEX|BANKEX"), null);
+  assert.equal(helpers.normalizeInstrumentIdentity("NSE_INDEX:NIFTY 50"), "NSE_INDEX|NIFTY 50");
+
+  const routeStart = worker.indexOf('if (url.pathname === "/api/index-overview")');
+  const routeEnd = worker.indexOf('if (url.pathname !== "/api/ltp")', routeStart);
+  const route = worker.slice(routeStart, routeEnd);
+  assert.ok(route.includes("findQuoteForInstrumentKey(quoteData, instrumentKey)"));
+  assert.ok(route.includes("matchedQuotes"));
+  assert.ok(route.includes("quoteMatched: Boolean(quote && validPrice)"));
+});
