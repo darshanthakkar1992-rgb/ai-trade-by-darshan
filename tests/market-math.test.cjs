@@ -290,9 +290,9 @@ test("option contract selector rejects missing or illiquid bid-ask quotes", () =
   const { selectOptionContract } = require("../market-math.js");
   const rows = [{
     expiry: "2026-12-17", strikePrice: 25900,
-    call: { instrumentKey: "NSE_FO|CE1", ltp: 100, bidPrice: 99, askPrice: 101,
+    call: { instrumentKey: "NSE_FO|CE1", lotSize: 75, ltp: 100, bidPrice: 99, askPrice: 101,
       bidQty: 10, askQty: 12, volume: 5000, oi: 100000, previousOi: 90000 },
-    put: { instrumentKey: "NSE_FO|PE1", ltp: 90, bidPrice: 0, askPrice: 0,
+    put: { instrumentKey: "NSE_FO|PE1", lotSize: 75, ltp: 90, bidPrice: 0, askPrice: 0,
       bidQty: 0, askQty: 0, volume: 5000, oi: 100000, previousOi: 90000 }
   }];
   const now = Date.parse("2026-12-15T10:00:00+05:30");
@@ -303,9 +303,9 @@ test("option contract selector rejects missing or illiquid bid-ask quotes", () =
 test("option contract selector prefers tighter spread and near-ATM liquid contracts", () => {
   const { selectOptionContract } = require("../market-math.js");
   const rows = [
-    { expiry: "2026-12-17", strikePrice: 25900, call: { instrumentKey: "A", ltp: 100, bidPrice: 95, askPrice: 105,
+    { expiry: "2026-12-17", strikePrice: 25900, call: { instrumentKey: "A", lotSize: null, ltp: 100, bidPrice: 99, askPrice: 101,
       bidQty: 10, askQty: 10, volume: 10000, oi: 100000 }, put: {} },
-    { expiry: "2026-12-17", strikePrice: 25950, call: { instrumentKey: "B", ltp: 80, bidPrice: 79, askPrice: 81,
+    { expiry: "2026-12-17", strikePrice: 25950, call: { instrumentKey: "B", lotSize: 50, ltp: 80, bidPrice: 79, askPrice: 81,
       bidQty: 100, askQty: 100, volume: 20000, oi: 200000 }, put: {} }
   ];
   const result = selectOptionContract(rows, "BULLISH", 25948, {
@@ -320,7 +320,7 @@ test("option contract selector allows expiry-day contracts but rejects expired c
   const { selectOptionContract } = require("../market-math.js");
   const now = Date.parse("2026-12-15T10:00:00+05:30");
   const quote = {
-    instrumentKey: "NSE_FO|CE1", ltp: 100, bidPrice: 99, askPrice: 101,
+    instrumentKey: "NSE_FO|CE1", lotSize: 50, ltp: 100, bidPrice: 99, askPrice: 101,
     bidQty: 100, askQty: 100, volume: 5000, oi: 100000
   };
   const sameDay = [{
@@ -346,7 +346,7 @@ test("option premium exit uses premium levels and underlying reversal", () => {
 
 test("option selector compares expiries and prefers lower relative theta when other quality is similar", () => {
   const { selectOptionContract } = require("../market-math.js");
-  const base = { ltp: 100, bidPrice: 99, askPrice: 101, bidQty: 100, askQty: 100, volume: 50000, oi: 200000, delta: 0.5, gamma: 0.01, vega: 0.2, iv: 15 };
+  const base = { lotSize: 50, ltp: 100, bidPrice: 99, askPrice: 101, bidQty: 100, askQty: 100, volume: 50000, oi: 200000, delta: 0.5, gamma: 0.01, vega: 0.2, iv: 15 };
   const rows = [
     { expiry: "2026-12-15", strikePrice: 25900, call: { ...base, instrumentKey: "CURRENT", theta: -8 } },
     { expiry: "2026-12-22", strikePrice: 25900, call: { ...base, instrumentKey: "NEXT", theta: -2 } }
@@ -396,8 +396,18 @@ test("option selector carries the official contract lot size without guessing", 
     expiry: "2026-12-17", strikePrice: 25900,
     call: { ...quote, lotSize: null }
   }], "BULLISH", 25900, { now });
-  assert.equal(withoutLot.available, true);
-  assert.equal(withoutLot.contract.lotSize, null);
+  assert.equal(withoutLot.available, false);
+  assert.equal(withoutLot.reason, "OFFICIAL_OPTION_LOT_SIZE_NOT_READY");
+
+  const alternative = selectOptionContract([
+    { expiry: "2026-12-17", strikePrice: 25900,
+      call: { ...quote, lotSize: null, instrumentKey: "MISSING-LOT" } },
+    { expiry: "2026-12-17", strikePrice: 25950,
+      call: { ...quote, lotSize: 50, instrumentKey: "VERIFIED-LOT" } }
+  ], "BULLISH", 25900, { now });
+  assert.equal(alternative.available, true);
+  assert.equal(alternative.contract.instrumentKey, "VERIFIED-LOT");
+  assert.equal(alternative.contract.lotSize, 50);
 });
 
 
