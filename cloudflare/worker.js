@@ -623,7 +623,7 @@ export class LoginRateLimiter {
 
 // Server-side Upstox V3 relay. The browser connects only to this authenticated
 // Worker endpoint; the Upstox access token and one-time redirect URL stay server-side.
-// The upstream socket is kept only while at least one signed-in dashboard is connected.
+// The upstream socket remains active for a signed-in dashboard session lease, even without browser clients.
 const MARKET_FEED_SESSION_LEASE_MS = 8 * 60 * 60 * 1000; // Renewed by each valid six-index subscription.
 
 export class MarketFeedRelay {
@@ -814,8 +814,9 @@ export class MarketFeedRelay {
     })().catch(async error => {
       this.upstreamSocket = null;
       this.subscribedKeys.clear();
-      if (this.state.getWebSockets().length) {
-        // Conservative retry delay; do not create an Upstox authorization storm.
+      if (this.state.getWebSockets().length || this.feedLeaseUntil > Date.now()) {
+        // Keep retrying for an active server-side lease even with no browser clients.
+        // The bounded delay avoids an Upstox authorization storm.
         await this.state.storage.setAlarm(Date.now() + 60000);
       }
       throw error;
