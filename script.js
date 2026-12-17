@@ -2647,7 +2647,7 @@ async function refreshHeavyweights() {
 }
 
 async function refreshOptionChain() {
-  if (!isLiveMode || !isIndianMarketSession() || optionChainInFlight) {
+  if (!isLiveMode || !isIndianMarketSession()) {
     if (isLiveMode && !isIndianMarketSession()) {
       $("optionChainStatus").textContent = hasFreshUpstoxMarketStatus() && upstoxMarketStatus.open === false
         ? "MARKET CLOSED • LIVE CHAIN PAUSED"
@@ -2658,24 +2658,23 @@ async function refreshOptionChain() {
     }
     return;
   }
-  if (indexName !== "NIFTY") {
-    setIndicatorText("optionChainStatus", "NIFTY OPTION CHAIN ONLY");
-    renderOptionBuyerCandidate(null, "WAIT • OPTION CHAIN NOT VERIFIED", "Current option-chain UI is NIFTY-only.");
-    liveAnalysisResult = null;
-    updateScenarioStatus();
+  if (optionChainInFlight) {
+    optionChainRefreshPending = true;
     return;
   }
+  const selectedIndex = indexName;
   optionChainInFlight = true;
   try {
     const fetchExpiry = async expiry => {
       try {
-        const response = await fetch(LIVE_API + "/api/option-chain?underlying=NIFTY&expiry=" + encodeURIComponent(expiry), {
-          cache: "no-store"
-        });
+        const response = await fetch(LIVE_API + "/api/index-option-chain?index=" +
+          encodeURIComponent(selectedIndex) + "&expiry=" + encodeURIComponent(expiry), {
+            cache: "no-store"
+          });
         const payload = await response.json().catch(() => ({}));
         if (!response.ok || !payload.ok || payload.provider !== "UPSTOX" ||
-            payload.underlying !== "NIFTY" || !Array.isArray(payload.data) || payload.data.length < 5) {
-          throw new Error(payload.details?.message || payload.error || "Invalid " + expiry + " option-chain response");
+            payload.index !== selectedIndex || !Array.isArray(payload.data) || payload.data.length < 5) {
+          throw new Error(payload.details?.message || payload.error || "Invalid " + selectedIndex + " " + expiry + " option-chain response");
         }
         const receivedAtMs = Date.parse(payload.receivedAt || "");
         if (!Number.isFinite(receivedAtMs) || Date.now() - receivedAtMs > 120000 ||
@@ -2714,7 +2713,7 @@ async function refreshOptionChain() {
         }
         const nearestDistance = Math.min(...rows.map(row => Math.abs(row.strikePrice - spot) / spot * 100));
         if (nearestDistance > 1.25) {
-          throw new Error(expiry + " option-chain strikes do not cover current NIFTY spot");
+          throw new Error(expiry + " option-chain strikes do not cover current " + selectedIndex + " spot");
         }
         return { requested: expiry, payload, rows, spot, ready: true };
       } catch (error) {
@@ -2763,6 +2762,7 @@ async function refreshOptionChain() {
     }
     available = available.slice(0, 2);
 
+    if (!isLiveMode || indexName !== selectedIndex) return;
     const primary = available[0];
     const spot = primary.spot;
     if (available.some(item => Math.abs(item.spot - spot) / spot > 0.001)) {
@@ -2792,6 +2792,7 @@ async function refreshOptionChain() {
       return;
     }
     optionChainSnapshot = {
+      index: selectedIndex,
       pcr, callDelta: nearCallDelta, putDelta: nearPutDelta, spot,
       receivedAt: primary.payload.receivedAt,
       expiry: primary.payload.expiry || primary.requested,
@@ -2824,14 +2825,22 @@ async function refreshOptionChain() {
       }
       body.appendChild(tr);
     }
+    const optionHeading = $("optionChainPanel")?.querySelector("h2");
+    if (optionHeading) optionHeading.textContent = selectedIndex + " OPTION CHAIN • OI / PCR";
     $("optionChainUpdated").textContent = new Date(primary.payload.receivedAt).toLocaleTimeString();
     if (!expiryCoverageReady) {
       renderOptionBuyerCandidate(null, "WAIT • EXPIRY COMPARISON INCOMPLETE",
         coverageLabel + " option data is visible, but two separate expiry dates are required before any paper signal.");
     }
-    updateLiveAnalysis();
+    if (selectedIndex === "NIFTY" && timeframeMinutes === 5) {
+      updateLiveAnalysis();
+    } else {
+      renderOptionBuyerCandidate(null, "WAIT • " + selectedIndex + " SIGNAL ENGINE NOT ENABLED",
+        "Option-chain data is displayed for the selected index. Automated paper entries remain limited to the validated NIFTY 5-minute engine.");
+      updateScenarioStatus();
+    }
   } catch (error) {
-    if (!isLiveMode) return;
+    if (!isLiveMode || indexName !== selectedIndex) return;
     if (!isIndianMarketSession()) {
       $("optionChainStatus").textContent = hasFreshUpstoxMarketStatus() && upstoxMarketStatus.open === false
         ? "MARKET CLOSED • LIVE CHAIN PAUSED" : "UPSTOX STATUS UNKNOWN • LIVE CHAIN PAUSED";
@@ -2853,6 +2862,10 @@ async function refreshOptionChain() {
     updateLiveAnalysis();
   } finally {
     optionChainInFlight = false;
+    if (optionChainRefreshPending) {
+      optionChainRefreshPending = false;
+      queueMicrotask(() => refreshOptionChain());
+    }
   }
 }
 
