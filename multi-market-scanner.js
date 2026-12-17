@@ -423,12 +423,16 @@
     };
   }
 
-  async function runPool(tasks, concurrency, onResult = null) {
+  async function runPool(tasks, concurrency, onResult = null, gapMs = 0) {
     const output = new Array(tasks.length);
     let cursor = 0;
     async function worker() {
       while (cursor < tasks.length) {
         const index = cursor++;
+        // Candle scans are deliberately paced to avoid bursting Upstox's REST quota.
+        if (gapMs > 0 && index > 0) {
+          await new Promise(resolve => setTimeout(resolve, gapMs));
+        }
         try { output[index] = await tasks[index](); }
         catch (error) {
           output[index] = { index: "—", interval: "—", status: "DATA NOT READY",
@@ -653,7 +657,11 @@
       }
       if (status) status.textContent = "SCANNING 6 INDEXES × 10 TIMEFRAMES...";
       const rateLimitState = { detected: false };
-      const tasks = INDEXES.flatMap(index => TIMEFRAMES.map(interval => async () => {
+      // Prioritise the six primary 5-minute feeds so every index gets its
+      // baseline first; review the other intervals only after that batch.
+      const scanOrder = [5, 1, 2, 3, 10, 15, 30, 60, 120, 240]
+        .flatMap(interval => INDEXES.map(index => ({ index, interval })));
+      const tasks = scanOrder.map(({ index, interval }) => async () => {
         if (rateLimitState.detected) return {
           index, interval, status: "PAUSED • RATE LIMITED",
           reason: "UPSTOX_RATE_LIMIT_CIRCUIT_BREAKER"
@@ -664,7 +672,7 @@
         }));
         if (item.rateLimited) rateLimitState.detected = true;
         return item;
-      }));
+      });
       let candleCompleted = 0;
       const progressRows = INDEXES.flatMap(index => TIMEFRAMES.map(interval => ({
         index, interval, status: "FETCHING CANDLES",
@@ -675,9 +683,10 @@
       lastResults = progressRows;
       lastScanAt = new Date();
       render(progressRows, lastScanAt, "FETCHING 60 CANDLE FEEDS • 0/60");
-      const results = await runPool(tasks, CONCURRENCY, (item, index) => {
+      const orderedResults = await runPool(tasks, 1, (item) => {
         if (!isCurrent()) return;
-        progressRows[index] = {
+        const rowIndex = INDEXES.indexOf(item.index) * TIMEFRAMES.length + TIMEFRAMES.indexOf(item.interval);
+        if (rowIndex >= 0) progressRows[rowIndex] = {
           ...item,
           optionStatus: "CHECKING",
           futuresStatus: "CHECKING",
@@ -688,8 +697,12 @@
         candleCompleted++;
         lastResults = progressRows;
         render(progressRows, lastScanAt, "CANDLE FEEDS • " + candleCompleted + "/60");
-      });
+      }, 2000);
       if (!isCurrent()) return;
+      const results = INDEXES.flatMap(index => TIMEFRAMES.map(interval =>
+        orderedResults.find(item => item.index === index && item.interval === interval) ||
+        { index, interval, status: "DATA NOT READY", reason: "FEED_NOT_RETURNED" }
+      ));
       if (rateLimitState.detected || results.some(item => item.rateLimited)) {
         const retryAt = applyRateLimitPause(results, false);
         lastResults = results;
@@ -851,7 +864,9 @@
     try {
       if (status) status.textContent = "HISTORICAL REVIEW • FETCHING 60 TIMEFRAMES...";
       const rateLimitState = { detected: false };
-      const tasks = INDEXES.flatMap(index => TIMEFRAMES.map(interval => async () => {
+      const scanOrder = [5, 1, 2, 3, 10, 15, 30, 60, 120, 240]
+        .flatMap(interval => INDEXES.map(index => ({ index, interval })));
+      const tasks = scanOrder.map(({ index, interval }) => async () => {
         if (rateLimitState.detected) return {
           index, interval, status: "PAUSED • RATE LIMITED",
           reason: "UPSTOX_RATE_LIMIT_CIRCUIT_BREAKER"
@@ -862,7 +877,7 @@
         }));
         if (item.rateLimited) rateLimitState.detected = true;
         return item;
-      }));
+      });
       const progressRows = INDEXES.flatMap(index => TIMEFRAMES.map(interval => ({
         index, interval, status: "FETCHING HISTORICAL CANDLES",
         optionStatus: "NOT QUERIED • HISTORICAL MODE",
@@ -875,9 +890,10 @@
       lastScanAt = new Date();
       render(progressRows, lastScanAt, "HISTORICAL REVIEW • CANDLES 0/60");
       let completed = 0;
-      const results = await runPool(tasks, CONCURRENCY, (item, index) => {
+      const orderedResults = await runPool(tasks, 1, (item) => {
         if (!isCurrent()) return;
-        progressRows[index] = {
+        const rowIndex = INDEXES.indexOf(item.index) * TIMEFRAMES.length + TIMEFRAMES.indexOf(item.interval);
+        if (rowIndex >= 0) progressRows[rowIndex] = {
           ...item,
           optionStatus: "NOT QUERIED • HISTORICAL MODE",
           futuresStatus: "NOT QUERIED • HISTORICAL MODE",
@@ -888,8 +904,12 @@
         completed++;
         lastResults = progressRows;
         render(progressRows, lastScanAt, "HISTORICAL REVIEW • CANDLES " + completed + "/60");
-      });
+      }, 2000);
       if (!isCurrent()) return;
+      const results = INDEXES.flatMap(index => TIMEFRAMES.map(interval =>
+        orderedResults.find(item => item.index === index && item.interval === interval) ||
+        { index, interval, status: "DATA NOT READY", reason: "FEED_NOT_RETURNED" }
+      ));
       if (rateLimitState.detected || results.some(item => item.rateLimited)) {
         const retryAt = applyRateLimitPause(results, true);
         lastResults = results;
