@@ -665,7 +665,17 @@ export class MarketFeedRelay {
     const server = pair[1];
     this.state.acceptWebSocket(server);
     await this.state.storage.deleteAlarm();
-    if (this.instrumentKeys.length) this.ensureUpstream().catch(() => {});
+    if (this.instrumentKeys.length) {
+      const current = this.upstreamSocket;
+      if (current && current.readyState === WebSocket.OPEN) {
+        const recycleAt = this.upstreamConnectedAt
+          ? this.upstreamConnectedAt + 14 * 60 * 1000
+          : Date.now() + 14 * 60 * 1000;
+        await this.state.storage.setAlarm(Math.max(Date.now() + 1000, recycleAt));
+      } else {
+        this.ensureUpstream().catch(() => {});
+      }
+    }
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -789,6 +799,7 @@ export class MarketFeedRelay {
         if (this.upstreamSocket !== upstream) return;
         this.upstreamSocket = null;
         this.subscribedKeys.clear();
+        this.upstreamConnectedAt = 0;
         if (this.state.getWebSockets().length || this.feedLeaseUntil > Date.now()) {
           await this.state.storage.setAlarm(Date.now() + 10000);
         } else {
