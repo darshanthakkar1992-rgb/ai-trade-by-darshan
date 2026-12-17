@@ -512,3 +512,20 @@ test("server-side feed relay keeps Upstox credentials off the browser and uses S
   assert.doesNotMatch(connect, /\/api\/market-feed\/authorize/);
   assert.doesNotMatch(connect, /authorizedRedirectUri/);
 });
+
+
+test("six-index live stream uses lightweight LTPC mode instead of unnecessary full depth payloads", () => {
+  const subscribeStart = script.indexOf("function subscribeAvailableIndexFeeds");
+  const subscribeEnd = script.indexOf("function setCoverageCard", subscribeStart);
+  const subscribeBody = script.slice(subscribeStart, subscribeEnd);
+  assert.match(subscribeBody, /mode: "ltpc"/);
+  assert.doesNotMatch(subscribeBody, /mode: "full"/);
+  const worker = fs.readFileSync("cloudflare/worker.js", "utf8");
+  const relayStart = worker.indexOf("async webSocketMessage");
+  const relayEnd = worker.indexOf("async webSocketClose", relayStart);
+  const relayBody = worker.slice(relayStart, relayEnd);
+  assert.match(relayBody, /data\?\.mode !== "ltpc"/);
+  const sendStart = worker.indexOf("sendSubscription(keys)");
+  const sendEnd = worker.indexOf("async ensureUpstream", sendStart);
+  assert.match(worker.slice(sendStart, sendEnd), /mode: "ltpc"/);
+});
