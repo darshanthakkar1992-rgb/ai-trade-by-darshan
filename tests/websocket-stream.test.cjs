@@ -262,3 +262,25 @@ test("option paper exits require a fresh verified exchange state", () => {
     body.indexOf("if (!hasFreshUpstoxMarketStatus())"));
   assert.ok(body.includes("finalCompletedSessionCandle"));
 });
+
+
+test("NIFTY heavyweight breadth responses cannot overwrite another selected index", () => {
+  const start = script.indexOf("async function refreshHeavyweights()");
+  const end = script.indexOf("async function refreshOptionChain()", start);
+  const body = script.slice(start, end);
+  assert.ok(body.includes('indexName !== "NIFTY"'));
+  assert.ok(body.includes("const selectedIndex = indexName"));
+  assert.ok(body.includes("indexName !== selectedIndex"));
+  assert.ok(body.includes("payload.index !== \"NIFTY\""));
+});
+
+test("selected-index chart polling uses one exact index and timeframe for the full request lifecycle", () => {
+  const start = script.indexOf("async function refreshLiveCandles()");
+  const end = script.indexOf("// WebSocket V3 supplies", start);
+  const body = script.slice(start, end);
+  assert.ok(body.includes("const selectedIndex = indexName"));
+  assert.ok(body.includes("const selectedInterval = timeframeMinutes"));
+  assert.ok(body.includes("indexName !== selectedIndex || timeframeMinutes !== selectedInterval"));
+  assert.ok(body.includes("payload.index !== selectedIndex"));
+  assert.ok(body.includes("payload.interval) !== selectedInterval"));
+});
