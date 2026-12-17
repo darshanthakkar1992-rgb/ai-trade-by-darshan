@@ -581,7 +581,7 @@ function renderOptionBuyerCandidate(candidate, status, reason = "") {
     return;
   }
   set("optionBuyerContract", "NIFTY " + candidate.strikePrice + " " + candidate.optionType +
-    " • LOT " + (Number.isInteger(Number(candidate.lotSize)) ? candidate.lotSize : "NOT READY"));
+    " • LOT " + (Number.isInteger(Number(candidate.lotSize)) && Number(candidate.lotSize) > 0 ? candidate.lotSize : "NOT READY"));
   set("optionBuyerExpiry", candidate.expiry || "Expiry unavailable");
   set("optionBuyerBidAsk", money(candidate.bidPrice) + " / " + money(candidate.askPrice));
   set("optionBuyerPremium", money(candidate.ltp));
@@ -967,6 +967,7 @@ function updateLiveAnalysis() {
     $("mainEvent").textContent = "PAPER POSITION • OPENED";
     $("mainMessage").textContent = "BUY " + selectedOption.optionType + " • " + selectedOption.strikePrice + " (PAPER)";
     $("mainDetail").textContent = selectedOption.optionType + " " + selectedOption.strikePrice +
+      " • Lot Size " + activePaperTrade.lotSize +
       " • Premium Entry " + money(activePaperTrade.entryPremium) +
       " • Premium Target " + money(activePaperTrade.targetPremium) +
       " • Premium SL " + money(activePaperTrade.stopLossPremium) +
