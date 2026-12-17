@@ -6,14 +6,19 @@ const fs = require("node:fs");
 
 const script = fs.readFileSync("script.js", "utf8");
 
-test("Upstox V3 subscription uses the selected index's exact official instrument key", () => {
+test("Upstox V3 subscription batches all resolved official index instrument keys", () => {
   assert.match(script, /socket\.send\(new TextEncoder\(\)\.encode\(JSON\.stringify\(subscription\)\)\)/);
-  assert.match(script, /instrumentKeys: \[instrumentKey\]/);
+  assert.match(script, /Object\.values\(coverageInstrumentKeys\)/);
+  assert.match(script, /instrumentKeys: missing/);
+  assert.match(script, /subscribeAvailableIndexFeeds\(\)/);
+  assert.match(script, /liveWsSubscribedKeys\.add\(key\)/);
   assert.match(script, /liveIndexInstrumentOwner !== selectedIndex/);
 });
 
-test("V3 feed decoder reads only the selected exact instrument key and LTPC payload shapes", () => {
-  assert.match(script, /feeds\[instrumentKey\]/);
+test("V3 feed decoder maps each subscribed index key to its own fresh LTPC price", () => {
+  assert.match(script, /for \(const \[index, key\] of Object\.entries\(coverageInstrumentKeys\)\)/);
+  assert.match(script, /feeds\[key\]/);
+  assert.match(script, /UPSTOX • LIVE WEBSOCKET/);
   assert.doesNotMatch(script, /feeds\["NSE_INDEX\|Nifty 50"\]/);
   assert.match(script, /feed\?\.ltpc/);
   assert.match(script, /fullFeed\?\.indexFF\?\.ltpc/);
