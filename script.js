@@ -1424,12 +1424,16 @@ function updateMarket(x) {
     const confirmed = candles.filter(c => !c.provisional && !c.localLive);
     const bias = indicators(confirmed);
     const liveClose = confirmed.length ? confirmed[confirmed.length - 1].close : NaN;
-    const ready = [liveClose, bias.e9, bias.e20, bias.e50, bias.rsi, bias.adx, bias.vwap, bias.macd?.hist]
-      .every(Number.isFinite);
+    const ready = [liveClose, bias.e9, bias.e20, bias.e50, bias.rsi, bias.adx, bias.macd?.hist]
+      .every(Number.isFinite) && (timeframeMinutes !== 5 || Number.isFinite(bias.vwap));
+    // Non-5-minute chart bias is descriptive only. The 5-minute primary
+    // strategy keeps its additional futures-VWAP confirmation requirement.
+    const vwapBullish = timeframeMinutes !== 5 || liveClose > bias.vwap;
+    const vwapBearish = timeframeMinutes !== 5 || liveClose < bias.vwap;
     const bullish = ready && bias.e9 > bias.e20 && bias.e20 > bias.e50 &&
-      liveClose > bias.vwap && bias.rsi >= 53 && bias.macd.hist > 0 && bias.adx >= 18;
+      vwapBullish && bias.rsi >= 53 && bias.macd.hist > 0 && bias.adx >= 18;
     const bearish = ready && bias.e9 < bias.e20 && bias.e20 < bias.e50 &&
-      liveClose < bias.vwap && bias.rsi <= 47 && bias.macd.hist < 0 && bias.adx >= 18;
+      vwapBearish && bias.rsi <= 47 && bias.macd.hist < 0 && bias.adx >= 18;
     trend = bullish ? "BULLISH" : bearish ? "BEARISH" : ready ? "MIXED / WAIT" : "WAIT";
   } else {
     const prev = candles[Math.max(0, candles.length - 12)].close;
