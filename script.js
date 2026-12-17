@@ -2592,28 +2592,33 @@ async function refreshAllIndexCoverage() {
 
 async function refreshAllIndexLiveQuotes() {
   if (!isLiveMode || !isIndianMarketSession(new Date()) || coverageQuoteInFlight) return;
-  const keys = Object.entries(coverageInstrumentKeys);
-  if (!keys.length) return;
   coverageQuoteInFlight = true;
   try {
-    const query = new URLSearchParams({ instrument_key: keys.map(([, key]) => key).join(",") });
-    const response = await fetch(LIVE_API + "/api/ltp?" + query.toString(), liveRequestOptions(8000));
+    const response = await fetch(LIVE_API + "/api/index-overview", liveRequestOptions(10000));
     const payload = await response.json().catch(() => ({}));
-    if (!response.ok || payload?.ok !== true) throw new Error(payload?.error || "LIVE QUOTE UNAVAILABLE");
-    const quoteData = payload.data?.data || {};
+    if (!response.ok || payload?.ok !== true || payload.provider !== "UPSTOX" || !payload.indices) {
+      throw new Error(payload?.details || payload?.error || "BATCH INDEX QUOTES UNAVAILABLE");
+    }
     let updated = 0;
-    for (const [index, key] of keys) {
-      const quote = quoteData[key] || {};
-      const ltp = Number(quote.last_price ?? quote.lastPrice ?? quote.ltp);
+    for (const index of Object.keys(COVERAGE_INDEXES)) {
+      const quote = payload.indices[index] || {};
+      const ltp = Number(quote.lastPrice);
       if (Number.isFinite(ltp) && ltp > 0) {
+        if (quote.instrumentKey) coverageInstrumentKeys[index] = String(quote.instrumentKey);
         coverageLastPrices[index] = ltp;
         setCoverageCard(index, ltp, "UPSTOX • LIVE LTP");
         updated++;
+      } else {
+        const state = $(COVERAGE_INDEXES[index].state);
+        if (state && !String(state.textContent).includes("CANDLES READY")) {
+          state.textContent = "UPSTOX • QUOTE PENDING";
+        }
       }
     }
-    if (updated) $("indexCoverageStatus").textContent = updated + "/6 INDEX LIVE QUOTES";
-  } catch (_) {
-    // Keep the last validated candle price visible; do not label it as a live tick.
+    $("indexCoverageStatus").textContent = updated + "/6 INDEX LIVE QUOTES";
+  } catch (error) {
+    $("indexCoverageStatus").textContent = "BATCH QUOTES UNAVAILABLE";
+    // Keep the last validated candle prices; never mislabel them as live ticks.
     for (const index of Object.keys(COVERAGE_INDEXES)) {
       const node = $(COVERAGE_INDEXES[index].state);
       if (node && node.textContent === "UPSTOX • LIVE LTP") node.textContent = "UPSTOX • LAST CANDLE";
