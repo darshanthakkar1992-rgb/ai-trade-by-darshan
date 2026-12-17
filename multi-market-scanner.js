@@ -5,7 +5,8 @@
   const TIMEFRAMES = [1, 2, 3, 5, 10, 15, 30, 60, 120, 240];
   const API = "https://ai-trade-by-darshan-server.darshanthakkar1992.workers.dev";
   const REFRESH_MS = 5 * 60 * 1000;
-  const CONCURRENCY = 8;
+  // Up to three Worker calls; each cold candle request may fan out to two upstream calls.
+  const CONCURRENCY = 3;
 
   // Prevent one slow broker/Worker request from freezing the entire 60-feed scan.
   async function fetchWithTimeout(url, options = {}, timeoutMs = 20000) {
@@ -26,6 +27,7 @@
   let liveRefreshPending = false;
   let lastResults = [];
   let lastScanAt = null;
+  let rateLimitCooldownUntil = 0;
 
   const IST_CANDLE_FORMATTER = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Asia/Kolkata", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23"
@@ -103,6 +105,37 @@
     };
   }
 
+  function isUpstoxRateLimited(payload, response) {
+    if (response?.status === 429 || payload?.rateLimited === true ||
+        Number(payload?.historicalStatus) === 429 || Number(payload?.intradayStatus) === 429) return true;
+    const detail = [payload?.error, payload?.message, payload?.historicalError, payload?.intradayError]
+      .filter(Boolean).join(" ").toUpperCase();
+    return detail.includes("UPSTOX_RATE_LIMITED") ||
+      detail.includes("UDAPI10005") || detail.includes("TOO MANY REQUEST");
+  }
+
+  function rateLimitRetrySeconds(result) {
+    const value = Number(result?.retryAfterSeconds);
+    return Number.isFinite(value) && value > 0
+      ? Math.max(60, Math.min(1800, value)) : 1800;
+  }
+
+  function applyRateLimitPause(results, historical = false) {
+    const trigger = results.find(item => item?.rateLimited);
+    const seconds = rateLimitRetrySeconds(trigger);
+    rateLimitCooldownUntil = Math.max(rateLimitCooldownUntil, Date.now() + seconds * 1000);
+    for (const item of results) {
+      item.optionStatus = historical ? "NOT QUERIED • RATE LIMITED" : "PAUSED • UPSTOX RATE LIMIT";
+      item.futuresStatus = historical ? "NOT QUERIED • RATE LIMITED" : "PAUSED • UPSTOX RATE LIMIT";
+      item.breadthStatus = historical ? "NOT QUERIED • RATE LIMITED" : "NOT QUERIED • UPSTOX RATE LIMIT";
+      item.signalStatus = historical
+        ? "HISTORICAL ONLY • RATE LIMITED"
+        : "WAIT • UPSTOX RATE LIMIT";
+      item.selectedContract = "--";
+    }
+    return new Date(rateLimitCooldownUntil);
+  }
+
   function formatCandleFailure(payload, response) {
     const code = payload?.error || "FEED_UNAVAILABLE";
     const parts = [];
@@ -126,7 +159,14 @@
     if (!response.ok || payload?.ok !== true || payload.provider !== "UPSTOX" ||
         payload.index !== index || Number(payload.interval) !== interval ||
         !Array.isArray(payload.data?.data?.candles)) {
-      return { index, interval, status: "DATA NOT READY", reason: formatCandleFailure(payload, response) };
+      const rateLimited = isUpstoxRateLimited(payload, response);
+      return {
+        index, interval,
+        status: rateLimited ? "RATE LIMITED • PAUSED" : "DATA NOT READY",
+        reason: formatCandleFailure(payload, response),
+        rateLimited,
+        retryAfterSeconds: Number(payload?.retryAfterSeconds) || null
+      };
     }
     const validation = root.MultiMarketConfig?.validateCandleSnapshot(payload, payload.instrumentKey, interval);
     if (!validation?.valid) {
@@ -543,6 +583,14 @@
 
   async function refresh() {
     if (scannerMode !== "live") return;
+    if (Date.now() < rateLimitCooldownUntil) {
+      const until = new Date(rateLimitCooldownUntil).toLocaleTimeString();
+      const statusNode = document.getElementById("multiIndexScanStatus");
+      if (statusNode) statusNode.textContent = "UPSTOX RATE LIMIT • WAIT UNTIL " + until;
+      if (lastResults.length) render(lastResults, lastScanAt || new Date(),
+        "UPSTOX RATE LIMIT • WAIT UNTIL " + until);
+      return;
+    }
     if (running) { liveRefreshPending = true; return; }
     running = true;
     const generation = modeGeneration;
@@ -561,12 +609,19 @@
         render(lastResults, lastScanAt || new Date());
       }
       if (status) status.textContent = "SCANNING 6 INDEXES × 10 TIMEFRAMES...";
-      const tasks = INDEXES.flatMap(index => TIMEFRAMES.map(interval => () =>
-        fetchOne(index, interval).catch(error => ({
+      const rateLimitState = { detected: false };
+      const tasks = INDEXES.flatMap(index => TIMEFRAMES.map(interval => async () => {
+        if (rateLimitState.detected) return {
+          index, interval, status: "PAUSED • RATE LIMITED",
+          reason: "UPSTOX_RATE_LIMIT_CIRCUIT_BREAKER"
+        };
+        const item = await fetchOne(index, interval).catch(error => ({
           index, interval, status: "DATA NOT READY",
           reason: String(error?.message || error).slice(0, 100)
-        }))
-      ));
+        }));
+        if (item.rateLimited) rateLimitState.detected = true;
+        return item;
+      }));
       let candleCompleted = 0;
       const progressRows = INDEXES.flatMap(index => TIMEFRAMES.map(interval => ({
         index, interval, status: "FETCHING CANDLES",
@@ -592,6 +647,14 @@
         render(progressRows, lastScanAt, "CANDLE FEEDS • " + candleCompleted + "/60");
       });
       if (!isCurrent()) return;
+      if (rateLimitState.detected || results.some(item => item.rateLimited)) {
+        const retryAt = applyRateLimitPause(results, false);
+        lastResults = results;
+        lastScanAt = new Date();
+        render(results, lastScanAt, "UPSTOX RATE LIMITED • PAUSED UNTIL " + retryAt.toLocaleTimeString());
+        if (status) status.textContent = "UPSTOX RATE LIMITED • NO FURTHER FEEDS REQUESTED";
+        return;
+      }
       for (const item of results) {
         item.optionStatus = "CHECKING";
         item.futuresStatus = "CHECKING";
@@ -728,6 +791,14 @@
 
   async function refreshHistorical() {
     if (scannerMode !== "historical") return;
+    if (Date.now() < rateLimitCooldownUntil) {
+      const until = new Date(rateLimitCooldownUntil).toLocaleTimeString();
+      const statusNode = document.getElementById("multiIndexScanStatus");
+      if (statusNode) statusNode.textContent = "UPSTOX RATE LIMIT • HISTORICAL REVIEW PAUSED UNTIL " + until;
+      if (lastResults.length) render(lastResults, lastScanAt || new Date(),
+        "UPSTOX RATE LIMIT • WAIT UNTIL " + until);
+      return;
+    }
     if (running) { historicalRefreshPending = true; return; }
     running = true;
     historicalRefreshPending = false;
@@ -736,12 +807,19 @@
     const status = document.getElementById("multiIndexScanStatus");
     try {
       if (status) status.textContent = "HISTORICAL REVIEW • FETCHING 60 TIMEFRAMES...";
-      const tasks = INDEXES.flatMap(index => TIMEFRAMES.map(interval => () =>
-        fetchOne(index, interval, { historical: true }).catch(error => ({
+      const rateLimitState = { detected: false };
+      const tasks = INDEXES.flatMap(index => TIMEFRAMES.map(interval => async () => {
+        if (rateLimitState.detected) return {
+          index, interval, status: "PAUSED • RATE LIMITED",
+          reason: "UPSTOX_RATE_LIMIT_CIRCUIT_BREAKER"
+        };
+        const item = await fetchOne(index, interval, { historical: true }).catch(error => ({
           index, interval, status: "DATA NOT READY",
           reason: String(error?.message || error).slice(0, 100)
-        }))
-      ));
+        }));
+        if (item.rateLimited) rateLimitState.detected = true;
+        return item;
+      }));
       const progressRows = INDEXES.flatMap(index => TIMEFRAMES.map(interval => ({
         index, interval, status: "FETCHING HISTORICAL CANDLES",
         optionStatus: "NOT QUERIED • HISTORICAL MODE",
@@ -769,6 +847,14 @@
         render(progressRows, lastScanAt, "HISTORICAL REVIEW • CANDLES " + completed + "/60");
       });
       if (!isCurrent()) return;
+      if (rateLimitState.detected || results.some(item => item.rateLimited)) {
+        const retryAt = applyRateLimitPause(results, true);
+        lastResults = results;
+        lastScanAt = new Date();
+        render(results, lastScanAt, "HISTORICAL RATE LIMITED • PAUSED UNTIL " + retryAt.toLocaleTimeString());
+        if (status) status.textContent = "UPSTOX RATE LIMITED • HISTORICAL FEED REQUESTS PAUSED";
+        return;
+      }
       for (const item of results) {
         item.optionStatus = "NOT QUERIED • HISTORICAL MODE";
         item.futuresStatus = "NOT QUERIED • HISTORICAL MODE";
@@ -846,6 +932,7 @@
     start, startHistorical, stop, refresh, refreshHistorical, fetchBreadth, evaluateFutureVwap,
     getResults: () => lastResults, getLastScanAt: () => lastScanAt, getMode: () => scannerMode,
     analyzeCandles: biasFromCandles, isRegularCashSessionCandle, evaluateMultiTimeframeAlignment,
-    makeUnavailableRows, countGatedSetups, formatCandleFailure
+    makeUnavailableRows, countGatedSetups, formatCandleFailure,
+    isUpstoxRateLimited
   });
 })(typeof window !== "undefined" ? window : globalThis);
