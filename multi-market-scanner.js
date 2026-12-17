@@ -430,8 +430,9 @@
       while (cursor < tasks.length) {
         const index = cursor++;
         // Candle scans are deliberately paced to avoid bursting Upstox's REST quota.
-        if (gapMs > 0 && index > 0) {
-          await new Promise(resolve => setTimeout(resolve, gapMs));
+        const delayMs = typeof gapMs === "function" ? Number(gapMs(index)) : Number(gapMs);
+        if (delayMs > 0 && index > 0) {
+          await new Promise(resolve => setTimeout(resolve, delayMs));
         }
         try { output[index] = await tasks[index](); }
         catch (error) {
@@ -697,7 +698,7 @@
         candleCompleted++;
         lastResults = progressRows;
         render(progressRows, lastScanAt, "CANDLE FEEDS • " + candleCompleted + "/60");
-      }, 2000);
+      }, () => rateLimitState.detected ? 0 : 2000);
       if (!isCurrent()) return;
       const results = INDEXES.flatMap(index => TIMEFRAMES.map(interval =>
         orderedResults.find(item => item.index === index && item.interval === interval) ||
