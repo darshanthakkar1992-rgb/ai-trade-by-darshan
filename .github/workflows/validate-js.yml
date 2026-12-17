@@ -40,6 +40,9 @@ on:
     paths:
       - "cloudflare/wrangler.toml"
       - "script.js"
+      - "index.html"
+      - "manifest.json"
+      - "styles.css"
       - "sw.js"
       - "cloudflare/worker.js"
       - "market-math.js"
