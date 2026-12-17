@@ -103,3 +103,31 @@ test("official option lot sizes are retained and attached by exact Upstox instru
   assert.ok(route.includes("optionLotSizes.get(row.put_options?.instrument_key)"));
   assert.ok(route.includes("lotSize:"));
 });
+
+
+test("spot candle resolver maps all six indexes to the exact official NSE/BSE instrument and echoes response identity", () => {
+  const start = worker.indexOf('if (url.pathname === "/api/index-candles")');
+  const end = worker.indexOf('if (url.pathname === "/api/index-futures-candles")', start);
+  assert.ok(start >= 0 && end > start, "generic index candle endpoint must exist");
+  const route = worker.slice(start, end);
+  for (const [index, exchange, alias] of [
+    ["NIFTY", "NSE", "NIFTY 50"],
+    ["BANKNIFTY", "NSE", "NIFTY BANK"],
+    ["FINNIFTY", "NSE", "NIFTY FIN SERVICE"],
+    ["MIDCPNIFTY", "NSE", "NIFTY MID SELECT"],
+    ["SENSEX", "BSE", "SENSEX"],
+    ["BANKEX", "BSE", "BANKEX"]
+  ]) {
+    assert.ok(route.includes(index + ': { exchange: "' + exchange + '"'), index + " exchange mapping");
+    assert.ok(route.includes('"' + alias + '"'), index + " official alias");
+  }
+  assert.ok(route.includes("loadExchangeInstrumentMaster(target.exchange)"));
+  assert.ok(route.includes('target.exchange + "_INDEX"'));
+  assert.ok(route.includes("matches.length !== 1"), "ambiguous or missing official index keys must fail closed");
+  assert.ok(route.includes("const instrumentKey = matches[0].instrument_key"));
+  assert.ok(route.includes("encodeURIComponent(instrumentKey)"));
+  assert.ok(route.includes("index: indexId, exchange: target.exchange, instrumentKey"));
+  assert.ok(route.includes("fetchUpstream(historicalUrl"));
+  assert.ok(route.includes("fetchUpstream(intradayUrl"));
+  assert.ok(route.includes("payload:") === false, "route returns a direct, identity-bound candle payload");
+});
