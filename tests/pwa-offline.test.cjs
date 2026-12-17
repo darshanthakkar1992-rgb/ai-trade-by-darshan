@@ -61,7 +61,7 @@ function createHarness(fetchImpl) {
     async dispatchFetch(url, { method = "GET", mode = "cors" } = {}) {
       let responsePromise = null;
       const wait = [];
-      const request = new Request(new URL(url, self.location).href, { method, mode });
+      const request = { url: new URL(url, self.location).href, method, mode };
       listeners.get("fetch")({
         request,
         respondWith(promise) { responsePromise = Promise.resolve(promise); },
@@ -104,7 +104,6 @@ test("every local dashboard script and stylesheet is present in the service-work
 
 test("market API and health routes are network-only and never serve a cached stale response", async () => {
   const harness = createHarness(async () => { throw new Error("offline"); });
-  await (await harness.cacheNames).values;
   const apiUrl = "https://app.example/api/option-chain?underlying=NIFTY";
   harness.store.set(apiUrl, new Response(JSON.stringify({ pcr: 9.99 }), { status: 200 }));
   const api = await harness.dispatchFetch(apiUrl);
