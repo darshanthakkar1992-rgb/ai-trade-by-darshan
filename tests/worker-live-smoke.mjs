@@ -43,29 +43,10 @@ async function main() {
     throw new Error("Login endpoint did not reject a missing/untrusted Origin header");
   }
 
-  const badLogin = await fetch(BASE + "/api/auth/login", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "Origin": origin
-    },
-    body: JSON.stringify({ password: "ci-invalid-password" }),
-    cache: "no-store"
-  });
-  const badLoginBody = await badLogin.json().catch(() => ({}));
-  const invalidCredentials = badLogin.status === 401 && badLoginBody?.error === "INVALID_CREDENTIALS";
-  const notConfigured = badLogin.status === 503 && badLoginBody?.error === "AUTH_NOT_CONFIGURED";
-  const throttled = badLogin.status === 429 && badLoginBody?.error === "LOGIN_RATE_LIMITED";
-  if (!invalidCredentials && !notConfigured && !throttled) {
-    throw new Error("Login request failed outside the expected fail-closed responses: HTTP " +
-      badLogin.status + " • " + JSON.stringify(badLoginBody).slice(0, 220));
-  }
 
-  console.log("PRIVATE AUTH GATE: PASS • anonymous APIs denied • login page served • cross-origin login denied");
+  console.log("PRIVATE AUTH GATE: PASS • anonymous APIs denied • login page served • untrusted login origin denied");
   console.log("AUTHENTICATED MARKET DATA: NOT TESTED BY CI • requires a private owner session");
-  console.log("LOGIN CONFIGURATION:", notConfigured
-    ? "owner login is not configured"
-    : throttled ? "login rate limit is active" : "invalid CI credential was rejected");
+  console.log("OWNER PASSWORD CHECK: SKIPPED • CI does not consume the production login-attempt limiter");
 }
 
 main().catch(error => {
