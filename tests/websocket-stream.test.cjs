@@ -284,3 +284,15 @@ test("selected-index chart polling uses one exact index and timeframe for the fu
   assert.ok(body.includes("payload.index !== selectedIndex"));
   assert.ok(body.includes("payload.interval) !== selectedInterval"));
 });
+
+
+test("live candle countdown follows selected interval and the selected exchange session close", () => {
+  const start = script.indexOf("function updateCandleCountdown()");
+  const end = script.indexOf("/* CHART FULL SCREEN */", start);
+  const body = script.slice(start, end);
+  assert.ok(body.includes("hasFreshUpstoxMarketStatus()"));
+  assert.ok(body.includes("currentSelectedCandleBucket(now, timeframeMinutes)"));
+  assert.ok(body.includes("bucket.getTime() + timeframeMinutes * 60000"));
+  assert.ok(body.includes("Math.min(") && body.includes("sessionEnd"));
+  assert.ok(body.includes('"LIVE " + timeframeMinutes + "M"'));
+});
