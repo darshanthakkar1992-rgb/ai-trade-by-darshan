@@ -144,7 +144,7 @@ function renderPaperJournal() {
   }
   for (const item of [...paperTradeHistory].reverse().slice(0, 20)) {
     const row = document.createElement("tr");
-    const grossText = Number.isFinite(Number(item.grossPnl))
+    const grossText = item.grossPnl != null && Number.isFinite(Number(item.grossPnl))
       ? (Number(item.grossPnl) > 0 ? "+" : "") + money(item.grossPnl)
       : "--";
     const values = [new Date(item.exitTime).toLocaleString(), item.displaySide || item.side,
