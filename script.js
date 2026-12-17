@@ -3606,26 +3606,108 @@ $("notifyBtn")?.addEventListener("click", async () => {
   }
 });
 
-document.addEventListener("visibilitychange", () => {
-  updateAlertControl();
-  // Browsers throttle timers and may suspend WebSocket activity in background tabs.
-  // On return, immediately refresh all six index quotes and the selected chart,
-  // then replace a socket whose last activity predates the tab suspension.
-  if (document.visibilityState !== "visible" || !isLiveMode) return;
-  refreshAllIndexLiveQuotes();
-  refreshUpstoxMarketStatus();
-  refreshLiveCandles();
-  if (!isIndianMarketSession(new Date())) return;
-  if (liveWs && liveWs.readyState === WebSocket.OPEN) {
-    const lastActivityAt = lastWsMessageAt || lastAnyIndexTickAt || lastWsConnectionAt;
-    if (lastActivityAt && Date.now() - lastActivityAt > 20000) {
+let liveTabResumeInFlight = false;
+let lastLiveTabResumeAt = 0;
+
+// Browsers may suspend timers and WebSocket callbacks while a tab is hidden.
+// Resume only after re-verifying Upstox status, and explicitly retire a stale
+// OPEN socket before requesting a replacement. An OPEN readyState alone does
+// not prove that the stream is still delivering market ticks.
+async function resumeLiveFeedsAfterTabReturn(source = "tab-return") {
+  if (!isLiveMode || liveTabResumeInFlight) return;
+  const now = Date.now();
+  if (now - lastLiveTabResumeAt < 1500) return;
+  liveTabResumeInFlight = true;
+  lastLiveTabResumeAt = now;
+  try {
+    const socket = liveWs;
+    const activityAt = Math.max(lastWsMessageAt, lastAnyIndexTickAt, lastWsConnectionAt);
+    const socketState = socket ? socket.readyState : WebSocket.CLOSED;
+    const staleSocket = socket && (
+      socketState === WebSocket.CLOSED ||
+      socketState === WebSocket.CLOSING ||
+      (activityAt > 0 && now - activityAt > 20000) ||
+      (socketState === WebSocket.CONNECTING && lastWsConnectionAt > 0 &&
+        now - lastWsConnectionAt > 20000)
+    );
+
+    if (staleSocket) {
+      // Detach first so the old socket's delayed onclose callback cannot
+      // schedule a second reconnect while this recovery is already running.
+      liveWs = null;
       liveWsConnected = false;
-      $("liveConnectionState").textContent = "TAB RESUMED • REFRESHING LIVE FEED";
-      try { liveWs.close(4000, "BACKGROUND_TAB_RESUME"); } catch (_) {}
+      liveWsInstrumentKey = null;
+      liveWsIndex = null;
+      if (wsWatchdogTimer) {
+        clearInterval(wsWatchdogTimer);
+        wsWatchdogTimer = null;
+      }
+      if (liveWsReconnectTimer) {
+        clearTimeout(liveWsReconnectTimer);
+        liveWsReconnectTimer = null;
+      }
+      try { socket.close(4000, "BACKGROUND_TAB_RESUME"); } catch (_) {}
+      $("liveConnectionState").textContent = "TAB RESUMED • RECONNECTING LIVE FEED";
+    } else {
+      $("liveConnectionState").textContent = "TAB RESUMED • CHECKING LIVE FEED";
+    }
+
+    // Do not gate on the old market-status timestamp. It can expire while the
+    // tab is hidden; refresh it first, then decide whether the market is open.
+    await refreshUpstoxMarketStatus();
+    if (!isLiveMode) return;
+    if (!hasFreshUpstoxMarketStatus()) {
+      $("liveConnectionState").textContent = "MARKET STATUS CHECK • RETRYING";
+      setTimeout(() => {
+        if (isLiveMode && document.visibilityState === "visible") {
+          resumeLiveFeedsAfterTabReturn("status-retry");
+        }
+      }, 2500);
       return;
     }
+    if (upstoxMarketStatus.open !== true) return;
+
+    // Refresh the six overview quotes and selected chart after the fresh
+    // status check. refreshLiveCandles reconnects the shared WebSocket once
+    // its selected instrument key is validated.
+    await Promise.all([
+      refreshAllIndexLiveQuotes(),
+      refreshLiveCandles()
+    ]);
+    if (!isLiveMode || !isIndianMarketSession()) return;
+    if (!liveWs || (liveWs.readyState !== WebSocket.OPEN &&
+        liveWs.readyState !== WebSocket.CONNECTING)) {
+      connectUpstoxWebSocket();
+    }
+    startIntradayLivePolling();
+  } catch (error) {
+    $("liveConnectionState").textContent = "TAB RESUME RECOVERY • RETRYING";
+    $("mainDetail").textContent = "Live feed recovery after tab return failed: " +
+      String(error?.message || error).slice(0, 140);
+    setTimeout(() => {
+      if (isLiveMode && document.visibilityState === "visible") {
+        resumeLiveFeedsAfterTabReturn("recovery-retry");
+      }
+    }, 3000);
+  } finally {
+    liveTabResumeInFlight = false;
   }
-  if (!liveWs || liveWs.readyState === WebSocket.CLOSED) connectUpstoxWebSocket();
+}
+
+document.addEventListener("visibilitychange", () => {
+  updateAlertControl();
+  if (document.visibilityState === "visible") {
+    resumeLiveFeedsAfterTabReturn("visibilitychange");
+  }
+});
+
+// Focus and pageshow are backup resume signals for browsers where tab visibility
+// events are delayed or the page returns from the back-forward cache.
+window.addEventListener("focus", () => {
+  resumeLiveFeedsAfterTabReturn("window-focus");
+});
+window.addEventListener("pageshow", event => {
+  if (event.persisted) resumeLiveFeedsAfterTabReturn("pageshow");
 });
 
 

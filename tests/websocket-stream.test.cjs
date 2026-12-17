@@ -560,3 +560,28 @@ test("selected chart fallback is not blocked by another index tick in the same p
   assert.match(script, /selectedKeyIsInOverview = Object\.entries\(coverageInstrumentKeys\)/);
   assert.match(script, /if \(activeInstrumentKey && !selectedKeyIsInOverview && feeds\[activeInstrumentKey\]\)/);
 });
+
+
+test("tab return recovery refreshes Upstox status before deciding whether live market is open", () => {
+  const start = script.indexOf("async function resumeLiveFeedsAfterTabReturn(");
+  const end = script.indexOf("/* CANDLE COUNTDOWN", start);
+  const body = script.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.ok(body.indexOf("await refreshUpstoxMarketStatus()") >= 0);
+  assert.ok(body.indexOf("await refreshUpstoxMarketStatus()") < body.indexOf("if (upstoxMarketStatus.open !== true) return"));
+  assert.doesNotMatch(body, /if \(!isIndianMarketSession\(new Date\(\)\)\) return/);
+  assert.match(body, /window\.addEventListener\("focus"/);
+  assert.match(body, /window\.addEventListener\("pageshow"/);
+});
+
+test("tab return recovery explicitly replaces stale OPEN sockets instead of trusting readyState", () => {
+  const start = script.indexOf("async function resumeLiveFeedsAfterTabReturn(");
+  const end = script.indexOf("/* CANDLE COUNTDOWN", start);
+  const body = script.slice(start, end);
+  assert.match(body, /Math\.max\(lastWsMessageAt, lastAnyIndexTickAt, lastWsConnectionAt\)/);
+  assert.match(body, /const staleSocket = socket &&/);
+  assert.match(body, /liveWs = null/);
+  assert.match(body, /socket\.close\(4000, "BACKGROUND_TAB_RESUME"\)/);
+  assert.match(body, /await Promise\.all\(\[[\s\S]*?refreshAllIndexLiveQuotes\(\)[\s\S]*?refreshLiveCandles\(\)/);
+  assert.match(body, /startIntradayLivePolling\(\)/);
+});
