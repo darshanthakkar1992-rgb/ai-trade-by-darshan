@@ -407,12 +407,19 @@ test("live startup avoids a duplicate chart-candle request after market status c
   assert.match(startup, /refreshUpstoxMarketStatus\(\);/);
 });
 
-test("live dashboard immediately refreshes and recovers its feed when a background tab becomes visible", () => {
+test("live dashboard automatically recovers its feed after returning from a background tab", () => {
   const source = fs.readFileSync("script.js", "utf8");
   assert.match(source, /document\.addEventListener\("visibilitychange", \(\) => \{/);
-  assert.match(source, /document\.visibilityState !== "visible" \|\| !isLiveMode/);
-  assert.match(source, /refreshAllIndexLiveQuotes\(\);[\s\S]{0,120}refreshUpstoxMarketStatus\(\);[\s\S]{0,120}refreshLiveCandles\(\);/);
-  assert.match(source, /Date\.now\(\) - lastActivityAt > 20000/);
-  assert.match(source, /liveWs\.close\(4000, "BACKGROUND_TAB_RESUME"\)/);
-  assert.match(source, /if \(!liveWs \|\| liveWs\.readyState === WebSocket\.CLOSED\) connectUpstoxWebSocket\(\)/);
+  assert.match(source, /if \(document\.visibilityState === "visible"\) \{\s*resumeLiveFeedsAfterTabReturn\("visibilitychange"\)/);
+  assert.match(source, /window\.addEventListener\("focus", \(\) => \{\s*resumeLiveFeedsAfterTabReturn\("window-focus"\)/);
+  assert.match(source, /window\.addEventListener\("pageshow"/);
+  const start = source.indexOf("async function resumeLiveFeedsAfterTabReturn(");
+  const end = source.indexOf("/* CANDLE COUNTDOWN", start);
+  const recovery = source.slice(start, end);
+  assert.match(recovery, /await refreshUpstoxMarketStatus\(\)/);
+  assert.match(recovery, /Math\.max\(lastWsMessageAt, lastAnyIndexTickAt, lastWsConnectionAt\)/);
+  assert.match(recovery, /Date\.now\(\) - activityAt > 20000/);
+  assert.match(recovery, /liveWs = null/);
+  assert.match(recovery, /socket\.close\(4000, "BACKGROUND_TAB_RESUME"\)/);
+  assert.match(recovery, /await Promise\.all\(\[[\s\S]*?refreshAllIndexLiveQuotes\(\)[\s\S]*?refreshLiveCandles\(\)/);
 });
