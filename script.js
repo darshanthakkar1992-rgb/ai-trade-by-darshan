@@ -101,12 +101,15 @@ function persistPaperState() {
 function recordPaperTrade(position, exit) {
   const bullish = position.optionType ? true : position.side === "BULLISH";
   const points = bullish ? Number(exit.exitPrice) - Number(position.entry) : Number(position.entry) - Number(exit.exitPrice);
-  const validLotSize = Number.isInteger(Number(position.lotSize)) && Number(position.lotSize) > 0;
-  const lots = position.optionType ? 1 : null;
-  const quantity = validLotSize && lots ? Number(position.lotSize) * lots : null;
-  const entryValue = quantity != null ? Number(position.entry) * quantity : null;
-  const exitValue = quantity != null ? Number(exit.exitPrice) * quantity : null;
-  const grossPnl = quantity != null ? points * quantity : null;
+  const lotCalculation = position.optionType
+    ? MarketMath.calculateOptionLotPnl(position.entry, exit.exitPrice, position.lotSize, 1)
+    : { available: false };
+  const validLotSize = lotCalculation.available === true;
+  const lots = validLotSize ? lotCalculation.lots : null;
+  const quantity = validLotSize ? lotCalculation.quantity : null;
+  const entryValue = validLotSize ? lotCalculation.entryValue : null;
+  const exitValue = validLotSize ? lotCalculation.exitValue : null;
+  const grossPnl = validLotSize ? lotCalculation.grossPnl : null;
   const record = { side: position.side, displaySide: position.optionType
     ? position.optionType + " " + position.strikePrice +
       (validLotSize ? " • " + lots + " LOT • QTY " + quantity : " • LOT SIZE NOT READY")
@@ -792,9 +795,11 @@ function updateLiveAnalysis() {
       renderOptionBuyerCandidate(null, "OPTION PAPER TRADE CLOSED • " + reason, "Closed using the latest valid option bid quote. Paper only.");
       $("mainEvent").textContent = "OPTION PAPER TRADE CLOSED • " + reason;
       $("mainMessage").textContent = "BUY " + closed.optionType + " " + closed.strikePrice + " • EXIT";
-      const oneLotQuantity = Number(closed.lotSize) * 1;
-      const oneLotGross = Number.isInteger(Number(closed.lotSize)) && Number(closed.lotSize) > 0
-        ? (exitQuote - Number(closed.entryPremium)) * oneLotQuantity : null;
+      const oneLotResult = MarketMath.calculateOptionLotPnl(
+        closed.entryPremium, exitQuote, closed.lotSize, closed.lots || 1
+      );
+      const oneLotQuantity = oneLotResult.available ? oneLotResult.quantity : null;
+      const oneLotGross = oneLotResult.available ? oneLotResult.grossPnl : null;
       $("mainDetail").textContent = "Entry " + money(closed.entryPremium) + " • Exit bid " + money(exitQuote) +
         " • 1 Lot Qty " + (Number.isFinite(oneLotGross) ? oneLotQuantity : "--") +
         " • Gross P&L " + (Number.isFinite(oneLotGross) ? money(oneLotGross) : "--") +
@@ -949,9 +954,9 @@ function updateLiveAnalysis() {
       expiry: selectedOption.expiry,
       instrumentKey: selectedOption.instrumentKey,
       lotSize: selectedOption.lotSize,
-      lots: 1,
-      quantity: selectedOption.lotSize,
-      entryValue: premiumEntry * selectedOption.lotSize,
+      lots: MarketMath.calculateOptionLotPnl(premiumEntry, premiumEntry, selectedOption.lotSize, 1).lots,
+      quantity: MarketMath.calculateOptionLotPnl(premiumEntry, premiumEntry, selectedOption.lotSize, 1).quantity,
+      entryValue: MarketMath.calculateOptionLotPnl(premiumEntry, premiumEntry, selectedOption.lotSize, 1).entryValue,
       entry: premiumEntry,
       target: premiumEntry + premiumRisk * OPTION_PAPER_TARGET_R,
       stopLoss: premiumEntry - premiumRisk,
