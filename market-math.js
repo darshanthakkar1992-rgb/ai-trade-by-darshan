@@ -394,6 +394,7 @@
       timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit"
     }).format(new Date(now));
     const candidates = [];
+    let missingLotSize = false;
     for (const row of rows) {
       // Expiry-day contracts use exactly the same quote and liquidity rules as any other day.
       const expiryDate = typeof row?.expiry === "string" ? row.expiry.slice(0, 10) : "";
@@ -404,10 +405,15 @@
       const volume = Number(leg?.volume), oi = Number(leg?.oi);
       const bidQty = Number(leg?.bidQty), askQty = Number(leg?.askQty);
       const instrumentKey = leg?.instrumentKey;
+      const lotSize = Number(leg?.lotSize);
       if (!instrumentKey || !Number.isFinite(strike) || strike <= 0 ||
           ![ltp,bid,ask,volume,oi,bidQty,askQty].every(Number.isFinite) ||
           ltp <= 0 || bid <= 0 || ask < bid || volume <= 0 || oi <= 0 ||
           bidQty <= 0 || askQty <= 0) continue;
+      if (!Number.isInteger(lotSize) || lotSize <= 0) {
+        missingLotSize = true;
+        continue;
+      }
       const spreadPct = ((ask - bid) / ((ask + bid) / 2)) * 100;
       const strikeDistancePct = Math.abs(strike - Number(spot)) / Number(spot) * 100;
       if (!Number.isFinite(spreadPct) || spreadPct > maxSpreadPct ||
@@ -425,8 +431,6 @@
         Date.parse(today + "T00:00:00+05:30")) / 86400000));
       const score = strikeDistancePct * 10 + spreadPct * 2 +
         deltaPenalty + thetaPenalty - Math.log10(volume + 1) * 0.15;
-      const lotSizeValue = Number(leg.lotSize);
-      const lotSize = Number.isInteger(lotSizeValue) && lotSizeValue > 0 ? lotSizeValue : null;
       candidates.push({ instrumentKey, strikePrice: strike,
         optionType: side === "BULLISH" ? "CE" : "PE",
         lotSize,
@@ -441,7 +445,12 @@
     }
     candidates.sort((a,b) => a.score - b.score);
     if (!candidates.length) {
-      return { available: false, reason: "No unexpired near-ATM option has valid bid/ask, volume and open interest" };
+      return {
+        available: false,
+        reason: missingLotSize
+          ? "OFFICIAL_OPTION_LOT_SIZE_NOT_READY"
+          : "No unexpired near-ATM option has valid bid/ask, volume and open interest"
+      };
     }
     return { available: true, contract: candidates[0], candidatesChecked: candidates.length,
       expiriesCompared: [...new Set(candidates.map(item => item.expiry))] };
