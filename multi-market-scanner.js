@@ -28,6 +28,15 @@
   let lastScanAt = null;
   let rateLimitCooldownUntil = 0;
 
+  // Schedule the next live scan only after the current full scan completes.
+  function scheduleLiveRefresh(generation, delayMs = REFRESH_MS) {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = null;
+      if (scannerMode === "live" && modeGeneration === generation) refresh();
+    }, Math.max(1000, delayMs));
+  }
+
   const IST_CANDLE_FORMATTER = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Asia/Kolkata", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23"
   });
@@ -69,7 +78,8 @@
     // the existing 60-bar history requirement.
     const minimumCompletedBars = Number(interval) === 240 ? 50 : 60;
     if (bars.length < minimumCompletedBars) return {
-      bias: "DATA NOT READY", rsi: null, close: null, count: bars.length, excludedSessionCandles
+      bias: "DATA NOT READY", rsi: null, close: null, count: bars.length, excludedSessionCandles,
+      reason: "INSUFFICIENT_COMPLETED_CASH_CANDLES • " + bars.length + "/" + minimumCompletedBars
     };
     const latestBarTime = Date.parse(bars[bars.length - 1].timestamp);
     const lastCandleAt = new Date(latestBarTime).toISOString();
@@ -77,16 +87,16 @@
     const maxAgeDays = Number.isFinite(options.maxAgeDays)
       ? options.maxAgeDays : Number(interval) <= 5 ? 7 : Number(interval) <= 15 ? 14 : 89;
     if (!Number.isFinite(latestBarTime) || ageMs < -30000) {
-      return { bias: historical ? "HISTORICAL DATA INVALID" : "STALE DATA", rsi: null, close: bars[bars.length - 1].close, count: bars.length, lastCandleAt, excludedSessionCandles };
+      return { bias: historical ? "HISTORICAL DATA INVALID" : "STALE DATA", rsi: null, close: bars[bars.length - 1].close, count: bars.length, lastCandleAt, excludedSessionCandles, reason: "LATEST_COMPLETED_CANDLE_TIMESTAMP_INVALID_OR_FUTURE" };
     }
     if (historical) {
       if (ageMs > maxAgeDays * 86400000) {
-        return { bias: "HISTORICAL DATA TOO OLD", rsi: null, close: bars[bars.length - 1].close, count: bars.length, lastCandleAt, excludedSessionCandles };
+        return { bias: "HISTORICAL DATA TOO OLD", rsi: null, close: bars[bars.length - 1].close, count: bars.length, lastCandleAt, excludedSessionCandles, reason: "HISTORICAL_CANDLE_OLDER_THAN_ALLOWED_WINDOW" };
       }
     } else {
       const maxAgeMs = Math.max(10, Number(interval) * 2) * 60000;
       if (ageMs > maxAgeMs) {
-        return { bias: "STALE DATA", rsi: null, close: bars[bars.length - 1].close, count: bars.length, lastCandleAt, excludedSessionCandles };
+        return { bias: "STALE DATA", rsi: null, close: bars[bars.length - 1].close, count: bars.length, lastCandleAt, excludedSessionCandles, reason: "LATEST_COMPLETED_CANDLE_EXCEEDS_FRESHNESS_LIMIT" };
       }
     }
     const closes = bars.map(bar => bar.close);
@@ -95,8 +105,16 @@
     const rsi = root.MarketMath?.rsi(closes, 14);
     const macd = root.MarketMath?.macd(closes);
     const adx = root.MarketMath?.adx(bars, 14);
-    if (![e20, e50, rsi, adx].every(Number.isFinite) || !macd || !Number.isFinite(macd.hist)) {
-      return { bias: "DATA NOT READY", rsi: null, close: closes.at(-1), count: bars.length, lastCandleAt, excludedSessionCandles };
+    const missingIndicators = [
+      !Number.isFinite(e20) ? "EMA20" : null,
+      !Number.isFinite(e50) ? "EMA50" : null,
+      !Number.isFinite(rsi) ? "RSI14" : null,
+      !Number.isFinite(adx) ? "ADX14" : null,
+      !macd || !Number.isFinite(macd.hist) ? "MACD" : null
+    ].filter(Boolean);
+    if (missingIndicators.length) {
+      return { bias: "DATA NOT READY", rsi: null, close: closes.at(-1), count: bars.length, lastCandleAt, excludedSessionCandles,
+        reason: "INDICATOR_WARMUP_NOT_READY • " + missingIndicators.join(", ") };
     }
     const close = closes.at(-1);
     const bullish = close > e20 && e20 > e50 && rsi >= 52 && macd.hist > 0 && adx >= 15;
@@ -104,7 +122,7 @@
     return {
       bias: bullish ? "BULLISH BIAS" : bearish ? "BEARISH BIAS" : "SIDEWAYS / MIXED",
       rsi: Number(rsi.toFixed(1)), close, count: bars.length, lastCandleAt,
-      excludedSessionCandles, candles: bars
+      excludedSessionCandles, candles: bars, reason: null
     };
   }
 
@@ -182,7 +200,7 @@
       index, interval, status: result.bias, rsi: result.rsi, close: result.close,
       candleCount: result.count, lastCandleAt: result.lastCandleAt,
       excludedSessionCandles: result.excludedSessionCandles || 0,
-      candles: result.candles || [], instrumentKey: payload.instrumentKey,
+      candles: result.candles || [], reason: result.reason || null, instrumentKey: payload.instrumentKey,
       receivedAt: payload.receivedAt, reason: null
     };
   }
@@ -582,7 +600,8 @@
         item.candleCount + " cash-session candles" + (item.lastCandleAt
           ? " • " + new Date(item.lastCandleAt).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })
           : "") + (item.excludedSessionCandles
-            ? " • " + item.excludedSessionCandles + " out-of-session excluded" : "");
+            ? " • " + item.excludedSessionCandles + " out-of-session excluded" : "") +
+          (item.reason ? " • " + item.reason : "");
       const values = [
         item.index, item.interval + "m", item.status,
         item.rsi == null ? "--" : item.rsi.toFixed(1),
@@ -612,6 +631,7 @@
       if (statusNode) statusNode.textContent = "UPSTOX RATE LIMIT • WAIT UNTIL " + until;
       if (lastResults.length) render(lastResults, lastScanAt || new Date(),
         "UPSTOX RATE LIMIT • WAIT UNTIL " + until);
+      scheduleLiveRefresh(modeGeneration, Math.max(REFRESH_MS, rateLimitCooldownUntil - Date.now()));
       return;
     }
     if (running) return;
@@ -802,6 +822,9 @@
       }
     } finally {
       running = false;
+      if (scannerMode === "live" && modeGeneration === generation) {
+        scheduleLiveRefresh(generation, Math.max(REFRESH_MS, rateLimitCooldownUntil - Date.now()));
+      }
       if (scannerMode === "historical" && historicalRefreshPending) {
         historicalRefreshPending = false;
         refreshHistorical();
@@ -912,18 +935,17 @@
   function start() {
     if (scannerMode === "live" && timer) return;
     if (historicalTimer) { clearInterval(historicalTimer); historicalTimer = null; }
-    if (timer) clearInterval(timer);
+    if (timer) clearTimeout(timer);
     timer = null;
     scannerMode = "live";
     modeGeneration++;
     historicalRefreshPending = false;
     refresh();
-    timer = setInterval(refresh, REFRESH_MS);
   }
 
   function startHistorical() {
     if (scannerMode === "historical" && historicalTimer) return;
-    if (timer) { clearInterval(timer); timer = null; }
+    if (timer) { clearTimeout(timer); timer = null; }
     if (historicalTimer) clearInterval(historicalTimer);
     scannerMode = "historical";
     modeGeneration++;
@@ -933,7 +955,7 @@
   }
 
   function stop() {
-    if (timer) clearInterval(timer);
+    if (timer) clearTimeout(timer);
     if (historicalTimer) clearInterval(historicalTimer);
     timer = null;
     historicalTimer = null;
