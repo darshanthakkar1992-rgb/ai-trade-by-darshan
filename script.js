@@ -277,6 +277,16 @@ function updateLiveScopeControls() {
   }
 }
 
+function syncSelectedIndexUI() {
+  const selector = $("indexSelect");
+  if (selector && selector.value !== indexName) selector.value = indexName;
+  const board = $("indexBoard");
+  if (!board) return;
+  for (const card of board.querySelectorAll("[data-chart-index]")) {
+    card.setAttribute("aria-pressed", String(card.dataset.chartIndex === indexName));
+  }
+}
+
 function setDashboardStatus(source, chart, scenario, scenarioColor) {
   if ($("dataSourceStatus")) $("dataSourceStatus").textContent = source;
   if ($("chartStatus")) $("chartStatus").textContent = chart;
@@ -3233,11 +3243,11 @@ function changeIndex(value) {
   const nextIndex = String(value || "").toUpperCase();
   const allowedIndexes = ["NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "SENSEX", "BANKEX"];
   if (!allowedIndexes.includes(nextIndex)) {
-    $("indexSelect").value = indexName;
+    syncSelectedIndexUI();
     return;
   }
   if (isLiveMode && activePaperTrade && nextIndex !== (activePaperTrade.index || "NIFTY")) {
-    $("indexSelect").value = indexName;
+    syncSelectedIndexUI();
     $("mainEvent").textContent = "PAPER POSITION ACTIVE";
     $("mainMessage").textContent = "CLOSE THE NIFTY PAPER POSITION BEFORE CHANGING INDEX";
     $("mainDetail").textContent = "The open paper position is monitored from its own NIFTY 5-minute candles and option bid quotes. Switching index is paused so it cannot be monitored using another index's data.";
@@ -3245,6 +3255,7 @@ function changeIndex(value) {
   }
 
   indexName = nextIndex;
+  syncSelectedIndexUI();
   if (isLiveMode) {
     // Tear down every feed tied to the previous index before requesting the new one.
     stopIntradayLivePolling();
@@ -3373,6 +3384,21 @@ $("resetDemo")?.addEventListener("click", resetDemo);
 $("signalView")?.addEventListener("change", refresh);
 
 $("indexSelect")?.addEventListener("change", e => changeIndex(e.target.value));
+
+const indexBoard = $("indexBoard");
+indexBoard?.addEventListener("click", event => {
+  const card = event.target.closest("[data-chart-index]");
+  if (!card || !indexBoard.contains(card)) return;
+  changeIndex(card.dataset.chartIndex);
+});
+indexBoard?.addEventListener("keydown", event => {
+  if (event.key !== "Enter" && event.key !== " ") return;
+  const card = event.target.closest("[data-chart-index]");
+  if (!card || !indexBoard.contains(card)) return;
+  event.preventDefault();
+  changeIndex(card.dataset.chartIndex);
+});
+
 $("timeframe")?.addEventListener("change", e => changeTimeframe(e.target.value));
 
 $("settingsBtn")?.addEventListener("click", () => {
@@ -3506,6 +3532,7 @@ if (!timeframeLabels[timeframeMinutes]) timeframeMinutes = 5;
 if ($("indexSelect")) {
   indexName = $("indexSelect").value || "NIFTY";
 }
+syncSelectedIndexUI();
 
 initChart();
 clearSide("ce");
