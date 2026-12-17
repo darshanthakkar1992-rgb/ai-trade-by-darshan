@@ -312,3 +312,29 @@ test("selected option lot size is retained in the paper trade journal", () => {
   assert.ok(script.includes('" • LOT " + position.lotSize'));
   assert.ok(script.includes('" • Lot Size " + activePaperTrade.lotSize'));
 });
+
+
+test("Paper Trading uses official lot size for one-lot quantity, entry value and gross P&L", () => {
+  const start = script.indexOf("function recordPaperTrade(position, exit)");
+  const end = script.indexOf("function renderPaperJournal()", start);
+  const body = script.slice(start, end);
+  assert.ok(body.includes("MarketMath.calculateOptionLotPnl(position.entry, exit.exitPrice, position.lotSize, 1)"));
+  assert.ok(body.includes("lotCalculation.quantity"));
+  assert.ok(body.includes("lotCalculation.entryValue"));
+  assert.ok(body.includes("lotCalculation.grossPnl"));
+  assert.ok(script.includes("lots: MarketMath.calculateOptionLotPnl"));
+});
+
+test("Paper Journal shows gross one-lot P&L separately from per-unit premium points", () => {
+  assert.ok(script.includes('item.grossPnl != null && Number.isFinite(Number(item.grossPnl))'));
+  assert.ok(script.includes('grossText'));
+  assert.ok(script.includes('grossText];'));
+});
+
+test("Paper Journal discloses gross P&L excludes charges and shows unavailable for historical lots not verified", () => {
+  const html = fs.readFileSync("index.html", "utf8");
+  assert.ok(html.includes("GROSS P&L • 1 LOT"));
+  assert.ok(html.includes("brokerage, taxes and slippage are excluded"));
+  assert.ok(html.includes("Older trades without verified lot size show"));
+  assert.ok(html.includes('colspan="6"'));
+});
