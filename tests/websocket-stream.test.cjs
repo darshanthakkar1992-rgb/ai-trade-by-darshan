@@ -93,3 +93,49 @@ test("closed market labels the saved candle snapshot as historical, not live", (
   assert.match(script, /OFFICIAL .*MIN CANDLES • HISTORICAL/);
   assert.match(script, /LAST CANDLE SNAPSHOT • STATUS UNVERIFIED/);
 });
+
+
+test("NIFTY WebSocket ticks cannot overwrite a different selected index", () => {
+  const tickStart = script.indexOf("function updateFromWebSocketTick(");
+  const tickEnd = script.indexOf("async function connectUpstoxWebSocket(", tickStart);
+  const tickBody = script.slice(tickStart, tickEnd);
+  assert.match(tickBody, /if \(!Number\.isFinite\(ltp\).*indexName !== "NIFTY"\) return/);
+});
+
+test("NIFTY WebSocket authorization, message handling and reconnects are scoped to NIFTY", () => {
+  const start = script.indexOf("async function connectUpstoxWebSocket(");
+  const end = script.indexOf("async function refreshLiveCandles(", start);
+  const body = script.slice(start, end);
+  assert.match(body, /if \(!isLiveMode \|\| indexName !== "NIFTY"\) return/);
+  assert.match(body, /socket !== liveWs \|\| !isLiveMode \|\| indexName !== "NIFTY"/);
+  assert.match(body, /if \(!isLiveMode \|\| indexName !== "NIFTY"\) return;[\s\S]*?WEBSOCKET CLOSED/);
+});
+
+test("selected-index candle refresh updates its own headline price and indicators", () => {
+  const start = script.indexOf("async function refreshLiveCandles(");
+  const end = script.indexOf("// WebSocket V3 supplies", start);
+  const body = script.slice(start, end);
+  assert.match(body, /const selectedIndex = indexName/);
+  assert.match(body, /payload\.index !== selectedIndex/);
+  assert.match(body, /price = candles\[candles\.length - 1\]\.close/);
+  assert.match(body, /updateMarket\(indicators\(\)\);\s*drawChart\(\);/);
+});
+
+test("non-NIFTY charts never reuse NIFTY 5-minute futures VWAP or volume", () => {
+  const start = script.indexOf("function indicators(");
+  const end = script.indexOf("/* LIVE SIGNAL READINESS", start);
+  const body = script.slice(start, end);
+  assert.match(body, /indexName === "NIFTY" && timeframeMinutes === 5/);
+  assert.match(body, /indexName \+ " FUTURES DATA NOT CONNECTED"/);
+  assert.match(body, /volumeAvailable: false/);
+});
+
+test("changing index clears the previous index price and NIFTY WebSocket state", () => {
+  const start = script.indexOf("function changeIndex(value)");
+  const end = script.indexOf("/* BUTTONS */", start);
+  const body = script.slice(start, end);
+  assert.match(body, /\$("indexPrice"\)\.textContent = "--"/);
+  assert.match(body, /stopIntradayLivePolling\(\)/);
+  assert.match(body, /liveWs = null/);
+  assert.match(body, /lastWsTickAt = 0/);
+});
