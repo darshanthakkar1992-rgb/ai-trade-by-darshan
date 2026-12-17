@@ -36,7 +36,7 @@ test("all historical and intraday candle endpoint pairs use bounded fetch calls"
 
 test("Worker pauses Upstox upstream calls after a 429 and maps candle failures to HTTP 429", () => {
   assert.ok(worker.includes("let upstreamRateLimitUntil = 0"));
-  assert.ok(worker.includes("if (upstreamRateLimitUntil > Date.now()) return makeUpstreamRateLimitResponse()"));
+  assert.ok(worker.includes("if (isUpstoxApi && upstreamRateLimitUntil > Date.now()) return makeUpstreamRateLimitResponse()"));
   assert.ok(worker.includes("if (response.status === 429)"));
   assert.ok(worker.includes("function makeUpstreamRateLimitResponse()"));
   assert.ok(worker.includes("rateLimited ? 429 : 502"));
