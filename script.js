@@ -200,6 +200,7 @@ function restorePaperState() {
 }
 let futureCandleTimer = null;
 let futureCandleInFlight = false;
+let futureCandleRefreshPending = false;
 let futureCandles = [];
 let futureIndex = null;
 let futureInstrumentKey = null;
@@ -2636,7 +2637,11 @@ async function refreshLiveQuote() {
 }
 
 async function refreshSelectedIndexFutureCandles() {
-  if (!isLiveMode || futureCandleInFlight) return;
+  if (!isLiveMode) return;
+  if (futureCandleInFlight) {
+    futureCandleRefreshPending = true;
+    return;
+  }
   const selectedIndex = indexName;
   if (timeframeMinutes !== 5) {
     futureFeedConnected = false;
@@ -2740,6 +2745,10 @@ async function refreshSelectedIndexFutureCandles() {
     updateMarket(indicators());
   } finally {
     futureCandleInFlight = false;
+    if (futureCandleRefreshPending) {
+      futureCandleRefreshPending = false;
+      queueMicrotask(() => refreshSelectedIndexFutureCandles());
+    }
   }
 }
 
@@ -3223,6 +3232,7 @@ function changeIndex(value) {
     heavyweightSnapshot = null;
     futureCandles = [];
     futureIndex = null;
+    futureCandleRefreshPending = false;
     futureInstrumentKey = null;
     futureTradingSymbol = null;
     futureReceivedAt = null;
