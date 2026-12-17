@@ -1884,6 +1884,76 @@ export default {
       }
     }
 
+    // One batched quote request keeps all six index cards in sync on dashboard load.
+    if (url.pathname === "/api/index-overview") {
+      if (!env.UPSTOX_ACCESS_TOKEN) {
+        return json({ ok: false, provider: "UPSTOX", error: "TOKEN_NOT_CONFIGURED" }, 503, headers);
+      }
+      const supportedIndexes = {
+        NIFTY: { exchange: "NSE", aliases: ["NIFTY 50", "NIFTY50"] },
+        BANKNIFTY: { exchange: "NSE", aliases: ["NIFTY BANK", "BANKNIFTY"] },
+        FINNIFTY: { exchange: "NSE", aliases: ["NIFTY FIN SERVICE", "NIFTY FINANCIAL SERVICES", "FINNIFTY"] },
+        MIDCPNIFTY: { exchange: "NSE", aliases: ["NIFTY MID SELECT", "NIFTY MIDCAP SELECT", "MIDCPNIFTY"] },
+        SENSEX: { exchange: "BSE", aliases: ["SENSEX", "BSE SENSEX"] },
+        BANKEX: { exchange: "BSE", aliases: ["BANKEX", "BSE BANKEX"] }
+      };
+      try {
+        const [nseMaster, bseMaster] = await Promise.all([
+          loadExchangeInstrumentMaster("NSE"),
+          loadExchangeInstrumentMaster("BSE")
+        ]);
+        const masters = { NSE: nseMaster, BSE: bseMaster };
+        const resolved = {};
+        for (const [indexId, target] of Object.entries(supportedIndexes)) {
+          const aliases = new Set(target.aliases.map(value => value.toUpperCase().replace(/[^A-Z0-9]/g, "")));
+          const matches = masters[target.exchange].filter(row =>
+            String(row?.segment || "").toUpperCase() === target.exchange + "_INDEX" &&
+            typeof row?.instrument_key === "string" &&
+            [row.trading_symbol, row.name, row.short_name, row.underlying_symbol]
+              .some(value => aliases.has(String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "")))
+          );
+          if (matches.length !== 1) {
+            return json({ ok: false, provider: "UPSTOX", error: matches.length
+              ? "AMBIGUOUS_INDEX_INSTRUMENT" : "INDEX_INSTRUMENT_NOT_FOUND",
+              index: indexId, matchCount: matches.length }, 503, headers);
+          }
+          resolved[indexId] = matches[0].instrument_key;
+        }
+        const keys = Object.values(resolved);
+        const upstreamUrl = new URL("https://api.upstox.com/v3/market-quote/ltp");
+        upstreamUrl.searchParams.set("instrument_key", keys.join(","));
+        const upstream = await fetchUpstream(upstreamUrl.toString(), {
+          method: "GET",
+          headers: {
+            "Accept": "application/json",
+            "Authorization": "Bearer " + env.UPSTOX_ACCESS_TOKEN
+          }
+        });
+        const bodyText = await upstream.text();
+        let quoteBody;
+        try { quoteBody = JSON.parse(bodyText); }
+        catch { quoteBody = { message: "Unexpected response from Upstox." }; }
+        if (!upstream.ok || quoteBody?.status !== "success") {
+          return json({ ok: false, provider: "UPSTOX", error: "INDEX_OVERVIEW_UPSTREAM_FAILED",
+            upstreamStatus: upstream.status, details: quoteBody }, upstream.status >= 400 ? upstream.status : 502, headers);
+        }
+        const quoteData = quoteBody?.data || {};
+        const indices = {};
+        for (const [indexId, instrumentKey] of Object.entries(resolved)) {
+          const quote = quoteData[instrumentKey] || {};
+          const lastPrice = Number(quote.last_price ?? quote.lastPrice ?? quote.ltp);
+          indices[indexId] = {
+            instrumentKey,
+            lastPrice: Number.isFinite(lastPrice) && lastPrice > 0 ? lastPrice : null
+          };
+        }
+        return json({ ok: true, provider: "UPSTOX", receivedAt: new Date().toISOString(), indices }, 200, headers);
+      } catch (error) {
+        return json({ ok: false, provider: "UPSTOX", error: "INDEX_OVERVIEW_UNAVAILABLE",
+          details: String(error?.message || error).slice(0, 180) }, 503, headers);
+      }
+    }
+
     if (url.pathname !== "/api/ltp") {
       return json({ ok: false, error: "NOT_FOUND" }, 404, headers);
     }
