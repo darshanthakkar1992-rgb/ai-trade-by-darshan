@@ -2001,21 +2001,21 @@ function stopIntradayLivePolling() {
 }
 
 function startIntradayLivePolling() {
-  if (!isLiveMode || !isIndianMarketSession() || indexName !== "NIFTY") return;
+  if (!isLiveMode || !isIndianMarketSession()) return;
   lastClosedFutureSnapshotAttemptAt = 0;
   if (!liveQuoteTimer) {
     refreshLiveQuote();
     liveQuoteTimer = setInterval(refreshLiveQuote, 5000);
   }
   if (!futureCandleTimer) {
-    refreshNiftyFutureCandles();
-    futureCandleTimer = setInterval(refreshNiftyFutureCandles, 60000);
+    refreshSelectedIndexFutureCandles();
+    futureCandleTimer = setInterval(refreshSelectedIndexFutureCandles, 60000);
   }
   if (!optionChainTimer) {
     refreshOptionChain();
     optionChainTimer = setInterval(refreshOptionChain, 30000);
   }
-  if (!heavyweightTimer) {
+  if (indexName === "NIFTY" && !heavyweightTimer) {
     refreshHeavyweights();
     heavyweightTimer = setInterval(refreshHeavyweights, 30000);
   }
@@ -2067,7 +2067,7 @@ async function refreshUpstoxMarketStatus() {
       if (indexName === "NIFTY" && timeframeMinutes === 5 &&
           Date.now() - lastClosedFutureSnapshotAttemptAt >= 10 * 60 * 1000) {
         lastClosedFutureSnapshotAttemptAt = Date.now();
-        refreshNiftyFutureCandles();
+        refreshSelectedIndexFutureCandles();
       }
       updateScenarioStatus();
       return;
@@ -2076,12 +2076,8 @@ async function refreshUpstoxMarketStatus() {
     $("mainDetail").textContent = exchange + " market status confirmed OPEN by Upstox. Waiting for fresh market data and strategy confirmations.";
     if (!liveTimer) liveTimer = setInterval(refreshLiveCandles, 60000);
     if (window.MultiIndexScanner) window.MultiIndexScanner.start();
-    if (indexName === "NIFTY") {
-      startIntradayLivePolling();
-      if (!wasOpen && (!liveWs || liveWs.readyState === WebSocket.CLOSED)) connectUpstoxWebSocket();
-    } else {
-      stopIntradayLivePolling();
-    }
+    startIntradayLivePolling();
+    if (!wasOpen && (!liveWs || liveWs.readyState === WebSocket.CLOSED)) connectUpstoxWebSocket();
   } catch (error) {
     if (!isLiveMode || exchange !== marketExchangeForIndex()) return;
     if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
@@ -2452,21 +2448,23 @@ async function refreshLiveQuote() {
   }
 }
 
-async function refreshNiftyFutureCandles() {
+async function refreshSelectedIndexFutureCandles() {
   if (!isLiveMode || futureCandleInFlight) return;
-  if (indexName !== "NIFTY" || timeframeMinutes !== 5) {
+  const selectedIndex = indexName;
+  if (timeframeMinutes !== 5) {
     futureFeedConnected = false;
-    futureFeedError = "NIFTY 5-MIN ONLY";
-    setIndicatorText("futureFeedStatus", "NIFTY 5-MIN ONLY");
+    futureFeedError = "SELECT 5-MIN FOR FUTURES VWAP";
+    setIndicatorText("futureFeedStatus", futureFeedError);
     updateMarket(indicators());
     return;
   }
   futureCandleInFlight = true;
   try {
-    const response = await fetch(LIVE_API + "/api/nifty-future-candles?interval=5", { cache: "no-store" });
+    const response = await fetch(LIVE_API + "/api/index-futures-candles?index=" +
+      encodeURIComponent(selectedIndex) + "&interval=5", { cache: "no-store" });
     const contentType = response.headers.get("content-type") || "unknown";
     const rawResponse = await response.text();
-    if (!isLiveMode) return;
+    if (!isLiveMode || indexName !== selectedIndex) return;
     let payload = {};
     try {
       payload = rawResponse ? JSON.parse(rawResponse) : {};
@@ -2484,8 +2482,9 @@ async function refreshNiftyFutureCandles() {
     if (payload?.ok !== true) {
       throw new Error("API_OK_FALSE • " + String(payload?.error || payload?.message || "response flag missing").slice(0, 55));
     }
-    if (payload?.provider !== "UPSTOX") {
-      throw new Error("PROVIDER_MISMATCH • " + String(payload?.provider || "missing").slice(0, 35));
+    if (payload?.provider !== "UPSTOX" || payload?.index !== selectedIndex ||
+        Number(payload?.interval) !== 5 || typeof payload?.instrumentKey !== "string" || !payload.instrumentKey) {
+      throw new Error("FUTURES IDENTITY MISMATCH • " + selectedIndex);
     }
     if (!Array.isArray(rows)) {
       const rootKeys = Object.keys(payload || {}).slice(0, 7).join(",");
@@ -2494,7 +2493,7 @@ async function refreshNiftyFutureCandles() {
     }
     const responseTime = Date.parse(payload.receivedAt || "");
     if (!Number.isFinite(responseTime) || Date.now() - responseTime > 120000 || responseTime - Date.now() > 30000) {
-      throw new Error("NIFTY Futures response timestamp is missing or stale");
+      throw new Error(selectedIndex + " futures response timestamp is missing or stale");
     }
 
     const parsed = rows.map(row => ({
@@ -2528,11 +2527,13 @@ async function refreshNiftyFutureCandles() {
       const latestFutureTime = Date.parse(unique[unique.length - 1].timestamp);
       const futureAge = Date.now() - latestFutureTime;
       if (futureAge < -300000 || futureAge > 600000) {
-        throw new Error("Latest NIFTY Futures candle is outside the 10-minute live freshness window");
+        throw new Error("Latest " + selectedIndex + " futures candle is outside the 10-minute live freshness window");
       }
     }
 
+    if (!isLiveMode || indexName !== selectedIndex) return;
     futureCandles = unique.slice(-500);
+    futureIndex = selectedIndex;
     futureInstrumentKey = payload.instrumentKey || null;
     futureTradingSymbol = payload.tradingSymbol || null;
     futureReceivedAt = payload.receivedAt || new Date().toISOString();
@@ -2545,7 +2546,7 @@ async function refreshNiftyFutureCandles() {
     setIndicatorText("futureFeedStatus", metrics.vwap !== null ? "CONNECTED • VWAP READY" : "CONNECTED • CHECKING ALIGNMENT");
     updateMarket(indicators());
   } catch (error) {
-    if (!isLiveMode) return;
+    if (!isLiveMode || indexName !== selectedIndex) return;
     futureFeedConnected = false;
     futureFeedError = String(error?.message || error).slice(0, 90);
     setIndicatorText("futureFeedStatus", "ERROR • " + futureFeedError);
