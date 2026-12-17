@@ -905,6 +905,7 @@
       if (scannerMode === "historical" && historicalRefreshPending) {
         historicalRefreshPending = false;
         refreshHistorical();
+      }
     }
   }
 
