@@ -4,7 +4,7 @@ Read-only market-data dashboard and multi-index scanner using Upstox Analytics t
 
 ## Live data scope
 - NIFTY 50 Spot 5-minute candles are fetched from Upstox historical + intraday candle APIs.
-- Upstox Market Data Feed V3 WebSocket supplies live NIFTY Spot LTP ticks. The in-progress 5-minute bar is explicitly provisional; official candle history remains the OHLC source of truth.
+- Upstox Market Data Feed V3 is relayed through the Cloudflare Durable Object and the browser subscribes to the six supported index instruments (NIFTY, BANKNIFTY, FINNIFTY, MIDCPNIFTY, SENSEX and BANKEX) in LTPC mode. The selected NIFTY chart's in-progress 5-minute bar is provisional; official candle history remains the OHLC source of truth. The six-index scanner's candle/derivative/breadth inputs are fetched through the read-only Worker APIs.
 - LTP polling is a fallback when the WebSocket is not connected.
 - Nearest unexpired NIFTY Futures candles provide derivative traded volume. Futures are not treated as the NIFTY Spot price.
 - A Spot-equivalent VWAP is shown only as an estimate: Futures typical-price candle VWAP adjusted by the latest completed matching Futures-minus-Spot candle basis. It is not tick-by-tick exchange VWAP.
@@ -53,7 +53,7 @@ Read-only market-data dashboard and multi-index scanner using Upstox Analytics t
 - `GET /api/index-futures-candles?index=NIFTY&interval=5` — nearest unexpired index Futures candles with traded volume.
 - `GET /api/index-option-chain?index=NIFTY&expiry=current_week` — read-only option-chain snapshot for a supported index.
 - `GET /api/index-breadth?index=NIFTY` — official constituent quotes plus weighted or monitoring-only advance/decline breadth.
-- `GET /api/market-feed/authorize` — one-time NIFTY WebSocket authorization URL; never share it.
+- `GET /api/market-feed/authorize` — one-time Upstox V3 WebSocket authorization URL used by the server-side relay for the subscribed index instruments; never share it.
 - Legacy NIFTY-only routes `/api/ltp`, `/api/candles`, `/api/nifty-future-candles` and `/api/option-chain` remain available for the primary dashboard.
 
 ## Official weighted constituent breadth
