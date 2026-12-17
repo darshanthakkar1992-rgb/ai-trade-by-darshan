@@ -143,7 +143,7 @@ async function loadExchangeInstrumentMaster(exchange) {
   const promise = (async () => {
     const cache = typeof caches !== "undefined" ? caches.default : null;
     const cacheKey = new Request(
-      "https://ai-trade-by-darshan.internal/compact-instrument-master-v4-" + exchange
+      "https://ai-trade-by-darshan.internal/compact-instrument-master-v5-" + exchange
     );
     let rows = null;
 
@@ -219,7 +219,9 @@ async function loadExchangeInstrumentMaster(exchange) {
           underlying_type: row.underlying_type || null,
           underlying_key: row.underlying_key,
           underlying_symbol: row.underlying_symbol || null,
-          expiry: row.expiry
+          expiry: row.expiry,
+          lot_size: Number.isFinite(Number(row.lot_size)) && Number(row.lot_size) > 0
+            ? Number(row.lot_size) : null
         });
       }
 
@@ -1269,6 +1271,11 @@ export default {
             details: body
           }, upstream.ok ? 422 : upstream.status, headers);
         }
+        const optionLotSizes = new Map(rows
+          .filter(item => item?.segment === target.exchange + "_FO" &&
+            item?.underlying_key === indexKey && ["CE", "PE"].includes(String(item?.instrument_type || "").toUpperCase()) &&
+            Number.isInteger(Number(item?.lot_size)) && Number(item.lot_size) > 0)
+          .map(item => [item.instrument_key, Number(item.lot_size)]));
         const data = body.data.map(row => ({
           expiry: row.expiry,
           strikePrice: Number(row.strike_price),
@@ -1276,6 +1283,7 @@ export default {
           pcr: Number(row.pcr),
           call: {
             instrumentKey: row.call_options?.instrument_key || null,
+            lotSize: optionLotSizes.get(row.call_options?.instrument_key) || null,
             ltp: Number(row.call_options?.market_data?.ltp) || 0,
             volume: Number(row.call_options?.market_data?.volume) || 0,
             oi: Number(row.call_options?.market_data?.oi) || 0,
@@ -1292,6 +1300,7 @@ export default {
           },
           put: {
             instrumentKey: row.put_options?.instrument_key || null,
+            lotSize: optionLotSizes.get(row.put_options?.instrument_key) || null,
             ltp: Number(row.put_options?.market_data?.ltp) || 0,
             volume: Number(row.put_options?.market_data?.volume) || 0,
             oi: Number(row.put_options?.market_data?.oi) || 0,
