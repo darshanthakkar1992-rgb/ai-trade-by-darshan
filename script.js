@@ -2760,10 +2760,11 @@ async function refreshOptionChain() {
       available = distinctExpiries([...available, ...farSnapshots]);
       coverageLabel = "FAR-EXPIRY FALLBACK";
     }
-    if (available.length < 2) {
-      const reason = "Only " + available.length + " distinct live option expiry available; two are required";
-      throw new Error(reason);
+    if (!available.length) {
+      throw new Error("No verified live option expiry is available for " + selectedIndex);
     }
+    // Show a valid single-expiry OI/PCR snapshot for analysis, but keep automated
+    // paper entries locked until two distinct expiry dates are verified.
     available = available.slice(0, 2);
 
     if (!isLiveMode || indexName !== selectedIndex) return;
