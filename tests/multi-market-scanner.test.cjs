@@ -417,7 +417,8 @@ test("live dashboard automatically recovers its feed after returning from a back
   const end = source.indexOf("/* CANDLE COUNTDOWN", start);
   const recovery = source.slice(start, end);
   assert.match(recovery, /await refreshUpstoxMarketStatus\(\)/);
-  assert.match(recovery, /Math\.max\(lastWsMessageAt, lastAnyIndexTickAt, lastWsConnectionAt\)/);
+  assert.ok(recovery.includes("const activityAt = lastAnyIndexTickAt || lastWsConnectionAt"));
+  assert.doesNotMatch(recovery, /activityAt\s*=\s*Math\.max\([^)]*lastWsMessageAt/);
   assert.match(recovery, /now - activityAt > 20000/);
   assert.match(recovery, /liveWs = null/);
   assert.match(recovery, /socket\.close\(4000, "BACKGROUND_TAB_RESUME"\)/);
