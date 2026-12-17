@@ -692,8 +692,37 @@ function updateLiveAnalysis() {
     return;
   }
 
-  // Option paper positions are evaluated on the option's bid quote (conservative exit side).
+  // An option bid alone is not enough to claim an exit: exchange status must
+  // be freshly verified. After close, only the final completed session candle
+  // may trigger the close reconciliation.
   if (activePaperTrade?.optionType) {
+    if (!hasFreshUpstoxMarketStatus()) {
+      $("mainEvent").textContent = "OPTION PAPER MONITOR PAUSED • STATUS UNKNOWN";
+      $("mainMessage").textContent = "OPEN PAPER POSITION • WAITING FOR VERIFIED EXCHANGE STATUS";
+      $("mainDetail").textContent = "No target, stop-loss or early-exit decision is made from the last option quote while Upstox market status is unverified.";
+      setDashboardStatus("UPSTOX • STATUS UNKNOWN", "OPTION MONITOR PAUSED", "NO NEW EXIT DECISION • NO ORDER", "#ffb52e");
+      return;
+    }
+    if (upstoxMarketStatus.open === false) {
+      const latestParts = latest ? indiaTimeParts(new Date(latest.timestamp)) : null;
+      const latestDay = latest ? new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit"
+      }).format(new Date(latest.timestamp)) : "";
+      const todayParts = indiaTimeParts(new Date(now));
+      const todayDay = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit"
+      }).format(new Date(now));
+      const finalCompletedSessionCandle = Boolean(latestParts && latestDay === todayDay &&
+        latestParts.hour === 15 && latestParts.minute === 25 &&
+        todayParts.hour * 60 + todayParts.minute >= 930);
+      if (!finalCompletedSessionCandle) {
+        $("mainEvent").textContent = "OPTION PAPER MONITOR PAUSED • MARKET CLOSED";
+        $("mainMessage").textContent = "OPEN PAPER POSITION • WAITING FOR NEXT VERIFIED OPTION BID";
+        $("mainDetail").textContent = "The exchange is closed and the final session candle is not verified. The last option quote is retained for reference only; no stale exit is recorded.";
+        setDashboardStatus("UPSTOX ANALYTICS", "OPTION MARKET CLOSED", "PAPER MONITOR PAUSED • NO ORDER", "#ffb52e");
+        return;
+      }
+    }
     const chainTime = Date.parse(optionChainSnapshot?.receivedAt || "");
     const chainFresh = Number.isFinite(chainTime) && now - chainTime <= 120000 && chainTime - now <= 30000;
     const row = optionChainSnapshot?.rows?.find(item => item[activePaperTrade.optionType === "CE" ? "call" : "put"]?.instrumentKey === activePaperTrade.instrumentKey);
@@ -2513,6 +2542,10 @@ async function refreshLiveCandles() {
     $("liveLastUpdate").textContent = "--";
     $("indexCoverageStatus").textContent = selectedIndex + " • DATA UNAVAILABLE";
     if (selectedIndex === "NIFTY") $("coverageNiftyState").textContent = "NO LIVE CANDLE DATA";
+    marketOverviewCandles = [];
+    marketOverviewIndex = null;
+    $("dayHigh").textContent = "--";
+    $("dayLow").textContent = "--";
     const statusKnown = hasFreshUpstoxMarketStatus();
     const closed = statusKnown && upstoxMarketStatus.open === false;
     $("dataSourceStatus").textContent = closed ? "UPSTOX • MARKET CLOSED" :
