@@ -196,6 +196,15 @@ let lastLivePollAt = null;
 let timeframeMinutes = 5;
 const LIVE_API = "https://ai-trade-by-darshan-server.darshanthakkar1992.workers.dev";
 
+function liveRequestOptions(timeoutMs = 15000) {
+  // AbortSignal.timeout applies while the response body is being consumed too,
+  // preventing a stalled API stream from leaving a feed marked in-flight forever.
+  const signal = typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+    ? AbortSignal.timeout(timeoutMs)
+    : undefined;
+  return signal ? { cache: "no-store", signal } : { cache: "no-store" };
+}
+
 let ticksInCurrentCandle = 0;
 let currentCandle = null;
 let currentCandleStartedAt = null;
@@ -2039,7 +2048,7 @@ async function refreshUpstoxMarketStatus() {
   if (!isLiveMode) return;
   const exchange = marketExchangeForIndex();
   try {
-    const response = await fetch(LIVE_API + "/api/market-status?exchange=" + exchange, { cache: "no-store" });
+    const response = await fetch(LIVE_API + "/api/market-status?exchange=" + exchange, liveRequestOptions(12000));
     const payload = await response.json().catch(() => ({}));
     if (!isLiveMode || exchange !== marketExchangeForIndex()) return;
     if (!response.ok || payload?.ok !== true || payload.provider !== "UPSTOX" || payload.exchange !== exchange ||
@@ -2205,7 +2214,7 @@ async function connectUpstoxWebSocket() {
   if (liveWs && (liveWs.readyState === WebSocket.OPEN || liveWs.readyState === WebSocket.CONNECTING)) return;
   try {
     $("liveConnectionState").textContent = "AUTHORIZING WEBSOCKET";
-    const response = await fetch(LIVE_API + "/api/market-feed/authorize", { cache: "no-store" });
+    const response = await fetch(LIVE_API + "/api/market-feed/authorize", liveRequestOptions(12000));
     const auth = await response.json().catch(() => ({}));
     if (!response.ok || !auth.ok || typeof auth.authorizedRedirectUri !== "string") {
       throw new Error(auth.error || "WebSocket authorization failed");
@@ -2335,7 +2344,7 @@ async function refreshSelectedIndexOverviewCandles(selectedIndex = indexName) {
   marketOverviewInFlight = true;
   try {
     const query = new URLSearchParams({ index: selectedIndex, interval: "5" });
-    const response = await fetch(LIVE_API + "/api/index-candles?" + query.toString(), { cache: "no-store" });
+    const response = await fetch(LIVE_API + "/api/index-candles?" + query.toString(), liveRequestOptions(18000));
     const payload = await response.json().catch(() => ({}));
     if (!isLiveMode || indexName !== selectedIndex || timeframeMinutes === 5) return;
     if (!response.ok || payload?.ok !== true || payload.provider !== "UPSTOX" ||
@@ -2388,7 +2397,7 @@ async function refreshLiveCandles() {
   const selectedInterval = timeframeMinutes;
   try {
     const query = new URLSearchParams({ index: selectedIndex, interval: String(selectedInterval) });
-    const response = await fetch(LIVE_API + "/api/index-candles?" + query.toString(), { cache: "no-store" });
+    const response = await fetch(LIVE_API + "/api/index-candles?" + query.toString(), liveRequestOptions(18000));
     const payload = await response.json().catch(() => ({}));
     if (!isLiveMode || indexName !== selectedIndex || timeframeMinutes !== selectedInterval) return;
     if (!response.ok || payload?.ok !== true || payload.provider !== "UPSTOX" ||
@@ -2534,7 +2543,7 @@ async function refreshSelectedIndexFutureCandles() {
   futureCandleInFlight = true;
   try {
     const response = await fetch(LIVE_API + "/api/index-futures-candles?index=" +
-      encodeURIComponent(selectedIndex) + "&interval=5", { cache: "no-store" });
+      encodeURIComponent(selectedIndex) + "&interval=5", liveRequestOptions(18000));
     const contentType = response.headers.get("content-type") || "unknown";
     const rawResponse = await response.text();
     if (!isLiveMode || indexName !== selectedIndex) return;
@@ -2633,7 +2642,7 @@ async function refreshHeavyweights() {
   if (!isLiveMode || !isIndianMarketSession() || heavyweightInFlight) return;
   heavyweightInFlight = true;
   try {
-    const response = await fetch(LIVE_API + "/api/index-breadth?index=NIFTY", { cache: "no-store" });
+    const response = await fetch(LIVE_API + "/api/index-breadth?index=NIFTY", liveRequestOptions(15000));
     const payload = await response.json().catch(() => ({}));
     if (!isLiveMode) return;
     const receivedAt = Date.parse(payload.receivedAt || "");
@@ -2741,9 +2750,7 @@ async function refreshOptionChain() {
     const fetchExpiry = async expiry => {
       try {
         const response = await fetch(LIVE_API + "/api/index-option-chain?index=" +
-          encodeURIComponent(selectedIndex) + "&expiry=" + encodeURIComponent(expiry), {
-            cache: "no-store"
-          });
+          encodeURIComponent(selectedIndex) + "&expiry=" + encodeURIComponent(expiry), liveRequestOptions(18000));
         const payload = await response.json().catch(() => ({}));
         if (!response.ok || !payload.ok || payload.provider !== "UPSTOX" ||
             payload.index !== selectedIndex || !Array.isArray(payload.data) || payload.data.length < 5) {
