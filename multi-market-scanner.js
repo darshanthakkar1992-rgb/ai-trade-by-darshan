@@ -228,16 +228,14 @@
 
   async function fetchFutureConfirmation(index, expectedSpot, spotBias) {
     if (!Number.isFinite(expectedSpot) || expectedSpot <= 0 || !spotBias) return "SPOT DATA NOT READY";
-    const isNifty = index === "NIFTY";
+    // Use the same exact index/exchange resolver for all six scanner feeds,
+    // including NIFTY. This keeps contract identity, expiry and lot metadata
+    // consistent between dashboard and background scanner.
     const query = new URLSearchParams({ index, interval: "5" });
-    const endpoint = isNifty
-      ? API + "/api/nifty-future-candles?interval=5"
-      : API + "/api/index-futures-candles?" + query.toString();
+    const endpoint = API + "/api/index-futures-candles?" + query.toString();
     const response = await fetchWithTimeout(endpoint, { cache: "no-store" });
     const payload = await response.json().catch(() => ({}));
-    const identityMatches = isNifty
-      ? payload.source === "NIFTY_NEAREST_FUTURE"
-      : payload.index === index;
+    const identityMatches = payload.index === index;
     if (!response.ok || payload?.ok !== true || payload.provider !== "UPSTOX" ||
         !identityMatches || Number(payload.interval) !== 5 ||
         !Array.isArray(payload.data?.data?.candles)) return "FUTURES DATA NOT READY";
