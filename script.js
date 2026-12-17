@@ -2216,7 +2216,13 @@ async function refreshUpstoxMarketStatus() {
     }
     $("liveConnectionState").textContent = "UPSTOX • MARKET OPEN • CHECKING FEEDS";
     $("mainDetail").textContent = exchange + " market status confirmed OPEN by Upstox. Waiting for fresh market data and strategy confirmations.";
-    if (!wasOpen) refreshLiveCandles();
+    // switchToLive() already starts the first chart-candle request while
+    // market status is being verified. Avoid launching a duplicate request
+    // when that first request is still running or has already populated the chart.
+    // Retry immediately only if the first request failed or returned no data.
+    if (!wasOpen && !liveRefreshInFlight && (!candles.length || !liveConnected)) {
+      refreshLiveCandles();
+    }
     if (!liveTimer) liveTimer = setInterval(refreshLiveCandles, 300000);
     if (window.MultiIndexScanner) window.MultiIndexScanner.start();
     startIntradayLivePolling();
