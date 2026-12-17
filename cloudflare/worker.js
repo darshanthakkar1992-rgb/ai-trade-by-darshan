@@ -33,6 +33,13 @@ function json(data, status, headers) {
   });
 }
 
+function fetchUpstream(input, init = {}, timeoutMs = 15000) {
+  const signal = typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+    ? AbortSignal.timeout(timeoutMs)
+    : undefined;
+  return fetch(input, signal ? { ...init, signal } : init);
+}
+
 function istDateString(date) {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Kolkata",
@@ -165,9 +172,9 @@ async function loadExchangeInstrumentMaster(exchange) {
         "User-Agent": "Mozilla/5.0 (compatible; AITradeByDarshan/1.0)",
         "Referer": "https://upstox.com/developer/api-documentation/instruments/"
       };
-      const response = await fetch(
+      const response = await fetchUpstream(
         "https://assets.upstox.com/market-quote/instruments/exchange/" + exchange + ".json.gz",
-        { headers: masterHeaders }
+        { headers: masterHeaders }, 25000
       );
       if (!response.ok) {
         throw new Error("EXCHANGE_INSTRUMENT_MASTER_UNAVAILABLE_HTTP_" + response.status);
@@ -606,10 +613,10 @@ export default {
       }
       const assetUrl = new URL(relativePath, "https://darshanthakkar1992-rgb.github.io/ai-trade-by-darshan/");
       assetUrl.search = url.search;
-      const asset = await fetch(new Request(assetUrl.toString(), {
+      const asset = await fetchUpstream(new Request(assetUrl.toString(), {
         method: request.method,
         headers: { "Accept": request.headers.get("Accept") || "*/*" }
-      }));
+      }), {}, 15000);
       const assetHeaders = new Headers(asset.headers);
       assetHeaders.set("Cache-Control", asset.headers.get("Cache-Control") || "public, max-age=60");
       return new Response(asset.body, {
@@ -642,7 +649,7 @@ export default {
       const exchange = String(url.searchParams.get("exchange") || "NSE").toUpperCase();
       if (!["NSE", "BSE"].includes(exchange)) return json({ ok: false, provider: "UPSTOX", error: "UNSUPPORTED_EXCHANGE" }, 400, headers);
       try {
-        const upstream = await fetch("https://api.upstox.com/v2/market/status/" + exchange, {
+        const upstream = await fetchUpstream("https://api.upstox.com/v2/market/status/" + exchange, {
           method: "GET", headers: { "Accept": "application/json", "Authorization": "Bearer " + env.UPSTOX_ACCESS_TOKEN }
         });
         const body = await upstream.json().catch(() => ({}));
@@ -665,7 +672,7 @@ export default {
         return json({ ok: false, provider: "UPSTOX", error: "TOKEN_NOT_CONFIGURED" }, 503, headers);
       }
       try {
-        const upstream = await fetch("https://api.upstox.com/v3/feed/market-data-feed/authorize", {
+        const upstream = await fetchUpstream("https://api.upstox.com/v3/feed/market-data-feed/authorize", {
           method: "GET",
           headers: {
             "Accept": "application/json",
@@ -780,7 +787,7 @@ export default {
       const source = sources[indexId];
       if (!source) return json({ ok: false, error: "UNSUPPORTED_BREADTH_INDEX" }, 400, headers);
       try {
-        const sourceResponse = await fetch(source.url, {
+        const sourceResponse = await fetchUpstream(source.url, {
           headers: {
             "Accept": source.file ? "text/csv,text/plain,*/*" : "application/json",
             "User-Agent": "Mozilla/5.0 (compatible; AITradeByDarshan/1.0)",
@@ -878,7 +885,7 @@ export default {
         const keys = mapped.map(item => item.instrumentKey);
         const quoteUrl = new URL("https://api.upstox.com/v3/market-quote/quotes");
         quoteUrl.searchParams.set("instrument_key", keys.join(","));
-        const quoteResponse = await fetch(quoteUrl.toString(), {
+        const quoteResponse = await fetchUpstream(quoteUrl.toString(), {
           headers: { "Accept": "application/json", "Authorization": "Bearer " + env.UPSTOX_ACCESS_TOKEN }
         });
         const quotePayload = await quoteResponse.json().catch(() => ({}));
@@ -989,8 +996,8 @@ export default {
           "Authorization": "Bearer " + env.UPSTOX_ACCESS_TOKEN
         };
         const [historicalResponse, intradayResponse] = await Promise.all([
-          fetch(historicalUrl, { headers: authHeaders }),
-          fetch(intradayUrl, { headers: authHeaders })
+          fetchUpstream(historicalUrl, { headers: authHeaders }),
+          fetchUpstream(intradayUrl, { headers: authHeaders })
         ]);
         const [historicalData, intradayData] = await Promise.all([
           historicalResponse.json().catch(() => ({})),
@@ -1137,7 +1144,7 @@ export default {
         const authHeaders = { "Accept": "application/json", "Authorization": "Bearer " + env.UPSTOX_ACCESS_TOKEN };
         const historicalUrl = "https://api.upstox.com/v3/historical-candle/" + encodedKey + "/minutes/" + interval + "/" + today + "/" + fromDate;
         const intradayUrl = "https://api.upstox.com/v3/historical-candle/intraday/" + encodedKey + "/minutes/" + interval;
-        const [historicalResponse, intradayResponse] = await Promise.all([fetch(historicalUrl, { headers: authHeaders }), fetch(intradayUrl, { headers: authHeaders })]);
+        const [historicalResponse, intradayResponse] = await Promise.all([fetchUpstream(historicalUrl, { headers: authHeaders }), fetchUpstream(intradayUrl, { headers: authHeaders })]);
         const [historicalData, intradayData] = await Promise.all([historicalResponse.json().catch(() => ({})), intradayResponse.json().catch(() => ({}))]);
         if (!historicalResponse.ok || !intradayResponse.ok || historicalData?.status !== "success" || intradayData?.status !== "success") {
           return json({ ok: false, provider: "UPSTOX", index: indexId, error: "INDEX_FUTURES_UPSTREAM_FAILED", historicalStatus: historicalResponse.status, intradayStatus: intradayResponse.status }, 502, headers);
@@ -1259,7 +1266,7 @@ export default {
         const upstreamUrl = new URL("https://api.upstox.com/v2/option/chain");
         upstreamUrl.searchParams.set("instrument_key", indexKey);
         upstreamUrl.searchParams.set("expiry_date", resolvedExpiry);
-        const upstream = await fetch(upstreamUrl.toString(), {
+        const upstream = await fetchUpstream(upstreamUrl.toString(), {
           headers: { "Accept": "application/json", "Authorization": "Bearer " + env.UPSTOX_ACCESS_TOKEN }
         });
         const body = await upstream.json().catch(() => ({}));
@@ -1368,7 +1375,7 @@ export default {
         const upstreamUrl = new URL("https://api.upstox.com/v2/option/chain");
         upstreamUrl.searchParams.set("instrument_key", instrumentKey);
         upstreamUrl.searchParams.set("expiry_date", expiry);
-        const upstream = await fetch(upstreamUrl.toString(), {
+        const upstream = await fetchUpstream(upstreamUrl.toString(), {
           method: "GET",
           headers: {
             "Accept": "application/json",
@@ -1545,8 +1552,8 @@ export default {
           "Authorization": "Bearer " + env.UPSTOX_ACCESS_TOKEN
         };
         const [historicalResponse, intradayResponse] = await Promise.all([
-          fetch(historicalUrl, { headers: authHeaders }),
-          fetch(intradayUrl, { headers: authHeaders })
+          fetchUpstream(historicalUrl, { headers: authHeaders }),
+          fetchUpstream(intradayUrl, { headers: authHeaders })
         ]);
         const historicalData = await historicalResponse.json().catch(() => ({}));
         const intradayData = await intradayResponse.json().catch(() => ({}));
@@ -1638,8 +1645,8 @@ export default {
           "Authorization": "Bearer " + env.UPSTOX_ACCESS_TOKEN
         };
         const [historicalResponse, intradayResponse] = await Promise.all([
-          fetch(historicalUrl, { headers: authHeaders }),
-          fetch(intradayUrl, { headers: authHeaders })
+          fetchUpstream(historicalUrl, { headers: authHeaders }),
+          fetchUpstream(intradayUrl, { headers: authHeaders })
         ]);
         const historicalData = await historicalResponse.json().catch(() => ({}));
         const intradayData = await intradayResponse.json().catch(() => ({}));
@@ -1814,7 +1821,7 @@ export default {
     upstreamUrl.searchParams.set("instrument_key", instrumentKey);
 
     try {
-      const upstream = await fetch(upstreamUrl.toString(), {
+      const upstream = await fetchUpstream(upstreamUrl.toString(), {
         method: "GET",
         headers: {
           "Accept": "application/json",
