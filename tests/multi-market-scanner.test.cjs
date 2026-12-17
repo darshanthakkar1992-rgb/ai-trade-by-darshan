@@ -370,3 +370,14 @@ test("scanner fetches NIFTY and all other index futures through the same officia
   assert.ok(!body.includes('"/api/nifty-future-candles?'));
   assert.ok(body.includes("evaluateFutureVwap(payload.data.data.candles"));
 });
+
+
+test("live scanner fetches the six primary 5-minute index feeds as one bounded batch", () => {
+  const refreshStart = scannerSource.indexOf("async function refresh()");
+  const refreshEnd = scannerSource.indexOf("async function refreshHistorical()", refreshStart);
+  const refreshBody = scannerSource.slice(refreshStart, refreshEnd);
+  assert.match(refreshBody, /tasks\.slice\(0, INDEXES\.length\), CONCURRENCY\)/);
+  assert.match(refreshBody, /PRIMARY 5-MINUTE INDEX BATCH/);
+  assert.match(refreshBody, /tasks\.slice\(INDEXES\.length\), CONCURRENCY/);
+  assert.doesNotMatch(refreshBody, /runPool\(tasks, 1,/);
+});
