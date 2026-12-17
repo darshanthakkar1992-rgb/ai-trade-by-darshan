@@ -554,3 +554,9 @@ test("selected instrument changes reuse an already-open multi-index socket", () 
   assert.match(body, /subscribeAvailableIndexFeeds\(liveWs\)/);
   assert.match(script, /if \(!liveWs \|\| \(liveWs\.readyState !== WebSocket\.OPEN && liveWs\.readyState !== WebSocket\.CONNECTING\)\) \{\s*connectUpstoxWebSocket\(\)/);
 });
+
+
+test("selected chart fallback is not blocked by another index tick in the same packet", () => {
+  assert.match(script, /selectedKeyIsInOverview = Object\.entries\(coverageInstrumentKeys\)/);
+  assert.match(script, /if \(activeInstrumentKey && !selectedKeyIsInOverview && feeds\[activeInstrumentKey\]\)/);
+});

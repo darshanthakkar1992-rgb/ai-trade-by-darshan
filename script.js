@@ -2420,8 +2420,11 @@ async function connectUpstoxWebSocket() {
           }
         }
         // Keep the selected chart responsive even if its chart instrument key
-        // is not yet present in the six-index overview subscription map.
-        if (!validTicks && activeInstrumentKey && feeds[activeInstrumentKey]) {
+        // is not yet present in the six-index overview subscription map. Do not
+        // skip it just because a different index happened to tick in this packet.
+        const selectedKeyIsInOverview = Object.entries(coverageInstrumentKeys)
+          .some(([index, key]) => index === activeIndex && key === activeInstrumentKey);
+        if (activeInstrumentKey && !selectedKeyIsInOverview && feeds[activeInstrumentKey]) {
           const feed = feeds[activeInstrumentKey];
           const ltpc = feed?.ltpc || feed?.fullFeed?.indexFF?.ltpc ||
             feed?.fullFeed?.marketFF?.ltpc || feed?.firstLevelWithGreeks?.ltpc;
