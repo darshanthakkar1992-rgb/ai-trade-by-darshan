@@ -52,6 +52,10 @@ let liveWsConnected = false;
 let liveWsRetryDelay = 3000;
 let liveIndexInstrumentKey = null;
 let liveIndexInstrumentOwner = null;
+let marketOverviewCandles = [];
+let marketOverviewIndex = null;
+let marketOverviewInFlight = false;
+let marketOverviewPendingIndex = null;
 let liveWsInstrumentKey = null;
 let liveWsIndex = null;
 let upstoxMarketStatus = null;
@@ -1430,16 +1434,19 @@ function updateMarket(x) {
 
   setMarketSymbols(trend);
 
-  const latestCandle = candles[candles.length - 1];
-  const latestSessionDate = latestCandle?.timestamp
-    ? String(latestCandle.timestamp).slice(0, 10)
-    : null;
-  const sessionCandles = latestSessionDate
-    ? candles.filter(c => String(c.timestamp || "").slice(0, 10) === latestSessionDate)
+  const overviewRows = isLiveMode
+    ? marketOverviewIndex === indexName ? marketOverviewCandles : []
     : candles;
-  const highLowCandles = sessionCandles.length ? sessionCandles : candles;
-  $("dayHigh").textContent = money(Math.max(...highLowCandles.map(c => c.high)));
-  $("dayLow").textContent = money(Math.min(...highLowCandles.map(c => c.low)));
+  const overviewDate = overviewRows.length
+    ? istSessionDate(overviewRows[overviewRows.length - 1].timestamp)
+    : null;
+  const highLowCandles = overviewDate
+    ? overviewRows.filter(row => istSessionDate(row.timestamp) === overviewDate)
+    : [];
+  $("dayHigh").textContent = highLowCandles.length
+    ? money(Math.max(...highLowCandles.map(c => c.high))) : "--";
+  $("dayLow").textContent = highLowCandles.length
+    ? money(Math.min(...highLowCandles.map(c => c.low))) : "--";
 
   $("dayChange").textContent = hasPreviousClose
     ? (ch >= 0 ? "+" : "") + money(ch) + " (" + pct.toFixed(2) + "%)"
@@ -1864,6 +1871,9 @@ function switchToDemo() {
   if (wsWatchdogTimer) { clearInterval(wsWatchdogTimer); wsWatchdogTimer = null; }
   if (futureCandleTimer) { clearInterval(futureCandleTimer); futureCandleTimer = null; }
   futureCandles = [];
+  marketOverviewCandles = [];
+  marketOverviewIndex = null;
+  marketOverviewPendingIndex = null;
   optionChainSnapshot = null;
   heavyweightSnapshot = null;
   setIndicatorText("heavyweightStatus", "CONNECTING");
@@ -2316,6 +2326,57 @@ async function connectUpstoxWebSocket() {
   }
 }
 
+async function refreshSelectedIndexOverviewCandles(selectedIndex = indexName) {
+  if (!isLiveMode || selectedIndex !== indexName || timeframeMinutes === 5) return;
+  if (marketOverviewInFlight) {
+    marketOverviewPendingIndex = selectedIndex;
+    return;
+  }
+  marketOverviewInFlight = true;
+  try {
+    const query = new URLSearchParams({ index: selectedIndex, interval: "5" });
+    const response = await fetch(LIVE_API + "/api/index-candles?" + query.toString(), { cache: "no-store" });
+    const payload = await response.json().catch(() => ({}));
+    if (!isLiveMode || indexName !== selectedIndex || timeframeMinutes === 5) return;
+    if (!response.ok || payload?.ok !== true || payload.provider !== "UPSTOX" ||
+        payload.index !== selectedIndex || Number(payload.interval) !== 5 ||
+        !Array.isArray(payload.data?.data?.candles) || !payload.instrumentKey) {
+      throw new Error(payload?.error || selectedIndex + " 5-minute session reference unavailable");
+    }
+    const validation = window.MultiMarketConfig?.validateCandleSnapshot(payload, payload.instrumentKey, 5);
+    if (!validation?.valid) throw new Error(validation?.reason || "SESSION_REFERENCE_NOT_VALIDATED");
+    const rows = payload.data.data.candles.map(row => ({
+      timestamp: row[0], open: Number(row[1]), high: Number(row[2]),
+      low: Number(row[3]), close: Number(row[4]), volume: Number(row[5]) || 0
+    })).filter(row =>
+      typeof row.timestamp === "string" && Number.isFinite(Date.parse(row.timestamp)) &&
+      [row.open, row.high, row.low, row.close, row.volume].every(Number.isFinite) &&
+      row.open > 0 && row.high >= Math.max(row.open, row.close) &&
+      row.low <= Math.min(row.open, row.close) && row.high >= row.low && row.volume >= 0
+    ).sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
+    if (rows.length < 60 || indexName !== selectedIndex || timeframeMinutes === 5) {
+      throw new Error("SESSION_REFERENCE_CANDLE_COUNT_OR_SCOPE_INVALID");
+    }
+    marketOverviewCandles = rows;
+    marketOverviewIndex = selectedIndex;
+    updateMarket(indicators());
+  } catch (_) {
+    if (isLiveMode && indexName === selectedIndex && timeframeMinutes !== 5) {
+      marketOverviewCandles = [];
+      marketOverviewIndex = null;
+      $("dayHigh").textContent = "--";
+      $("dayLow").textContent = "--";
+    }
+  } finally {
+    marketOverviewInFlight = false;
+    if (marketOverviewPendingIndex) {
+      const next = marketOverviewPendingIndex;
+      marketOverviewPendingIndex = null;
+      queueMicrotask(() => refreshSelectedIndexOverviewCandles(next));
+    }
+  }
+}
+
 async function refreshLiveCandles() {
   if (!isLiveMode) return;
   if (liveRefreshInFlight) {
@@ -2362,6 +2423,13 @@ async function refreshLiveCandles() {
     if (unique.length < 60) throw new Error("Insufficient validated " + selectedIndex + " candles for " + selectedInterval + "m analysis");
     if (indexName !== selectedIndex || timeframeMinutes !== selectedInterval) return;
     startPrice = previousSessionClose(unique) || 0;
+    if (selectedInterval === 5) {
+      marketOverviewCandles = unique;
+      marketOverviewIndex = selectedIndex;
+    } else {
+      marketOverviewCandles = [];
+      marketOverviewIndex = null;
+    }
     candles = unique.slice(-110);
     price = candles[candles.length - 1].close;
     liveIndexInstrumentKey = String(payload.instrumentKey || "");
@@ -2393,6 +2461,7 @@ async function refreshLiveCandles() {
     if (optionHeading) optionHeading.textContent = selectedIndex + " OPTION CHAIN • OI / PCR";
     updateMarket(indicators());
     drawChart();
+    if (selectedInterval !== 5) refreshSelectedIndexOverviewCandles(selectedIndex);
     if (exchangeOpen && liveIndexInstrumentKey && liveIndexInstrumentOwner === selectedIndex) {
       connectUpstoxWebSocket();
     }
@@ -2900,6 +2969,9 @@ function switchToLive() {
   candles = [];
   price = 0;
   startPrice = 0;
+  marketOverviewCandles = [];
+  marketOverviewIndex = null;
+  marketOverviewPendingIndex = null;
   $("liveConnectionState").textContent = "CONNECTING";
   $("liveDataReceived").textContent = "WAITING FOR LIVE MODE";
   $("liveLastUpdate").textContent = "--";
@@ -3029,6 +3101,9 @@ function changeIndex(value) {
     startPrice = 0;
     liveConnected = false;
     liveAnalysisResult = null;
+    marketOverviewCandles = [];
+    marketOverviewIndex = null;
+    marketOverviewPendingIndex = null;
     optionChainSnapshot = null;
     heavyweightSnapshot = null;
     futureCandles = [];
