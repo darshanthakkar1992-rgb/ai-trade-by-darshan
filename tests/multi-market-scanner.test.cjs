@@ -3,11 +3,15 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 require("../market-math.js");
+let relativeVolumeFixture = {
+  available: true, volumeOK: true, averageVolume: 900, latestVolume: 1000, historicalSamples: 3
+};
 globalThis.MarketMath = {
   ema: (_values, period) => period === 20 ? 101 : 100,
   rsi: () => 60,
   macd: () => ({ hist: 1 }),
-  adx: () => 20
+  adx: () => 20,
+  evaluateIntradayRelativeVolume: () => relativeVolumeFixture
 };
 require("../multi-market-scanner.js");
 
@@ -246,4 +250,32 @@ test("historical bias excludes completed index candles outside regular cash hour
   assert.equal(result.count, 60);
   assert.equal(result.excludedSessionCandles, 2);
   assert.equal(Date.parse(result.lastCandleAt), Date.parse("2026-12-16T14:10:00+05:30"));
+});
+
+
+test("scanner futures VWAP requires same-time volume history and above-average volume", () => {
+  relativeVolumeFixture = {
+    available: false, volumeOK: false,
+    reason: "INSUFFICIENT_SAME_TIME_VOLUME_HISTORY",
+    historicalSamples: 2, requiredSamples: 3
+  };
+  const noBaseline = globalThis.MultiIndexScanner.evaluateFutureVwap(makeFutureBars(), fixedNow);
+  assert.equal(noBaseline.status, "FUTURES VOLUME NOT READY");
+  assert.equal(noBaseline.reason, "INSUFFICIENT_SAME_TIME_VOLUME_HISTORY");
+
+  relativeVolumeFixture = {
+    available: true, volumeOK: false,
+    averageVolume: 1200, latestVolume: 1000, historicalSamples: 3
+  };
+  const belowAverage = globalThis.MultiIndexScanner.evaluateFutureVwap(makeFutureBars(), fixedNow);
+  assert.equal(belowAverage.status, "FUTURES VOLUME BELOW AVERAGE");
+
+  relativeVolumeFixture = {
+    available: true, volumeOK: true,
+    averageVolume: 900, latestVolume: 1000, historicalSamples: 3
+  };
+  const aboveAverage = globalThis.MultiIndexScanner.evaluateFutureVwap(makeFutureBars(), fixedNow);
+  assert.equal(aboveAverage.status, "READY");
+  assert.equal(aboveAverage.volumeOK, true);
+  assert.equal(aboveAverage.volumeSamples, 3);
 });
