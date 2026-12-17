@@ -216,6 +216,20 @@ assert.equal(gatedSummary, 3, "Summary counts gated CE/PE setups across supporte
 console.log("Multi-index scanner freshness and futures VWAP quality tests passed.");
 
 
+test("scanner recognizes direct and nested Upstox 429 rate-limit responses", () => {
+  const scanner = globalThis.MultiIndexScanner;
+  assert.equal(scanner.isUpstoxRateLimited({}, { status: 429 }), true);
+  assert.equal(scanner.isUpstoxRateLimited({
+    historicalStatus: 429, intradayStatus: 200
+  }, { status: 502 }), true);
+  assert.equal(scanner.isUpstoxRateLimited({
+    error: "UPSTOX_RATE_LIMITED"
+  }, { status: 502 }), true);
+  assert.equal(scanner.isUpstoxRateLimited({
+    historicalStatus: 400, intradayStatus: 200
+  }, { status: 502 }), false);
+});
+
 test("historical scanner mode is exported, refreshes on a separate cadence, and never calls option APIs", () => {
   const scanner = globalThis.MultiIndexScanner;
   assert.equal(typeof scanner.startHistorical, "function");
