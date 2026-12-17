@@ -5,8 +5,11 @@
   const TIMEFRAMES = [1, 2, 3, 5, 10, 15, 30, 60, 120, 240];
   const API = "https://ai-trade-by-darshan-server.darshanthakkar1992.workers.dev";
   const REFRESH_MS = 5 * 60 * 1000;
-  // Up to three Worker calls; each cold candle request may fan out to two upstream calls.
+  // Secondary scans stay bounded. Launch all six primary 5-minute Worker jobs
+  // together; the Worker independently paces every Upstox REST request and
+  // enforces its 429 circuit breaker, so this does not bypass broker limits.
   const CONCURRENCY = 3;
+  const PRIMARY_CONCURRENCY = INDEXES.length;
 
   // Prevent one slow broker/Worker request from freezing the entire 60-feed scan.
   async function fetchWithTimeout(url, options = {}, timeoutMs = 20000) {
@@ -703,7 +706,7 @@
       // six-index snapshot together, instead of revealing one index at a time.
       // The Worker paces individual Upstox REST calls and applies its 429
       // circuit breaker; no client-side delay is added to this priority batch.
-      const primaryResults = await runPool(tasks.slice(0, INDEXES.length), CONCURRENCY);
+      const primaryResults = await runPool(tasks.slice(0, INDEXES.length), PRIMARY_CONCURRENCY);
       if (!isCurrent()) return;
       for (const item of primaryResults) recordCandleProgress(item);
       lastResults = progressRows;
