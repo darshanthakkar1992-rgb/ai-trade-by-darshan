@@ -408,6 +408,13 @@ test("option selector carries the official contract lot size without guessing", 
   assert.equal(alternative.available, true);
   assert.equal(alternative.contract.instrumentKey, "VERIFIED-LOT");
   assert.equal(alternative.contract.lotSize, 50);
+
+  const noLotFarStrike = selectOptionContract([{
+    expiry: "2026-12-17", strikePrice: 27000,
+    call: { ...quote, lotSize: null, instrumentKey: "FAR-NO-LOT" }
+  }], "BULLISH", 25900, { now });
+  assert.equal(noLotFarStrike.available, false);
+  assert.notEqual(noLotFarStrike.reason, "OFFICIAL_OPTION_LOT_SIZE_NOT_READY");
 });
 
 
