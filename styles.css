@@ -34,6 +34,33 @@ body{
   padding:8px 10px;border-radius:8px;font-size:17px;margin-top:5px
 }
 .time-divider{height:65px;width:1px;background:#31506d}
+.index-coverage-card{
+  cursor:pointer;
+  transition:border-color .15s ease,background .15s ease,box-shadow .15s ease;
+  user-select:none;
+}
+.index-coverage-card:hover{
+  border-color:#35a9ff !important;
+  background:#132f4d !important;
+}
+.index-coverage-card[aria-pressed="true"]{
+  border-color:#35a9ff !important;
+  box-shadow:inset 0 0 0 1px #35a9ff;
+  background:#102b48 !important;
+}
+.index-coverage-card:focus-visible{
+  outline:2px solid #ffd323;
+  outline-offset:2px;
+}
+.index-coverage-card::after{
+  content:"CLICK TO OPEN CHART";
+  display:block;
+  margin-top:7px;
+  color:#79bfff;
+  font-size:9px;
+  font-weight:800;
+  letter-spacing:.45px;
+}
 .chart-panel{padding:18px;margin-bottom:15px}
 .chart-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .chart-head h2,.history-panel h2,.test-heading h2{font-size:19px;margin:0}
