@@ -552,5 +552,5 @@ test("selected instrument changes reuse an already-open multi-index socket", () 
   const end = script.indexOf("/* BUTTONS */", start);
   const body = script.slice(start, end);
   assert.match(body, /subscribeAvailableIndexFeeds\(liveWs\)/);
-  assert.match(script, /if \(!liveWs \|\| liveWs\.readyState === WebSocket\.CLOSED\) connectUpstoxWebSocket\(\)/);
+  assert.match(script, /if \(!liveWs \|\| \(liveWs\.readyState !== WebSocket\.OPEN && liveWs\.readyState !== WebSocket\.CONNECTING\)\) \{\s*connectUpstoxWebSocket\(\)/);
 });
