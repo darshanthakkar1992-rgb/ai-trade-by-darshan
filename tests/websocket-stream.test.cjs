@@ -609,9 +609,9 @@ test("tab return recovery explicitly replaces stale OPEN sockets instead of trus
   const start = script.indexOf("async function resumeLiveFeedsAfterTabReturn(");
   const end = script.indexOf("/* CANDLE COUNTDOWN", start);
   const body = script.slice(start, end);
-  assert.match(body, /const activityAt = lastAnyIndexTickAt \\|\\| lastWsConnectionAt/);
-  assert.doesNotMatch(body, /activityAt = Math\\.max\\(lastWsMessageAt/);
-  assert.match(body, /Control\\/heartbeat messages must not mask a stalled price feed/);
+  assert.ok(body.includes("const activityAt = lastAnyIndexTickAt || lastWsConnectionAt"));
+  assert.doesNotMatch(body, /activityAt\s*=\s*Math\.max\([^)]*lastWsMessageAt/);
+  assert.ok(body.includes("Control/heartbeat messages must not mask a stalled price feed"));
   assert.match(body, /const staleSocket = socket &&/);
   assert.match(body, /liveWs = null/);
   assert.match(body, /socket\.close\(4000, "BACKGROUND_TAB_RESUME"\)/);
