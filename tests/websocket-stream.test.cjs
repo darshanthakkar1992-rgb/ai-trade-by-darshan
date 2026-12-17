@@ -39,6 +39,17 @@ test("WebSocket subscription waits for fresh exchange status and selected instru
   assert.match(body, /if \(!isIndianMarketSession\(new Date\(\)\)\) \{[\s\S]*?UPSTOX STATUS UNKNOWN/);
 });
 
+test("Upstox WebSocket authorization is single-flight across concurrent refresh callers", () => {
+  assert.ok(script.includes("let liveWsAuthInFlight = false;"));
+  const start = script.indexOf("async function connectUpstoxWebSocket()");
+  const end = script.indexOf("async function refreshSelectedIndexOverviewCandles", start);
+  assert.ok(start >= 0 && end > start);
+  const body = script.slice(start, end);
+  assert.match(body, /if \(liveWsReconnectTimer \|\| liveWsAuthInFlight\) return/);
+  assert.ok(body.indexOf("liveWsAuthInFlight = true;") < body.indexOf("await fetch(LIVE_API + \"\/api\/market-feed\/authorize\""));
+  assert.match(body, /finally \{\s*liveWsAuthInFlight = false;/);
+});
+
 test("WebSocket reconnect timer prevents overlapping retry attempts", () => {
   assert.match(script, /if \(liveWsReconnectTimer\) return;[\s\S]*?liveWs\.readyState/);
 });
