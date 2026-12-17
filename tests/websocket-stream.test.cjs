@@ -308,7 +308,7 @@ test("main NIFTY paper entries require verified official contract lot size", () 
 });
 
 test("selected option lot size is retained in the paper trade journal", () => {
-  assert.ok(script.includes("lotSize: Number.isInteger(Number(position.lotSize)) ? Number(position.lotSize) : null"));
+  assert.ok(script.includes("MarketMath.calculateOptionLotPnl(position.entry, exit.exitPrice, position.lotSize, 1)"));
   assert.ok(script.includes('" • LOT " + position.lotSize'));
   assert.ok(script.includes('" • Lot Size " + activePaperTrade.lotSize'));
 });
