@@ -377,3 +377,25 @@ test("live setup gives a precise WAIT reason when futures volume is at or below 
   assert.equal(result.action, "WAIT");
   assert.ok(result.reasons.includes("Latest completed futures volume is at or below its 20-candle average"));
 });
+
+
+test("option selector carries the official contract lot size without guessing", () => {
+  const { selectOptionContract } = require("../market-math.js");
+  const now = Date.parse("2026-12-15T10:00:00+05:30");
+  const quote = {
+    instrumentKey: "NSE_FO|CE1", lotSize: 75,
+    ltp: 100, bidPrice: 99, askPrice: 101,
+    bidQty: 100, askQty: 100, volume: 5000, oi: 100000
+  };
+  const rows = [{ expiry: "2026-12-17", strikePrice: 25900, call: quote }];
+  const selected = selectOptionContract(rows, "BULLISH", 25900, { now });
+  assert.equal(selected.available, true);
+  assert.equal(selected.contract.lotSize, 75);
+
+  const withoutLot = selectOptionContract([{
+    expiry: "2026-12-17", strikePrice: 25900,
+    call: { ...quote, lotSize: null }
+  }], "BULLISH", 25900, { now });
+  assert.equal(withoutLot.available, true);
+  assert.equal(withoutLot.contract.lotSize, null);
+});
