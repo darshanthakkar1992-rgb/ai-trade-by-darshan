@@ -517,6 +517,9 @@ test("server-side feed relay keeps Upstox credentials off the browser and uses S
   assert.match(worker, /this.feedLeaseUntil = Date.now\(\) \+ MARKET_FEED_SESSION_LEASE_MS/);
   assert.match(worker, /this.state.getWebSockets\(\).length === 0 && !leaseActive/);
   assert.match(worker, /this.state.getWebSockets\(\).length \|\| this.feedLeaseUntil > Date.now\(\)/);
+  assert.match(worker, /const recycleAt = this\.upstreamConnectedAt/);
+  assert.match(worker, /await this\.state\.storage\.setAlarm\(Math\.max\(Date\.now\(\) \+ 1000, recycleAt\)\)/);
+
   assert.match(config, /name = "MARKET_FEED_RELAY"/);
   assert.match(config, /\[exports\.MarketFeedRelay\]/);
   assert.match(config, /storage = "sqlite"/);
