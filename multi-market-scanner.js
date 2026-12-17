@@ -500,6 +500,10 @@
           bear + " bearish bias" + latestLabel +
           " • OPTIONS / FUTURES / BREADTH NOT CHECKED • NO CE/PE SIGNALS";
       } else {
+        const optionChecksCompleted = INDEXES.filter(index => {
+          const row = results.find(item => item.index === index);
+          return row && row.optionStatus && row.optionStatus !== "CHECKING" && row.optionStatus !== "REFRESHING";
+        }).length;
         const optionPairs = INDEXES.filter(index => {
           const row = results.find(item => item.index === index);
           return row && String(row.optionStatus || "").includes("TWO EXPIRIES READY");
@@ -507,6 +511,10 @@
         const singleOptions = INDEXES.filter(index => {
           const row = results.find(item => item.index === index);
           return row && String(row.optionStatus || "").includes("SINGLE EXPIRY");
+        }).length;
+        const futuresChecksCompleted = INDEXES.filter(index => {
+          const row = results.find(item => item.index === index);
+          return row && row.futuresStatus && row.futuresStatus !== "CHECKING" && row.futuresStatus !== "REFRESHING";
         }).length;
         const futuresFeeds = INDEXES.filter(index => {
           const row = results.find(item => item.index === index);
@@ -516,17 +524,29 @@
           const row = results.find(item => item.index === index);
           return row && String(row.futuresStatus || "").includes("VWAP CONFIRM");
         }).length;
+        const breadthChecksCompleted = INDEXES.filter(index => {
+          const row = results.find(item => item.index === index);
+          return row && row.breadthStatus && row.breadthStatus !== "CHECKING" && row.breadthStatus !== "REFRESHING";
+        }).length;
         const breadthReady = INDEXES.filter(index => {
           const row = results.find(item => item.index === index);
           return row && row.breadthStatus && !String(row.breadthStatus).includes("NOT READY");
         }).length;
         const candidates = countGatedSetups(results);
+        const optionSummary = optionChecksCompleted < 6
+          ? " • OPTIONS CHECKING " + optionChecksCompleted + "/6"
+          : " • " + optionPairs + "/6 two-expiry option feeds" +
+            (singleOptions ? " • " + singleOptions + "/6 single-expiry locked" : "");
+        const futuresSummary = futuresChecksCompleted < 6
+          ? " • FUTURES CHECKING " + futuresChecksCompleted + "/6"
+          : " • " + futuresFeeds + "/6 futures feeds ready • " + futuresConfirms +
+            "/6 directional VWAP confirmations";
+        const breadthSummary = breadthChecksCompleted < 6
+          ? " • BREADTH CHECKING " + breadthChecksCompleted + "/6"
+          : " • " + breadthReady + "/6 breadth feeds ready";
         summary.textContent = ready + "/60 feeds validated • " + bull + " bullish bias • " +
-          bear + " bearish bias • " + optionPairs + "/6 two-expiry option feeds" +
-          (singleOptions ? " • " + singleOptions + "/6 single-expiry locked" : "") +
-          " • " + futuresFeeds + "/6 futures feeds ready • " + futuresConfirms +
-          "/6 directional VWAP confirmations • " + breadthReady +
-          "/6 breadth feeds ready • " + candidates + " gated timeframe CE/PE setups";
+          bear + " bearish bias" + optionSummary + futuresSummary + breadthSummary +
+          " • " + candidates + " gated timeframe CE/PE setups";
       }
     }
     const coverageFields = {
