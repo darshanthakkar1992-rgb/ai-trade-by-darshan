@@ -206,7 +206,7 @@ test("Market Overview uses independent full-session 5-minute candles when chart 
   const body = script.slice(start, end);
   assert.match(body, /marketOverviewIndex === indexName \? marketOverviewCandles : \[\]/);
   assert.match(body, /istSessionDate\(row\.timestamp\) === overviewDate/);
-  assert.match(body, /highLowCandles\.length[\s\S]*?dayHigh/);
+  assert.ok(body.includes('$("dayHigh").textContent = highLowCandles.length'));
 });
 
 test("session high and low remain unavailable instead of using a partial lower-timeframe chart window", () => {
