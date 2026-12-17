@@ -2113,7 +2113,7 @@ async function refreshUpstoxMarketStatus() {
     }
     $("liveConnectionState").textContent = "UPSTOX • MARKET OPEN • CHECKING FEEDS";
     $("mainDetail").textContent = exchange + " market status confirmed OPEN by Upstox. Waiting for fresh market data and strategy confirmations.";
-    refreshLiveCandles();
+    if (!wasOpen) refreshLiveCandles();
     if (!liveTimer) liveTimer = setInterval(refreshLiveCandles, 60000);
     if (window.MultiIndexScanner) window.MultiIndexScanner.start();
     startIntradayLivePolling();
