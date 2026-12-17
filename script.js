@@ -3632,7 +3632,9 @@ async function resumeLiveFeedsAfterTabReturn(source = "tab-return") {
   lastLiveTabResumeAt = now;
   try {
     const socket = liveWs;
-    const activityAt = Math.max(lastWsMessageAt, lastAnyIndexTickAt, lastWsConnectionAt);
+    // Only a fresh decoded index LTPC tick proves the shared stream is alive.
+    // Control/heartbeat messages must not mask a stalled price feed after tab resume.
+    const activityAt = lastAnyIndexTickAt || lastWsConnectionAt;
     const socketState = socket ? socket.readyState : WebSocket.CLOSED;
     const staleSocket = socket && (
       socketState === WebSocket.CLOSED ||
