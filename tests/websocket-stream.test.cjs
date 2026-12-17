@@ -51,7 +51,7 @@ test("Upstox WebSocket authorization is single-flight across concurrent refresh 
 });
 
 test("WebSocket reconnect timer prevents overlapping retry attempts", () => {
-  assert.match(script, /if \(liveWsReconnectTimer\) return;[\s\S]*?liveWs\.readyState/);
+  assert.match(script, /if \(liveWsReconnectTimer \|\| liveWsAuthInFlight\) return;[\s\S]*?liveWs\.readyState/);
 });
 
 
