@@ -2,6 +2,8 @@
 
 const assert = require("node:assert/strict");
 const test = require("node:test");
+const fs = require("node:fs");
+const scannerSource = fs.readFileSync("multi-market-scanner.js", "utf8");
 require("../market-math.js");
 let relativeVolumeFixture = {
   available: true, volumeOK: true, averageVolume: 900, latestVolume: 1000, historicalSamples: 3
@@ -278,4 +280,16 @@ test("scanner futures VWAP requires same-time volume history and above-average v
   assert.equal(aboveAverage.status, "READY");
   assert.equal(aboveAverage.volumeOK, true);
   assert.equal(aboveAverage.volumeSamples, 3);
+});
+
+
+test("scanner uses the same official index-option-chain endpoint for NIFTY and all other indices", () => {
+  const start = scannerSource.indexOf("async function fetchOptionExpiry(index, expiry, expectedSpot)");
+  const end = scannerSource.indexOf("async function fetchOptionStatus(index, expectedSpot)", start);
+  assert.ok(start >= 0 && end > start);
+  const body = scannerSource.slice(start, end);
+  assert.ok(body.includes('"/api/index-option-chain?"'));
+  assert.ok(body.includes("new URLSearchParams({ index, expiry })"));
+  assert.ok(body.includes("payload.index === index"));
+  assert.ok(!body.includes('"/api/option-chain?"'));
 });
