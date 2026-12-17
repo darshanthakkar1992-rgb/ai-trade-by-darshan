@@ -15,10 +15,10 @@ function makeChain(side = "BULLISH", expiryDate = expiry) {
     const putChange = side === "BULLISH" ? 200 : 50;
     return {
       expiry: expiryDate, strikePrice: 25000 + i * 100, underlyingSpotPrice: 25400,
-      call: { instrumentKey: "CE" + i, ltp: 100, bidPrice: 99, askPrice: 101,
+      call: { instrumentKey: "CE" + i, lotSize: 50, ltp: 100, bidPrice: 99, askPrice: 101,
         bidQty: 100, askQty: 100, volume: 50000, oi: callOi,
         previousOi: callOi - callChange, delta: 0.5, theta: -2, gamma: 0.01, vega: 0.2, iv: 15 },
-      put: { instrumentKey: "PE" + i, ltp: 100, bidPrice: 99, askPrice: 101,
+      put: { instrumentKey: "PE" + i, lotSize: 50, ltp: 100, bidPrice: 99, askPrice: 101,
         bidQty: 100, askQty: 100, volume: 50000, oi: putOi,
         previousOi: putOi - putChange, delta: -0.5, theta: -2, gamma: 0.01, vega: 0.2, iv: 15 }
     };
@@ -206,3 +206,21 @@ assert.equal(globalThis.MultiIndexOptionEngine.summarizeChain(missingOi).reason,
 
 Date.now = realDateNow;
 console.log("Multi-index option engine tests passed.");
+
+
+const noOfficialLotSizeChain = makeChain("BULLISH");
+noOfficialLotSizeChain.data = noOfficialLotSizeChain.data.map(row => ({
+  ...row, call: { ...row.call, lotSize: null }, put: { ...row.put, lotSize: null }
+}));
+const lotSizeMissing = globalThis.MultiIndexOptionEngine.evaluate({
+  technical: { status: "BULLISH BIAS", index: "NIFTY" },
+  breadth: bullishBreadth,
+  futuresStatus: "BULLISH VWAP CONFIRM",
+  spot: 25400,
+  priceAction: { valid: true, side: "BULLISH", level: 25420, entry: 25450, stopLoss: 25350, target: 25600, riskPct: 0.39, rewardRisk: 1.5 },
+  chains: [noOfficialLotSizeChain, { ...bullishNextChain, data: bullishNextChain.data.map(row => ({
+    ...row, call: { ...row.call, lotSize: null }, put: { ...row.put, lotSize: null }
+  })) }]
+});
+assert.equal(lotSizeMissing.action, "WAIT");
+assert.equal(lotSizeMissing.reason, "OFFICIAL_OPTION_LOT_SIZE_NOT_READY");
