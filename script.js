@@ -2554,45 +2554,11 @@ function setCoverageCard(index, value, status) {
 }
 
 async function refreshAllIndexCoverage() {
-  if (!isLiveMode || coverageRefreshInFlight) return;
-  coverageRefreshInFlight = true;
-  const indexes = Object.keys(COVERAGE_INDEXES);
-  $("indexCoverageStatus").textContent = "LOADING ALL 6 INDEX FEEDS";
-  // Do not paint cards as each request finishes. Wait for the full batch,
-  // then update all six cards in one render pass so they appear together.
-  const results = await Promise.allSettled(indexes.map(async index => {
-    const query = new URLSearchParams({ index, interval: "5" });
-    const response = await fetch(LIVE_API + "/api/index-candles?" + query.toString(), liveRequestOptions(18000));
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok || payload?.ok !== true || payload.provider !== "UPSTOX" ||
-        payload.index !== index || Number(payload.interval) !== 5 ||
-        !Array.isArray(payload.data?.data?.candles) || !payload.instrumentKey) {
-      throw new Error(payload?.error || payload?.details || "CANDLE FEED UNAVAILABLE");
-    }
-    const validation = window.MultiMarketConfig?.validateCandleSnapshot(payload, payload.instrumentKey, 5);
-    if (!validation?.valid) throw new Error(validation?.reason || "CANDLE VALIDATION FAILED");
-    const rows = payload.data.data.candles;
-    const last = Number(rows[rows.length - 1]?.[4]);
-    if (!Number.isFinite(last) || last <= 0) throw new Error("LATEST PRICE NOT AVAILABLE");
-    return { index, instrumentKey: String(payload.instrumentKey), last };
-  }));
-  if (!isLiveMode) { coverageRefreshInFlight = false; return; }
-  let ready = 0;
-  results.forEach((result, i) => {
-    const index = indexes[i];
-    if (result.status === "fulfilled") {
-      const item = result.value;
-      coverageInstrumentKeys[index] = item.instrumentKey;
-      coverageLastPrices[index] = item.last;
-      setCoverageCard(index, item.last, "UPSTOX • 5-MIN CANDLES READY");
-      ready++;
-    } else {
-      setCoverageCard(index, null, "DATA UNAVAILABLE • " + String(result.reason?.message || "FEED ERROR").slice(0, 48));
-      delete coverageInstrumentKeys[index];
-    }
-  });
-  $("indexCoverageStatus").textContent = ready + "/6 INDEX CANDLE FEEDS READY";
-  coverageRefreshInFlight = false;
+  // Candle history is owned by the paced multi-index scanner. Do not launch
+  // six duplicate candle requests here; the dashboard cards use one batch LTP call.
+  if (!isLiveMode) return;
+  const status = $("indexCoverageStatus");
+  if (status) status.textContent = "WAITING FOR SIX-INDEX BATCH QUOTES";
 }
 
 async function refreshAllIndexLiveQuotes() {
@@ -2643,8 +2609,6 @@ function startAllIndexCoverageFeeds() {
   // Kick off the single six-index quote request immediately, not after the
   // first 3-second interval or after individual candle requests finish.
   refreshAllIndexLiveQuotes();
-  refreshAllIndexCoverage();
-  coverageFeedTimer = setInterval(refreshAllIndexCoverage, 5 * 60 * 1000);
   coverageQuoteTimer = setInterval(refreshAllIndexLiveQuotes, 3000);
 }
 
