@@ -932,7 +932,7 @@
       // Market-closed and market-status-unknown modes must also load all six
       // primary 5-minute history feeds as one visible batch. These remain
       // explicitly historical and cannot create live signals or paper entries.
-      const primaryResults = await runPool(tasks.slice(0, INDEXES.length), CONCURRENCY);
+      const primaryResults = await runPool(tasks.slice(0, INDEXES.length), PRIMARY_CONCURRENCY);
       if (!isCurrent()) return;
       for (const item of primaryResults) recordHistoricalProgress(item);
       lastResults = progressRows;
