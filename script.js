@@ -101,7 +101,10 @@ function persistPaperState() {
 function recordPaperTrade(position, exit) {
   const bullish = position.optionType ? true : position.side === "BULLISH";
   const points = bullish ? Number(exit.exitPrice) - Number(position.entry) : Number(position.entry) - Number(exit.exitPrice);
-  const record = { side: position.side, displaySide: position.optionType ? position.optionType + " " + position.strikePrice : position.side,
+  const record = { side: position.side, displaySide: position.optionType
+    ? position.optionType + " " + position.strikePrice + (Number.isInteger(Number(position.lotSize)) ? " • LOT " + position.lotSize : "")
+    : position.side,
+    lotSize: Number.isInteger(Number(position.lotSize)) ? Number(position.lotSize) : null,
     entry: Number(position.entry), exitPrice: Number(exit.exitPrice),
     target: Number(position.target), stopLoss: Number(position.stopLoss), reason: exit.reason, points,
     entryTime: position.entryTime, exitTime: exit.exitTime || new Date().toISOString() };
@@ -577,7 +580,8 @@ function renderOptionBuyerCandidate(candidate, status, reason = "") {
     set("optionBuyerReason", reason || "Waiting for a fully confirmed NIFTY direction and valid option quotes.");
     return;
   }
-  set("optionBuyerContract", "NIFTY " + candidate.strikePrice + " " + candidate.optionType);
+  set("optionBuyerContract", "NIFTY " + candidate.strikePrice + " " + candidate.optionType +
+    " • LOT " + (Number.isInteger(Number(candidate.lotSize)) ? candidate.lotSize : "NOT READY"));
   set("optionBuyerExpiry", candidate.expiry || "Expiry unavailable");
   set("optionBuyerBidAsk", money(candidate.bidPrice) + " / " + money(candidate.askPrice));
   set("optionBuyerPremium", money(candidate.ltp));
@@ -586,9 +590,9 @@ function renderOptionBuyerCandidate(candidate, status, reason = "") {
   const greekSummary = candidate.greeksAvailable
     ? "Greeks: Δ " + candidate.delta.toFixed(2) + " • Θ " + candidate.theta.toFixed(2) + " • IV " + candidate.iv.toFixed(1) + "%"
     : "Greeks unavailable; fallback selection uses live quote and liquidity only.";
-  set("optionBuyerReason", reason || ("Current + next expiry compared. Spread " +
-    candidate.spreadPct.toFixed(2) + "% • Strike distance " + candidate.strikeDistancePct.toFixed(2) +
-    "% • " + greekSummary + " • Paper only."));
+  set("optionBuyerReason", reason || ("Current + next expiry compared. Official lot size " +
+    candidate.lotSize + " • Spread " + candidate.spreadPct.toFixed(2) + "% • Strike distance " +
+    candidate.strikeDistancePct.toFixed(2) + "% • " + greekSummary + " • Paper only."));
 }
 
 function updateLiveAnalysis() {
@@ -892,9 +896,14 @@ function updateLiveAnalysis() {
       result.action = "WAIT";
       result.reasons = [selection.reason || "No valid option contract"];
       renderOptionBuyerCandidate(null, "WAIT • OPTION LIQUIDITY CHECK FAILED", result.reasons[0]);
+    } else if (!Number.isInteger(Number(selection.contract?.lotSize)) || Number(selection.contract.lotSize) <= 0) {
+      result.action = "WAIT";
+      result.reasons = ["OFFICIAL_OPTION_LOT_SIZE_NOT_READY"];
+      renderOptionBuyerCandidate(null, "WAIT • OFFICIAL LOT SIZE NOT READY", result.reasons[0]);
     } else {
       selectedOption = selection.contract;
-      renderOptionBuyerCandidate(selectedOption, "PAPER BUY " + selectedOption.optionType + " • CONFIRMED", "Option buying uses ask-side entry and bid-side exit estimates. Paper only.");
+      renderOptionBuyerCandidate(selectedOption, "PAPER BUY " + selectedOption.optionType + " • CONFIRMED",
+        "Ask-side paper entry / bid-side paper exit • Official lot size " + selectedOption.lotSize + ".");
     }
   } else {
     renderOptionBuyerCandidate(null, "WAIT • NO CONFIRMED DIRECTION", result.reasons.join(" • "));
@@ -921,6 +930,7 @@ function updateLiveAnalysis() {
       strikePrice: selectedOption.strikePrice,
       expiry: selectedOption.expiry,
       instrumentKey: selectedOption.instrumentKey,
+      lotSize: selectedOption.lotSize,
       entry: premiumEntry,
       target: premiumEntry + premiumRisk * OPTION_PAPER_TARGET_R,
       stopLoss: premiumEntry - premiumRisk,
