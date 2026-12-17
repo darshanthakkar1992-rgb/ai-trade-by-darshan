@@ -406,3 +406,13 @@ test("live startup avoids a duplicate chart-candle request after market status c
   assert.match(startup, /refreshLiveCandles\(\);/);
   assert.match(startup, /refreshUpstoxMarketStatus\(\);/);
 });
+
+test("live dashboard immediately refreshes and recovers its feed when a background tab becomes visible", () => {
+  const source = fs.readFileSync("script.js", "utf8");
+  assert.match(source, /document\.addEventListener\("visibilitychange", \(\) => \{/);
+  assert.match(source, /document\.visibilityState !== "visible" \|\| !isLiveMode/);
+  assert.match(source, /refreshAllIndexLiveQuotes\(\);[\s\S]{0,120}refreshUpstoxMarketStatus\(\);[\s\S]{0,120}refreshLiveCandles\(\);/);
+  assert.match(source, /Date\.now\(\) - lastActivityAt > 20000/);
+  assert.match(source, /liveWs\.close\(4000, "BACKGROUND_TAB_RESUME"\)/);
+  assert.match(source, /if \(!liveWs \|\| liveWs\.readyState === WebSocket\.CLOSED\) connectUpstoxWebSocket\(\)/);
+});
