@@ -688,15 +688,15 @@ export class MarketFeedRelay {
     }
   }
 
-  webSocketClose() {
+  async webSocketClose() {
     if (this.state.getWebSockets().length === 0) {
-      this.state.storage.setAlarm(Date.now() + 60000);
+      await this.state.storage.setAlarm(Date.now() + 60000);
     }
   }
 
-  webSocketError() {
+  async webSocketError() {
     if (this.state.getWebSockets().length === 0) {
-      this.state.storage.setAlarm(Date.now() + 60000);
+      await this.state.storage.setAlarm(Date.now() + 60000);
     }
   }
 
@@ -747,11 +747,11 @@ export class MarketFeedRelay {
       this.upstreamSocket = upstream;
       this.subscribedKeys.clear();
 
-      upstream.addEventListener("open", () => {
+      upstream.addEventListener("open", async () => {
         if (this.upstreamSocket !== upstream) return;
         this.sendSubscription(this.instrumentKeys);
         // Recycle before the 15-minute outbound-connection keepalive window ends.
-        this.state.storage.setAlarm(Date.now() + 14 * 60 * 1000);
+        await this.state.storage.setAlarm(Date.now() + 14 * 60 * 1000);
       });
       upstream.addEventListener("message", event => {
         if (this.upstreamSocket !== upstream) return;
@@ -764,12 +764,12 @@ export class MarketFeedRelay {
           }
         }
       });
-      upstream.addEventListener("close", () => {
+      upstream.addEventListener("close", async () => {
         if (this.upstreamSocket !== upstream) return;
         this.upstreamSocket = null;
         this.subscribedKeys.clear();
         if (this.state.getWebSockets().length) {
-          this.state.storage.setAlarm(Date.now() + 10000);
+          await this.state.storage.setAlarm(Date.now() + 10000);
         }
       });
       upstream.addEventListener("error", () => {
