@@ -2703,12 +2703,13 @@ async function refreshSelectedIndexFutureCandles() {
 }
 
 async function refreshHeavyweights() {
-  if (!isLiveMode || !isIndianMarketSession() || heavyweightInFlight) return;
+  if (!isLiveMode || indexName !== "NIFTY" || !isIndianMarketSession() || heavyweightInFlight) return;
+  const selectedIndex = indexName;
   heavyweightInFlight = true;
   try {
     const response = await fetch(LIVE_API + "/api/index-breadth?index=NIFTY", liveRequestOptions(15000));
     const payload = await response.json().catch(() => ({}));
-    if (!isLiveMode) return;
+    if (!isLiveMode || indexName !== selectedIndex) return;
     const receivedAt = Date.parse(payload.receivedAt || "");
     const weightsAsOf = Date.parse(payload.weightAsOf || "");
     const constituents = Array.isArray(payload.constituents) ? payload.constituents : [];
@@ -2761,7 +2762,7 @@ async function refreshHeavyweights() {
         Math.abs(q.changePct) > 25)) {
       throw new Error("NIFTY top-10 heavyweight quote values failed validation");
     }
-    if (!isLiveMode) return;
+    if (!isLiveMode || indexName !== selectedIndex) return;
     if (!isIndianMarketSession()) {
       setIndicatorText("heavyweightStatus", "MARKET CLOSED • LAST SNAPSHOT NOT LIVE");
       updateLiveAnalysis();
@@ -2775,7 +2776,7 @@ async function refreshHeavyweights() {
     setIndicatorText("heavyweightBreadth", summary.advancers + " UP • " + summary.decliners + " DOWN • " + summary.weightedChangePct.toFixed(3) + "% weighted • weights as of " + payload.weightAsOf);
     updateLiveAnalysis();
   } catch (error) {
-    if (!isLiveMode) return;
+    if (!isLiveMode || indexName !== selectedIndex) return;
     if (!isIndianMarketSession()) {
       const closed = hasFreshUpstoxMarketStatus() && upstoxMarketStatus.open === false;
       setIndicatorText("heavyweightStatus", closed
