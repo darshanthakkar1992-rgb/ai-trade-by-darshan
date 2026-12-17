@@ -913,8 +913,7 @@
       lastScanAt = new Date();
       render(progressRows, lastScanAt, "HISTORICAL REVIEW • CANDLES 0/60");
       let completed = 0;
-      const orderedResults = await runPool(tasks, 1, (item) => {
-        if (!isCurrent()) return;
+      const recordHistoricalProgress = item => {
         const rowIndex = INDEXES.indexOf(item.index) * TIMEFRAMES.length + TIMEFRAMES.indexOf(item.interval);
         if (rowIndex >= 0) progressRows[rowIndex] = {
           ...item,
@@ -925,10 +924,30 @@
           selectedContract: "--"
         };
         completed++;
+      };
+
+      // Market-closed and market-status-unknown modes must also load all six
+      // primary 5-minute history feeds as one visible batch. These remain
+      // explicitly historical and cannot create live signals or paper entries.
+      const primaryResults = await runPool(tasks.slice(0, INDEXES.length), CONCURRENCY);
+      if (!isCurrent()) return;
+      for (const item of primaryResults) recordHistoricalProgress(item);
+      lastResults = progressRows;
+      const primaryReviewed = primaryResults.filter(item =>
+        ["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(item.status)
+      ).length;
+      render(progressRows, lastScanAt, "HISTORICAL PRIMARY 5-MIN BATCH • " + primaryReviewed + "/6 REVIEWED");
+
+      // The remaining historical timeframes continue in the background, with
+      // bounded concurrency and Worker-side Upstox request pacing.
+      const secondaryResults = await runPool(tasks.slice(INDEXES.length), CONCURRENCY, item => {
+        if (!isCurrent()) return;
+        recordHistoricalProgress(item);
         lastResults = progressRows;
         render(progressRows, lastScanAt, "HISTORICAL REVIEW • CANDLES " + completed + "/60");
-      }, () => rateLimitState.detected ? 0 : 2000);
+      });
       if (!isCurrent()) return;
+      const orderedResults = [...primaryResults, ...secondaryResults];
       const results = INDEXES.flatMap(index => TIMEFRAMES.map(interval =>
         orderedResults.find(item => item.index === index && item.interval === interval) ||
         { index, interval, status: "DATA NOT READY", reason: "FEED_NOT_RETURNED" }
