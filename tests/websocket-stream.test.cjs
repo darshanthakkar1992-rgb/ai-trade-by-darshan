@@ -44,7 +44,7 @@ test("WebSocket subscription waits for fresh exchange status and selected instru
   assert.match(body, /if \(!isIndianMarketSession\(new Date\(\)\)\) \{[\s\S]*?UPSTOX STATUS UNKNOWN/);
 });
 
-test("Upstox WebSocket authorization is single-flight across concurrent refresh callers", () => {
+test("authenticated server-side WebSocket relay connection is single-flight across concurrent refresh callers", () => {
   assert.ok(script.includes("let liveWsAuthInFlight = false;"));
   const start = script.indexOf("async function connectUpstoxWebSocket()");
   const end = script.indexOf("async function refreshSelectedIndexOverviewCandles", start);
