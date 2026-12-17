@@ -58,13 +58,26 @@ function makeUpstreamRateLimitResponse() {
   });
 }
 
+function isUpstoxApiRequest(input) {
+  try {
+    const requestUrl = typeof input === "string" ? input : input.url;
+    return new URL(requestUrl).hostname === "api.upstox.com";
+  } catch (_) {
+    return false;
+  }
+}
+
 async function fetchUpstream(input, init = {}, timeoutMs = 15000) {
-  if (upstreamRateLimitUntil > Date.now()) return makeUpstreamRateLimitResponse();
+  // Scope Upstox's REST quota breaker only to api.upstox.com. Static assets
+  // from GitHub Pages and independent NSE/BSE reference sources must remain
+  // reachable during an Upstox cooldown.
+  const isUpstoxApi = isUpstoxApiRequest(input);
+  if (isUpstoxApi && upstreamRateLimitUntil > Date.now()) return makeUpstreamRateLimitResponse();
   const signal = typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
     ? AbortSignal.timeout(timeoutMs)
     : undefined;
   const response = await fetch(input, signal ? { ...init, signal } : init);
-  if (response.status === 429) {
+  if (isUpstoxApi && response.status === 429) {
     const suggested = Number(response.headers.get("Retry-After"));
     // Upstox may omit Retry-After. Its longest documented standard-API
     // window is 30 minutes, so use that conservative fallback.
