@@ -119,6 +119,37 @@ async function fetchHistoricalCandleCached(input, init = {}, timeoutMs = 15000) 
   return response;
 }
 
+// Short edge cache for intraday candles. The same index/timeframe can be
+// requested by the scanner and chart at nearly the same moment; share a
+// fresh response rather than spending the Upstox quota twice.
+async function fetchIntradayCandleCached(input, init = {}, timeoutMs = 15000) {
+  const cache = typeof caches !== "undefined" ? caches.default : null;
+  if (!cache) return fetchUpstream(input, init, timeoutMs);
+  const cacheKey = new Request(
+    "https://ai-trade-by-darshan.internal/upstream-intraday-cache/" +
+    encodeURIComponent(String(input))
+  );
+  try {
+    const cached = await cache.match(cacheKey);
+    if (cached) return cached;
+  } catch (_) {}
+  const response = await fetchUpstream(input, init, timeoutMs);
+  if (response.ok) {
+    try {
+      const headers = new Headers(response.headers);
+      headers.set("Cache-Control", "public, max-age=15");
+      await cache.put(cacheKey, new Response(response.clone().body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers
+      }));
+    } catch (_) {
+      // Do not fail a fresh response if the edge cache is unavailable.
+    }
+  }
+  return response;
+}
+
 function istDateString(date) {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Kolkata",
@@ -1076,7 +1107,7 @@ export default {
         };
         const [historicalResponse, intradayResponse] = await Promise.all([
           fetchHistoricalCandleCached(historicalUrl, { headers: authHeaders }),
-          fetchUpstream(intradayUrl, { headers: authHeaders })
+          fetchIntradayCandleCached(intradayUrl, { headers: authHeaders })
         ]);
         const [historicalData, intradayData] = await Promise.all([
           historicalResponse.json().catch(() => ({})),
