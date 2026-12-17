@@ -281,16 +281,12 @@
   }
 
   async function fetchOptionExpiry(index, expiry, expectedSpot) {
-    const isNifty = index === "NIFTY";
-    const query = isNifty
-      ? new URLSearchParams({ underlying: "NIFTY", expiry })
-      : new URLSearchParams({ index, expiry });
-    const endpoint = isNifty ? "/api/option-chain?" : "/api/index-option-chain?";
-    const response = await fetchWithTimeout(API + endpoint + query.toString(), { cache: "no-store" });
+    // One generic endpoint owns the exact NSE/BSE index-key and expiry mapping,
+    // including NIFTY. Avoid having a separate legacy NIFTY data path.
+    const query = new URLSearchParams({ index, expiry });
+    const response = await fetchWithTimeout(API + "/api/index-option-chain?" + query.toString(), { cache: "no-store" });
     const payload = await response.json().catch(() => ({}));
-    const identityMatches = isNifty
-      ? payload.underlying === "NIFTY"
-      : payload.index === index;
+    const identityMatches = payload.index === index;
     if (!response.ok || payload?.ok !== true || payload.provider !== "UPSTOX" ||
         !identityMatches || !Array.isArray(payload.data) || payload.data.length < 5) {
       return { requestedExpiry: expiry, ready: false, reason: payload.error || "OPTION_CHAIN_UNAVAILABLE" };
