@@ -79,6 +79,20 @@ test("a valid six-index subscription renews and persists the server-side feed le
   assert.match(relay, /storage\.put\("feedLeaseUntil", this\.feedLeaseUntil\)/);
 });
 
+test("a stalled outbound WebSocket handshake is recovered by a Durable Object alarm", () => {
+  assert.match(worker, /const MARKET_FEED_CONNECT_TIMEOUT_MS = 15000/);
+  const start = worker.indexOf("async ensureUpstream()");
+  const end = worker.indexOf("async alarm()", start);
+  assert.ok(start >= 0 && end > start, "upstream connect and alarm handlers must exist");
+  const relay = worker.slice(start, end);
+  const watchdog = relay.indexOf("setAlarm(Date.now() + MARKET_FEED_CONNECT_TIMEOUT_MS)");
+  const socketCreation = relay.indexOf("new WebSocket(socketUrl)");
+  assert.ok(watchdog >= 0 && socketCreation > watchdog,
+    "the connect watchdog must be armed before opening the upstream socket");
+  assert.match(relay, /upstream\.addEventListener\("open"[\s\S]*?setAlarm\(this\.upstreamConnectedAt \+ 14 \* 60 \* 1000\)/);
+  assert.match(relay, /const old = this\.upstreamSocket;[\s\S]*?this\.upstreamSocket = null;[\s\S]*?await this\.ensureUpstream\(\)/);
+});
+
 test("leased feed maintenance refreshes before the fifteen-minute upstream keepalive limit", () => {
   const start = worker.indexOf("async scheduleFeedMaintenance()");
   const end = worker.indexOf("async webSocketClose()", start);
