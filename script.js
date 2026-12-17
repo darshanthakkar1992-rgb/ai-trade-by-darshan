@@ -2968,14 +2968,60 @@ function changeTimeframe(value) {
 /* INDEX CHANGE */
 
 function changeIndex(value) {
-  indexName = value;
+  const nextIndex = String(value || "").toUpperCase();
+  const allowedIndexes = ["NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "SENSEX", "BANKEX"];
+  if (!allowedIndexes.includes(nextIndex)) {
+    $("indexSelect").value = indexName;
+    return;
+  }
+  if (isLiveMode && activePaperTrade && nextIndex !== (activePaperTrade.index || "NIFTY")) {
+    $("indexSelect").value = indexName;
+    $("mainEvent").textContent = "PAPER POSITION ACTIVE";
+    $("mainMessage").textContent = "CLOSE THE NIFTY PAPER POSITION BEFORE CHANGING INDEX";
+    $("mainDetail").textContent = "The open paper position is monitored from its own NIFTY 5-minute candles and option bid quotes. Switching index is paused so it cannot be monitored using another index's data.";
+    return;
+  }
+
+  indexName = nextIndex;
   if (isLiveMode) {
-    refreshUpstoxMarketStatus();
+    // Tear down every feed tied to the previous index before requesting the new one.
+    stopIntradayLivePolling();
+    if (liveWsReconnectTimer) { clearTimeout(liveWsReconnectTimer); liveWsReconnectTimer = null; }
+    if (wsWatchdogTimer) { clearInterval(wsWatchdogTimer); wsWatchdogTimer = null; }
+    const oldSocket = liveWs;
+    liveWs = null;
+    liveWsInstrumentKey = null;
+    liveWsIndex = null;
+    liveWsConnected = false;
+    if (oldSocket && oldSocket.readyState !== WebSocket.CLOSED) {
+      try { oldSocket.close(1000, "Selected index changed"); } catch (_) {}
+    }
+
+    liveIndexInstrumentKey = null;
+    liveIndexInstrumentOwner = null;
+    lastWsTickAt = 0;
+    lastWsMessageAt = 0;
+    upstoxMarketStatus = null;
+    upstoxMarketExchange = marketExchangeForIndex();
+    upstoxMarketCheckedAt = 0;
+
     candles = [];
     price = 0;
     startPrice = 0;
     liveConnected = false;
     liveAnalysisResult = null;
+    optionChainSnapshot = null;
+    heavyweightSnapshot = null;
+    futureCandles = [];
+    futureIndex = null;
+    futureInstrumentKey = null;
+    futureTradingSymbol = null;
+    futureReceivedAt = null;
+    futureCandleTotalCount = 0;
+    futureVolumeCandleCount = 0;
+    futureFeedConnected = false;
+    futureFeedError = "WAITING FOR " + indexName + " FUTURES";
+
     $("liveConnectionState").textContent = "CONNECTING • " + indexName;
     $("liveDataReceived").textContent = "WAITING FOR " + indexName + " CANDLES";
     $("chartStatus").textContent = "CONNECTING";
@@ -2985,46 +3031,21 @@ function changeIndex(value) {
     $("trendValue").textContent = "WAIT";
     $("lastUpdate").textContent = "--";
     $("chartOhlc").textContent = "O: --   H: --   L: --   C: --";
+    $("optionChainStatus").textContent = "WAITING FOR " + indexName + " OPTION CHAIN";
+    const optionHeading = $("optionChainPanel")?.querySelector("h2");
+    if (optionHeading) optionHeading.textContent = indexName + " OPTION CHAIN • OI / PCR";
+    ["optionChainPcr", "optionChainCallOi", "optionChainPutOi", "optionChainResistance",
+      "optionChainSupport", "optionChainUpdated"].forEach(id => setIndicatorText(id, "--"));
+    const chainRows = $("optionChainRows");
+    if (chainRows) chainRows.replaceChildren();
     updateIndicatorPanel({});
-    $("optionChainStatus").textContent = indexName === "NIFTY" ? "LOADING" : "NIFTY ONLY • NOT VERIFIED FOR " + indexName;
-    if (indexName !== "NIFTY") {
-      optionChainSnapshot = null;
-      heavyweightSnapshot = null;
-      ["optionChainPcr","optionChainCallOi","optionChainPutOi","optionChainResistance","optionChainSupport","optionChainUpdated"].forEach(id => setIndicatorText(id, "--"));
-      const chainRows = $("optionChainRows");
-      if (chainRows) chainRows.replaceChildren();
-    }
+    setIndicatorText("futureFeedStatus", futureFeedError);
+    setIndicatorText("futureFeedInstrument", "--");
+    setIndicatorText("futureFeedLastUpdate", "--");
+    setIndicatorText("futureFeedCandles", "--");
+
     refreshLiveCandles();
-    if (indexName === "NIFTY") {
-      if (isIndianMarketSession()) startIntradayLivePolling();
-      else stopIntradayLivePolling();
-      if (!isIndianMarketSession() && liveWs) {
-        const socket = liveWs; liveWs = null; try { socket.close(1000, "Market status not verified"); } catch (_) {}
-        liveWsConnected = false;
-      }
-    } else {
-      stopIntradayLivePolling();
-      futureFeedConnected = false;
-      futureFeedError = "NIFTY FUTURES MODULE ONLY";
-      futureCandles = [];
-      setIndicatorText("futureFeedStatus", "NIFTY FUTURES MODULE ONLY");
-      if (liveWsReconnectTimer) {
-        clearTimeout(liveWsReconnectTimer);
-        liveWsReconnectTimer = null;
-      }
-      if (wsWatchdogTimer) {
-        clearInterval(wsWatchdogTimer);
-        wsWatchdogTimer = null;
-      }
-      const oldSocket = liveWs;
-      liveWs = null;
-      if (oldSocket && oldSocket.readyState !== WebSocket.CLOSED) {
-        try { oldSocket.close(1000, "Selected index is not NIFTY"); } catch (_) {}
-      }
-      liveWsConnected = false;
-      lastWsTickAt = 0;
-      lastWsMessageAt = 0;
-    }
+    refreshUpstoxMarketStatus();
     drawChart();
     return;
   }
