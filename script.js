@@ -64,6 +64,7 @@ let upstoxMarketCheckedAt = 0;
 let upstoxMarketStatusTimer = null;
 let lastWsTickAt = 0;
 let lastWsMessageAt = 0;
+let lastWsConnectionAt = 0;
 let wsMessageCount = 0;
 let wsLastFeedKey = "";
 let wsWatchdogTimer = null;
@@ -1901,6 +1902,7 @@ function switchToDemo() {
   if (liveWsReconnectTimer) { clearTimeout(liveWsReconnectTimer); liveWsReconnectTimer = null; }
   if (liveWs) { const socket = liveWs; liveWs = null; socket.close(); }
   liveWsConnected = false;
+  lastWsConnectionAt = 0;
   liveConnected = false;
   isLiveMode = false;
   updateLiveScopeControls();
@@ -2250,6 +2252,7 @@ async function connectUpstoxWebSocket() {
       liveWsConnected = true;
       lastWsTickAt = 0;
       lastWsMessageAt = Date.now();
+      lastWsConnectionAt = Date.now();
       wsMessageCount = 0;
       wsLastFeedKey = "";
       liveWsRetryDelay = 3000;
@@ -2259,7 +2262,8 @@ async function connectUpstoxWebSocket() {
       wsWatchdogTimer = setInterval(() => {
         if (!isLiveMode || !liveWs || liveWs.readyState !== WebSocket.OPEN) return;
         if (!isIndianMarketSession(new Date())) return;
-        if (Math.max(lastWsTickAt, lastWsMessageAt) && Date.now() - Math.max(lastWsTickAt, lastWsMessageAt) > 60000) {
+        const lastValidActivity = lastWsTickAt || lastWsConnectionAt;
+        if (lastValidActivity && Date.now() - lastValidActivity > 60000) {
           liveWsConnected = false;
           $("liveConnectionState").textContent = "STALE WEBSOCKET • RECONNECTING";
           $("mainDetail").textContent = "No fresh " + selectedIndex + " tick received for 60 seconds. Reconnecting; official candle polling remains separate and no new signal is allowed from stale ticks.";
@@ -2315,6 +2319,7 @@ async function connectUpstoxWebSocket() {
       liveWs = null;
       liveWsInstrumentKey = null;
       liveWsIndex = null;
+      lastWsConnectionAt = 0;
       if (wsWatchdogTimer) { clearInterval(wsWatchdogTimer); wsWatchdogTimer = null; }
       if (!isLiveMode || indexName !== selectedIndex) return;
       const closeCode = Number(event?.code) || 0;
@@ -2996,6 +3001,7 @@ function switchToLive() {
   eventLog = [];
   liveConnected = false;
   lastLivePollAt = null;
+  lastWsConnectionAt = 0;
   candles = [];
   price = 0;
   startPrice = 0;
@@ -3122,6 +3128,7 @@ function changeIndex(value) {
     liveIndexInstrumentOwner = null;
     lastWsTickAt = 0;
     lastWsMessageAt = 0;
+    lastWsConnectionAt = 0;
     upstoxMarketStatus = null;
     upstoxMarketExchange = marketExchangeForIndex();
     upstoxMarketCheckedAt = 0;
