@@ -1725,8 +1725,8 @@ export default {
           "Authorization": "Bearer " + env.UPSTOX_ACCESS_TOKEN
         };
         const [historicalResponse, intradayResponse] = await Promise.all([
-          fetch(historicalUrl, { method: "GET", headers: authHeaders }),
-          fetch(intradayUrl, { method: "GET", headers: authHeaders })
+          fetchUpstream(historicalUrl, { method: "GET", headers: authHeaders }),
+          fetchUpstream(intradayUrl, { method: "GET", headers: authHeaders })
         ]);
 
         const historicalBody = await historicalResponse.text();
