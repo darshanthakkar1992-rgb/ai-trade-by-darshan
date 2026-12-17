@@ -349,6 +349,28 @@ test("main NIFTY paper entries require verified official contract lot size", () 
   assert.ok(body.includes("OFFICIAL_OPTION_LOT_SIZE_NOT_READY"));
 });
 
+test("paper entry-candle lock survives closing a position and reloading the page", () => {
+  const persistStart = script.indexOf("function persistPaperState()");
+  const persistEnd = script.indexOf("function recordPaperTrade(", persistStart);
+  const persistBody = script.slice(persistStart, persistEnd);
+  assert.match(persistBody, /activePaperTrade: activePaperTrade \\|\\| null/);
+  assert.match(persistBody, /lastPaperEntryCandleTime/);
+  assert.doesNotMatch(persistBody, /localStorage\\.removeItem\\(PAPER_STATE_KEY\\)/);
+
+  const restoreStart = script.indexOf("function restorePaperState()");
+  const restoreEnd = script.indexOf("let futureCandleTimer", restoreStart);
+  const restoreBody = script.slice(restoreStart, restoreEnd);
+  assert.match(restoreBody, /savedLastEntryTime/);
+  assert.match(restoreBody, /if \\(!position\\) return/);
+  assert.match(restoreBody, /position\\.lastEvaluatedAt \\|\\| position\\.entryTime/);
+
+  const optionExitStart = script.indexOf('if (premiumExit.action === "EXIT" || shouldCloseForUnderlying)');
+  const optionExitEnd = script.indexOf("const exitAlert", optionExitStart);
+  assert.ok(optionExitStart >= 0 && optionExitEnd > optionExitStart);
+  assert.match(script.slice(optionExitStart, optionExitEnd),
+    /lastPaperEntryCandleTime = latest\\?\\.timestamp \\|\\| closed\\.lastEvaluatedAt/);
+});
+
 test("selected option lot size is retained in the paper trade journal", () => {
   assert.ok(script.includes("MarketMath.calculateOptionLotPnl(position.entry, exit.exitPrice, position.lotSize, 1)"));
   assert.ok(script.includes('" • " + lots + " LOT • QTY " + quantity'));
