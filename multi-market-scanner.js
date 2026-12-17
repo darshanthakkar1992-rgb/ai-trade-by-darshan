@@ -182,6 +182,27 @@
       return { status: "FUTURES VOLUME NOT READY", positiveBars: positive.length, expectedBars };
     }
 
+    // A dense current-session feed alone is not enough: require same-time
+    // volume to exceed the average of at least three prior sessions, matching
+    // the main NIFTY 5-minute engine's confirmation standard.
+    const relativeVolume = root.MarketMath?.evaluateIntradayRelativeVolume(rawCandles, now);
+    if (!relativeVolume?.available) {
+      return {
+        status: "FUTURES VOLUME NOT READY",
+        reason: relativeVolume?.reason || "RELATIVE_VOLUME_BASELINE_NOT_AVAILABLE",
+        positiveBars: positive.length, expectedBars,
+        historicalSamples: relativeVolume?.historicalSamples || 0
+      };
+    }
+    if (relativeVolume.volumeOK !== true) {
+      return {
+        status: "FUTURES VOLUME BELOW AVERAGE",
+        latestVolume: relativeVolume.latestVolume,
+        averageVolume: relativeVolume.averageVolume,
+        historicalSamples: relativeVolume.historicalSamples
+      };
+    }
+
     let totalVolume = 0;
     let totalPriceVolume = 0;
     for (const bar of positive) {
@@ -198,7 +219,10 @@
       latestTime: latest.time,
       positiveBars: positive.length,
       expectedBars,
-      density
+      density,
+      volumeOK: true,
+      volumeBaseline: relativeVolume.averageVolume,
+      volumeSamples: relativeVolume.historicalSamples
     };
   }
 
