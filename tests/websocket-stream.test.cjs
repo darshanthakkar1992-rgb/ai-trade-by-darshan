@@ -51,7 +51,7 @@ test("authenticated server-side WebSocket relay connection is single-flight acro
   assert.ok(start >= 0 && end > start);
   const body = script.slice(start, end);
   assert.match(body, /if \(liveWsReconnectTimer \|\| liveWsAuthInFlight\) return/);
-  assert.ok(body.indexOf("liveWsAuthInFlight = true;") < body.indexOf("await fetch(LIVE_API + \"\/api\/market-feed\/authorize\""));
+  assert.ok(body.indexOf("liveWsAuthInFlight = true;") < body.indexOf("new WebSocket(relayUrl.toString())"));
   assert.match(body, /finally \{\s*liveWsAuthInFlight = false;/);
 });
 
