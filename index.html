@@ -446,11 +446,11 @@
   </div>
   <div style="overflow-x:auto">
     <table style="width:100%;border-collapse:collapse;font-size:11px;color:#d8eaff;text-align:right">
-      <thead><tr style="color:#9eb6ce"><th>EXIT TIME</th><th>SIDE</th><th>ENTRY → EXIT</th><th>REASON</th><th>POINTS*</th></tr></thead>
-      <tbody id="paperJournalRows"><tr><td colspan="5" style="text-align:center;padding:12px">No completed paper trades recorded yet.</td></tr></tbody>
+      <thead><tr style="color:#9eb6ce"><th>EXIT TIME</th><th>SIDE</th><th>ENTRY → EXIT</th><th>REASON</th><th>POINTS*</th><th>GROSS P&L • 1 LOT</th></tr></thead>
+      <tbody id="paperJournalRows"><tr><td colspan="6" style="text-align:center;padding:12px">No completed paper trades recorded yet.</td></tr></tbody>
     </table>
   </div>
-  <p style="font-size:10px;color:#9eb6ce;margin:8px 0 0">*Option trades show premium points, not rupee P&L (lot multiplier, brokerage, taxes and slippage excluded). Experimental paper model uses a 20% premium stop and 1.5R target; not validated. History is stored in this browser only.</p>
+  <p style="font-size:10px;color:#9eb6ce;margin:8px 0 0">*POINTS are premium points per unit. Gross P&L multiplies premium change by the official Upstox lot size for 1 lot; brokerage, taxes and slippage are excluded. Older trades without verified lot size show “--” for gross P&L. Experimental paper model uses a 20% premium stop and 1.5R target; not validated. History is stored in this browser only.</p>
 </section>
 
 <section class="panel" id="indicatorLearningPanel" style="margin:12px 0;padding:14px;border:1px solid #294563;border-radius:12px;background:#0b1e33">
