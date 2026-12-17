@@ -399,3 +399,30 @@ test("option selector carries the official contract lot size without guessing", 
   assert.equal(withoutLot.available, true);
   assert.equal(withoutLot.contract.lotSize, null);
 });
+
+
+test("official option lot P&L multiplies premium change by lot size and number of lots", () => {
+  const { calculateOptionLotPnl } = require("../market-math.js");
+  const oneLot = calculateOptionLotPnl(100, 120, 75, 1);
+  assert.equal(oneLot.available, true);
+  assert.equal(oneLot.quantity, 75);
+  assert.equal(oneLot.entryValue, 7500);
+  assert.equal(oneLot.exitValue, 9000);
+  assert.equal(oneLot.grossPnl, 1500);
+  assert.equal(oneLot.chargesIncluded, false);
+
+  const twoLots = calculateOptionLotPnl(100, 90, 40, 2);
+  assert.equal(twoLots.quantity, 80);
+  assert.equal(twoLots.entryValue, 8000);
+  assert.equal(twoLots.exitValue, 7200);
+  assert.equal(twoLots.grossPnl, -800);
+});
+
+test("option lot P&L refuses missing, fractional or invalid official lot sizes", () => {
+  const { calculateOptionLotPnl } = require("../market-math.js");
+  for (const lotSize of [null, undefined, 0, -10, 50.5, "unknown"]) {
+    assert.equal(calculateOptionLotPnl(100, 120, lotSize, 1).available, false);
+  }
+  assert.equal(calculateOptionLotPnl(100, 120, 50, 0).available, false);
+  assert.equal(calculateOptionLotPnl(0, 120, 50, 1).available, false);
+});
