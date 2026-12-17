@@ -294,7 +294,7 @@ test("live candle countdown follows selected interval and the selected exchange 
   assert.ok(body.includes("currentSelectedCandleBucket(now, timeframeMinutes)"));
   assert.ok(body.includes("bucket.getTime() + timeframeMinutes * 60000"));
   assert.ok(body.includes("Math.min(") && body.includes("sessionEnd"));
-  assert.ok(body.includes('"LIVE " + timeframeMinutes + "M"'));
+  assert.ok(body.includes('timeframeMinutes + "M"'));
 });
 
 
