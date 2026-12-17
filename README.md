@@ -77,6 +77,14 @@ The Cloudflare Worker secret `OFFICIAL_INDEX_WEIGHTS_JSON` is prepared automatic
 
 Each configured list must exactly match the index's official membership and contain every constituent once. NSE weights are rejected after 45 days; BSE weights after 100 days. Only the four NSE indexes are currently configured as weighted constituents. SENSEX and BANKEX have verified official BSE membership, but remain unweighted monitoring until a complete official BSE weight dataset is available; a partial factsheet is not treated as a full index list.
 
+BSE source-access findings (checked against the November 2026 official methodology):
+- BSE's methodology says the constituent pro-forma files supplied around each rebalance contain the full constituent set, corresponding weights and index shares. It separately states that daily constituent and index-level data are available via subscription. The official contact for product/data access is bseindex@bseindia.com.
+- The 30 November 2026 public SENSEX factsheet shows only the top 10 constituent weights, not the complete 30-member weight set, so it cannot unlock verified weighted breadth by itself.
+- The current BSE BANKEX methodology applies a 19% single-stock cap, a 43% aggregate cap on the top 3, and a 60% aggregate cap on the top 5, with excess redistributed proportionally. These are methodology limits, not the actual current constituent weights.
+- Until complete, current official BSE weights and matching constituent data are obtained and validated, SENSEX and BANKEX remain unweighted monitoring only. Do not substitute third-party weights or reconstruct capped weights from approximate market-cap figures.
+
+Official references: [BSE Indices Methodology (November 2026)](https://www.bseindices.com/Downloads/BSE_Indices_Methodology.pdf) · [BSE SENSEX Factsheet (30 November 2026)](https://www.bseindices.com/Downloads/Factsheet/Factsheet_BSESENSEX_Nov2026.pdf).
+
 The verified NSE monthly-report source is the official "Indices Market Capitalisation & Weightage" ZIP. The November 2026 archive contains complete PDFs for NIFTY 50 (50 rows; 100.01%), NIFTY Bank (14; 100.00%), NIFTY Financial Services (20; 100.00%) and NIFTY Midcap Select (25; 99.96%), all dated 30 November 2026. All four PDFs' symbols now match their current official NSE constituent CSVs exactly. The PDFs provide monthly reference weights, not intraday weights.
 
 The Worker accepts the source label `NSE_INDICES_MONTHLY_REPORT_WEIGHTAGE` and enforces an as-of age limit of 45 days, an exact configured membership match, and a 100% total within ±0.5%. The monthly export automation fails closed and preserves no newly invalid list. NSE also offers subscription products for ongoing/end-of-day constituent data; confirm data rights and licensing before wider or commercial distribution. Without valid config, breadth remains unweighted monitoring only and BUY CE/PE stays gated.
