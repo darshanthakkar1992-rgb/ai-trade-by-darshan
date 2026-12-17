@@ -77,7 +77,7 @@ test("market-closed and unknown Upstox status return before any new paper entry 
 
 test("late asynchronous live responses are ignored after switching out of live mode", () => {
   assert.match(script, /const payload = await response\.json\(\)\.catch\(\(\) => \(\{\}\)\);\s*if \(!isLiveMode \|\| exchange !== marketExchangeForIndex\(\)\) return/);
-  assert.match(script, /const rawResponse = await response\.text\(\);\s*if \(!isLiveMode \|\| indexName !== selectedIndex\) return/);
+  assert.ok(script.includes("const rawResponse = await response.text();\\n    if (!isLiveMode || indexName !== selectedIndex) return"));
   assert.match(script, /async function refreshHeavyweights\(\) \{[\s\S]*?if \(!isLiveMode\) return/);
   assert.match(script, /async function refreshOptionChain\(\) \{[\s\S]*?if \(!isLiveMode\) return/);
 });
