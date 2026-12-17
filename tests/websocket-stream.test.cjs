@@ -338,3 +338,15 @@ test("Paper Journal discloses gross P&L excludes charges and shows unavailable f
   assert.ok(html.includes("Older trades without verified lot size show"));
   assert.ok(html.includes('colspan="6"'));
 });
+
+
+test("browser alert control clearly states app-closed push is not configured", () => {
+  const start = script.indexOf("function updateAlertControl()");
+  const end = script.indexOf("function sendMarketNotification", start);
+  const body = script.slice(start, end);
+  assert.ok(body.includes('state.textContent = alertsEnabled ? "ON • APP" : "OFF"'));
+  assert.ok(body.includes("App-closed push alerts are not configured yet."));
+  assert.ok(body.includes("while this dashboard is running"));
+  assert.ok(!body.includes('state.textContent = alertsEnabled ? "ON" : "OFF"'));
+  assert.doesNotMatch(script, /navigator\.serviceWorker\.ready\.then[\s\S]{0,800}pushManager/);
+});
