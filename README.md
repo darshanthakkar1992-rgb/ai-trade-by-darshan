@@ -38,7 +38,7 @@ Read-only market-data dashboard and multi-index scanner using Upstox Analytics t
 - The separate six-index scanner evaluates all supported minute intervals, but only produces a gated CE/PE paper candidate when the same index's official weighted breadth, current option chain, futures VWAP, price-action/risk plan and required higher-timeframe direction all agree. Missing, stale, unweighted or conflicting inputs fail closed.
 - The strategy is still under validation; paper results are not evidence of profitability and must be reviewed over time. The dashboard can return WAIT / NO ENTRY whenever confirmations are missing or conflict.
 - Paper exits are evaluated on completed 5-minute candles. Same-candle target/stop ambiguity is resolved conservatively in favor of stop-loss; early exit requires repeated reversal confirmation.
-- Closed paper trades are recorded in a local browser journal with underlying NIFTY index-point results, win rate and counts. This journal is not synced across devices and does not model option premium, brokerage, taxes, slippage or account-level returns.
+- Closed NIFTY paper positions are recorded in a local browser journal with premium points per unit, win rate and counts; when the official contract lot size is present, the journal also calculates one-lot gross premium P&L. Brokerage, taxes and slippage are excluded. The journal is stored per browser/device and is not synced across devices.
 - No broker orders are placed. The Cloudflare Worker is read-only and returns `ordersEnabled: false`.
 - Demo mode is synthetic educational data and must never be interpreted as live market data or a trading recommendation.
 
