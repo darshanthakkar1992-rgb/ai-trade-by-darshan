@@ -37,6 +37,11 @@ function json(data, status, headers) {
 // stop further upstream REST calls in this Worker isolate until that window
 // can safely reset; never turn a rate-limit response into a retry storm.
 let upstreamRateLimitUntil = 0;
+// Serialize all Upstox REST traffic through this Worker isolate and keep a
+// conservative gap between requests across candles, options, futures and quotes.
+let upstreamRequestQueue = Promise.resolve();
+let upstreamNextRequestAt = 0;
+const UPSTREAM_MIN_GAP_MS = 1300;
 
 function rateLimitRetrySeconds(now = Date.now()) {
   return Math.max(0, Math.ceil((upstreamRateLimitUntil - now) / 1000));
@@ -68,24 +73,40 @@ function isUpstoxApiRequest(input) {
 }
 
 async function fetchUpstream(input, init = {}, timeoutMs = 15000) {
-  // Scope Upstox's REST quota breaker only to api.upstox.com. Static assets
-  // from GitHub Pages and independent NSE/BSE reference sources must remain
-  // reachable during an Upstox cooldown.
   const isUpstoxApi = isUpstoxApiRequest(input);
-  if (isUpstoxApi && upstreamRateLimitUntil > Date.now()) return makeUpstreamRateLimitResponse();
-  const signal = typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
-    ? AbortSignal.timeout(timeoutMs)
-    : undefined;
-  const response = await fetch(input, signal ? { ...init, signal } : init);
-  if (isUpstoxApi && response.status === 429) {
-    const suggested = Number(response.headers.get("Retry-After"));
-    // Upstox may omit Retry-After. Its longest documented standard-API
-    // window is 30 minutes, so use that conservative fallback.
-    const cooldownSeconds = Number.isFinite(suggested) && suggested > 0
-      ? Math.max(60, Math.min(1800, suggested)) : 1800;
-    upstreamRateLimitUntil = Math.max(upstreamRateLimitUntil, Date.now() + cooldownSeconds * 1000);
+  if (!isUpstoxApi) {
+    const signal = typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+      ? AbortSignal.timeout(timeoutMs)
+      : undefined;
+    return fetch(input, signal ? { ...init, signal } : init);
   }
-  return response;
+
+  // A promise-based mutex prevents concurrent requests from bypassing pacing.
+  const previous = upstreamRequestQueue;
+  let release;
+  upstreamRequestQueue = new Promise(resolve => { release = resolve; });
+  await previous;
+  try {
+    if (upstreamRateLimitUntil > Date.now()) return makeUpstreamRateLimitResponse();
+    const waitMs = Math.max(0, upstreamNextRequestAt - Date.now());
+    if (waitMs > 0) await new Promise(resolve => setTimeout(resolve, waitMs));
+    if (upstreamRateLimitUntil > Date.now()) return makeUpstreamRateLimitResponse();
+
+    upstreamNextRequestAt = Date.now() + UPSTREAM_MIN_GAP_MS;
+    const signal = typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+      ? AbortSignal.timeout(timeoutMs)
+      : undefined;
+    const response = await fetch(input, signal ? { ...init, signal } : init);
+    if (response.status === 429) {
+      const suggested = Number(response.headers.get("Retry-After"));
+      const cooldownSeconds = Number.isFinite(suggested) && suggested > 0
+        ? Math.max(60, Math.min(1800, suggested)) : 1800;
+      upstreamRateLimitUntil = Math.max(upstreamRateLimitUntil, Date.now() + cooldownSeconds * 1000);
+    }
+    return response;
+  } finally {
+    release();
+  }
 }
 
 // Historical candles do not need to be downloaded on every live refresh.
