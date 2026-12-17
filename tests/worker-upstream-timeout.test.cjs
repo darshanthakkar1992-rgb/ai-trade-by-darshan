@@ -57,3 +57,33 @@ test("historical Upstox candle responses are cached while intraday responses rem
   assert.ok(worker.includes("fetchIntradayCandleCached(intradayUrl, { headers: authHeaders })"));
   assert.ok(worker.includes('headers.set("Cache-Control", "public, max-age=15")'));
 });
+
+
+test("an active eight-hour server-side feed lease retries upstream authorization without browser clients", () => {
+  const start = worker.indexOf("async ensureUpstream()");
+  const end = worker.indexOf("async alarm()", start);
+  assert.ok(start >= 0 && end > start, "feed relay reconnect and alarm handlers must exist");
+  const relay = worker.slice(start, end);
+  assert.match(relay, /this\.state\.getWebSockets\(\)\.length\s*\|\|\s*this\.feedLeaseUntil\s*>\s*Date\.now\(\)/);
+  assert.match(relay, /await this\.state\.storage\.setAlarm\(Date\.now\(\) \+ 60000\)/);
+});
+
+test("a valid six-index subscription renews and persists the server-side feed lease", () => {
+  const start = worker.indexOf("async webSocketMessage(_socket, message)");
+  const end = worker.indexOf("async scheduleFeedMaintenance()", start);
+  assert.ok(start >= 0 && end > start, "subscription and maintenance handlers must exist");
+  const relay = worker.slice(start, end);
+  assert.match(worker, /const MARKET_FEED_SESSION_LEASE_MS = 8 \* 60 \* 60 \* 1000/);
+  assert.match(relay, /this\.feedLeaseUntil = Date\.now\(\) \+ MARKET_FEED_SESSION_LEASE_MS/);
+  assert.match(relay, /storage\.put\("instrumentKeys", merged\)/);
+  assert.match(relay, /storage\.put\("feedLeaseUntil", this\.feedLeaseUntil\)/);
+});
+
+test("leased feed maintenance refreshes before the fifteen-minute upstream keepalive limit", () => {
+  const start = worker.indexOf("async scheduleFeedMaintenance()");
+  const end = worker.indexOf("async webSocketClose()", start);
+  assert.ok(start >= 0 && end > start, "feed maintenance handler must exist");
+  const maintenance = worker.slice(start, end);
+  assert.match(maintenance, /14 \* 60 \* 1000/);
+  assert.match(maintenance, /setAlarm\(Math\.max\(Date\.now\(\) \+ 1000, recycleAt\)\)/);
+});
