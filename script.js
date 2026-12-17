@@ -3163,10 +3163,20 @@ function changeTimeframe(value) {
   if (isLiveMode) {
     candles = [];
     liveConnected = false;
+    liveAnalysisResult = null;
     $("liveDataReceived").textContent = "WAITING FOR " + getTimeframeLabel() + " CANDLES";
     $("chartStatus").textContent = "CONNECTING";
+    $("mainEvent").textContent = "LIVE ANALYSIS • WAIT";
+    $("mainMessage").textContent = "NO ENTRY • " + getTimeframeLabel().toUpperCase() + " DATA LOADING";
+    $("mainDetail").textContent = "Previous timeframe signals and option candidates were cleared. Waiting for this timeframe's official candles and matching confirmations.";
+    renderOptionBuyerCandidate(null,
+      indexName === "NIFTY" && timeframeMinutes === 5 ? "WAIT • REFRESHING 5-MIN DATA" : "WAIT • SIGNAL ENGINE NIFTY 5-MIN ONLY",
+      "No option candidate is carried over from another index or timeframe.");
+    setDashboardStatus("UPSTOX ANALYTICS", "CONNECTING • " + indexName + " " + timeframeMinutes + "M",
+      "WAIT • DATA LOADING", "#ffb52e");
     refreshLiveCandles();
     refreshSelectedIndexFutureCandles();
+    if (indexName === "NIFTY" && timeframeMinutes === 5) refreshOptionChain();
     return;
   }
 
@@ -3256,6 +3266,13 @@ function changeIndex(value) {
     futureFeedError = "WAITING FOR " + indexName + " FUTURES";
 
     $("liveConnectionState").textContent = "CONNECTING • " + indexName;
+    $("mainEvent").textContent = "LIVE ANALYSIS • WAIT";
+    $("mainMessage").textContent = "NO ENTRY • " + indexName + " DATA LOADING";
+    $("mainDetail").textContent = "Previous index signals and option candidates were cleared. Waiting for this index's own official candles, futures and option-chain data.";
+    renderOptionBuyerCandidate(null, "WAIT • " + indexName + " DATA LOADING",
+      "Candidate details are cleared until the selected index's own option-chain contracts are verified.");
+    setDashboardStatus("UPSTOX ANALYTICS", "CONNECTING • " + indexName,
+      "WAIT • DATA LOADING", "#ffb52e");
     $("liveDataReceived").textContent = "WAITING FOR " + indexName + " CANDLES";
     $("chartStatus").textContent = "CONNECTING";
     $("indexName").textContent = indexName;
