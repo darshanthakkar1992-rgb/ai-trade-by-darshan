@@ -6,14 +6,15 @@ const fs = require("node:fs");
 
 const script = fs.readFileSync("script.js", "utf8");
 
-test("Upstox V3 subscription is sent as a binary browser WebSocket frame", () => {
+test("Upstox V3 subscription uses the selected index's exact official instrument key", () => {
   assert.match(script, /socket\.send\(new TextEncoder\(\)\.encode\(JSON\.stringify\(subscription\)\)\)/);
-  assert.match(script, /mode: "full", instrumentKeys: \["NSE_INDEX\|Nifty 50"\]/);
+  assert.match(script, /instrumentKeys: \[instrumentKey\]/);
+  assert.match(script, /liveIndexInstrumentOwner !== selectedIndex/);
 });
 
-test("V3 feed decoder checks the exact NIFTY index key and LTPC payload shapes", () => {
-  assert.match(script, /feeds\["NSE_INDEX\|Nifty 50"\]/);
-  assert.match(script, /\/nifty\\s\*50\/i/);
+test("V3 feed decoder reads only the selected exact instrument key and LTPC payload shapes", () => {
+  assert.match(script, /feeds\[instrumentKey\]/);
+  assert.doesNotMatch(script, /feeds\["NSE_INDEX\|Nifty 50"\]/);
   assert.match(script, /feed\?\.ltpc/);
   assert.match(script, /fullFeed\?\.indexFF\?\.ltpc/);
 });
@@ -26,10 +27,15 @@ test("WebSocket watchdog waits for stale stream activity and records close diagn
   assert.match(script, /MARKET CLOSED • WEBSOCKET IDLE/);
 });
 
-test("WebSocket does not connect or retry outside the Indian market session", () => {
-  assert.match(script, /if \(!isIndianMarketSession\(new Date\(\)\)\) \{\s*\$\("liveConnectionState"\)\.textContent = "MARKET CLOSED/);
-  assert.match(script, /if \(!isIndianMarketSession\(new Date\(now\)\)\) \{[\s\S]*?liveWsConnected = false/);
-  assert.match(script, /liveWs\.close\(1000, "Market session ended"\)/);
+test("WebSocket subscription waits for fresh exchange status and selected instrument identity", () => {
+  const start = script.indexOf("async function connectUpstoxWebSocket()");
+  const end = script.indexOf("async function refreshLiveCandles()", start);
+  const body = script.slice(start, end);
+  assert.match(body, /const selectedIndex = indexName/);
+  assert.match(body, /const instrumentKey = liveIndexInstrumentKey/);
+  assert.match(body, /if \(!isIndianMarketSession\(new Date\(\)\)\)/);
+  assert.match(body, /liveIndexInstrumentOwner !== selectedIndex/);
+  assert.match(body, /if \(!isIndianMarketSession\(new Date\(\)\)\) \{[\s\S]*?UPSTOX STATUS UNKNOWN/);
 });
 
 test("WebSocket reconnect timer prevents overlapping retry attempts", () => {
@@ -95,20 +101,23 @@ test("closed market labels the saved candle snapshot as historical, not live", (
 });
 
 
-test("NIFTY WebSocket ticks cannot overwrite a different selected index", () => {
+test("WebSocket ticks cannot overwrite a different selected index", () => {
   const tickStart = script.indexOf("function updateFromWebSocketTick(");
   const tickEnd = script.indexOf("async function connectUpstoxWebSocket(", tickStart);
   const tickBody = script.slice(tickStart, tickEnd);
-  assert.match(tickBody, /if \(!Number\.isFinite\(ltp\).*indexName !== "NIFTY"\) return/);
+  assert.match(tickBody, /feedIndex !== indexName/);
+  assert.match(tickBody, /currentSelectedCandleBucket\(now, timeframeMinutes\)/);
 });
 
-test("NIFTY WebSocket authorization, message handling and reconnects are scoped to NIFTY", () => {
+test("WebSocket authorization, message handling and reconnects remain bound to selected index/instrument", () => {
   const start = script.indexOf("async function connectUpstoxWebSocket(");
   const end = script.indexOf("async function refreshLiveCandles(", start);
   const body = script.slice(start, end);
-  assert.match(body, /if \(!isLiveMode \|\| indexName !== "NIFTY"\) return/);
-  assert.match(body, /socket !== liveWs \|\| !isLiveMode \|\| indexName !== "NIFTY"/);
-  assert.match(body, /if \(!isLiveMode \|\| indexName !== "NIFTY"\) return;[\s\S]*?WEBSOCKET CLOSED/);
+  assert.match(body, /indexName !== selectedIndex/);
+  assert.match(body, /liveIndexInstrumentKey !== instrumentKey/);
+  assert.match(body, /liveWsInstrumentKey = instrumentKey/);
+  assert.match(body, /liveWsIndex = selectedIndex/);
+  assert.match(body, /liveWs\.close\(\)/);
 });
 
 test("selected-index candle refresh updates its own headline price and indicators", () => {
@@ -121,13 +130,18 @@ test("selected-index candle refresh updates its own headline price and indicator
   assert.match(body, /updateMarket\(indicators\(\)\);\s*drawChart\(\);/);
 });
 
-test("non-NIFTY charts never reuse NIFTY 5-minute futures VWAP or volume", () => {
-  const start = script.indexOf("function indicators(");
-  const end = script.indexOf("/* LIVE SIGNAL READINESS", start);
+test("futures VWAP and volume are valid only for the selected index's own 5-minute feed", () => {
+  const start = script.indexOf("function futureVolumeMetrics()");
+  const end = script.indexOf("function indicators(", start);
   const body = script.slice(start, end);
-  assert.match(body, /indexName === "NIFTY" && timeframeMinutes === 5/);
-  assert.match(body, /indexName \+ " FUTURES DATA NOT CONNECTED"/);
-  assert.match(body, /volumeAvailable: false/);
+  assert.match(body, /futureIndex !== indexName/);
+  assert.match(body, /timeframeMinutes !== 5/);
+  const feedStart = script.indexOf("async function refreshSelectedIndexFutureCandles()");
+  const feedEnd = script.indexOf("async function refreshHeavyweights()", feedStart);
+  const feed = script.slice(feedStart, feedEnd);
+  assert.match(feed, /api\/index-futures-candles\?index=/);
+  assert.match(feed, /payload\?\.index !== selectedIndex/);
+  assert.match(feed, /futureIndex = selectedIndex/);
 });
 
 test("changing index clears the previous index price and NIFTY WebSocket state", () => {
@@ -138,4 +152,36 @@ test("changing index clears the previous index price and NIFTY WebSocket state",
   assert.match(body, /stopIntradayLivePolling\(\)/);
   assert.match(body, /liveWs = null/);
   assert.match(body, /lastWsTickAt = 0/);
+});
+
+
+test("main option-chain panel loads selected index OI/PCR and keeps automated entries NIFTY-only", () => {
+  const start = script.indexOf("async function refreshOptionChain()");
+  const end = script.indexOf("function switchToLive()", start);
+  const body = script.slice(start, end);
+  assert.match(body, /api\/index-option-chain\?index=/);
+  assert.match(body, /payload\.index !== selectedIndex/);
+  assert.match(body, /optionChainSnapshot = \{\s*index: selectedIndex/);
+  assert.match(body, /selectedIndex === "NIFTY" && timeframeMinutes === 5/);
+  assert.match(body, /SIGNAL ENGINE NOT ENABLED/);
+});
+
+test("paper position locks its own NIFTY index and 5-minute monitoring context", () => {
+  assert.match(script, /activePaperTrade = \{\s*index: "NIFTY"/);
+  assert.match(script, /position\.index = position\.index \|\| "NIFTY"/);
+  const timeStart = script.indexOf("function changeTimeframe(value)");
+  const indexStart = script.indexOf("function changeIndex(value)", timeStart);
+  const timeframeBody = script.slice(timeStart, indexStart);
+  assert.match(timeframeBody, /activePaperTrade && nextTimeframe !== 5/);
+  const liveStart = script.indexOf("function switchToLive()");
+  const timeStart2 = script.indexOf("function changeTimeframe(value)", liveStart);
+  const liveBody = script.slice(liveStart, timeStart2);
+  assert.match(liveBody, /indexName = activePaperTrade\.index \|\| "NIFTY"/);
+  assert.match(liveBody, /timeframeMinutes = 5/);
+});
+
+test("daily percentage change uses a prior session close and is not based on oldest candle in chart window", () => {
+  assert.match(script, /function previousSessionClose\(rows\)/);
+  assert.match(script, /startPrice = previousSessionClose\(unique\) \|\| 0/);
+  assert.match(script, /PREVIOUS CLOSE NOT AVAILABLE/);
 });
