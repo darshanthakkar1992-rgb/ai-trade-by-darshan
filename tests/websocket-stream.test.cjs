@@ -296,3 +296,19 @@ test("live candle countdown follows selected interval and the selected exchange 
   assert.ok(body.includes("Math.min(") && body.includes("sessionEnd"));
   assert.ok(body.includes('"LIVE " + timeframeMinutes + "M"'));
 });
+
+
+test("main NIFTY paper entries require verified official contract lot size", () => {
+  assert.ok(script.includes("lotSize: selectedOption.lotSize"));
+  const start = script.indexOf("function updateLiveAnalysis()");
+  const end = script.indexOf("/* EDUCATIONAL SIGNAL */", start);
+  const body = script.slice(start, end);
+  assert.ok(body.includes("Number.isInteger(Number(selection.contract?.lotSize))"));
+  assert.ok(body.includes("OFFICIAL_OPTION_LOT_SIZE_NOT_READY"));
+});
+
+test("selected option lot size is retained in the paper trade journal", () => {
+  assert.ok(script.includes("lotSize: Number.isInteger(Number(position.lotSize)) ? Number(position.lotSize) : null"));
+  assert.ok(script.includes('" • LOT " + position.lotSize'));
+  assert.ok(script.includes('" • Lot Size " + activePaperTrade.lotSize'));
+});
