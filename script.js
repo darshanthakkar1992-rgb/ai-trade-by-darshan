@@ -50,6 +50,10 @@ let liveWs = null;
 let liveWsReconnectTimer = null;
 let liveWsConnected = false;
 let liveWsRetryDelay = 3000;
+let liveIndexInstrumentKey = null;
+let liveIndexInstrumentOwner = null;
+let liveWsInstrumentKey = null;
+let liveWsIndex = null;
 let upstoxMarketStatus = null;
 let upstoxMarketExchange = null;
 let upstoxMarketCheckedAt = 0;
@@ -61,6 +65,7 @@ let wsLastFeedKey = "";
 let wsWatchdogTimer = null;
 let optionChainTimer = null;
 let optionChainInFlight = false;
+let optionChainRefreshPending = false;
 let optionChainSnapshot = null;
 let heavyweightTimer = null;
 let heavyweightInFlight = false;
@@ -169,6 +174,7 @@ function restorePaperState() {
 let futureCandleTimer = null;
 let futureCandleInFlight = false;
 let futureCandles = [];
+let futureIndex = null;
 let futureInstrumentKey = null;
 let futureTradingSymbol = null;
 let futureReceivedAt = null;
@@ -393,7 +399,8 @@ function addCandle() {
 /* INDICATORS */
 
 function futureVolumeMetrics() {
-  if (!isLiveMode || !futureFeedConnected || futureCandles.length < 2 || !candles.length) {
+  if (!isLiveMode || !futureFeedConnected || futureIndex !== indexName ||
+      timeframeMinutes !== 5 || futureCandles.length < 2 || !candles.length) {
     return { vwap: null, volumeAvailable: false, volumeOK: false, basis: null, status: "WAITING FOR FUTURES DATA" };
   }
 
@@ -511,16 +518,14 @@ function indicators(sourceCandles = candles) {
     };
   }
 
-  // NIFTY futures are the only currently validated futures source for the
-  // primary 5-minute strategy. Never reuse those values for another index
-  // or timeframe; show unavailable until that instrument has its own feed.
-  const futures = indexName === "NIFTY" && timeframeMinutes === 5
+  // Only compare the selected index's own 5-minute spot and futures series.
+  const futures = timeframeMinutes === 5
     ? futureVolumeMetrics()
     : {
         vwap: null,
         volumeAvailable: false,
         volumeOK: false,
-        status: indexName === "NIFTY" ? "NIFTY FUTURES • 5-MIN ONLY" : indexName + " FUTURES DATA NOT CONNECTED",
+        status: "SELECT 5-MIN FOR FUTURES VWAP",
         basis: null
       };
   return {
@@ -1387,13 +1392,15 @@ function updateMarket(x) {
   $("indexName").textContent = indexName;
   $("indexPrice").textContent = money(price);
 
-  const ch = price - startPrice;
-  const pct = ch / startPrice * 100;
+  const hasPreviousClose = Number.isFinite(startPrice) && startPrice > 0;
+  const ch = hasPreviousClose ? price - startPrice : NaN;
+  const pct = hasPreviousClose ? ch / startPrice * 100 : NaN;
 
-  $("indexChange").textContent =
-    (ch >= 0 ? "▲ +" : "▼ ") + money(ch) + " (" + pct.toFixed(2) + "%)";
-
-  $("indexChange").style.color = ch >= 0 ? "#19e65c" : "#ff3949";
+  $("indexChange").textContent = hasPreviousClose
+    ? (ch >= 0 ? "▲ +" : "▼ ") + money(ch) + " (" + pct.toFixed(2) + "%)"
+    : "PREVIOUS CLOSE NOT AVAILABLE";
+  $("indexChange").style.color = hasPreviousClose
+    ? ch >= 0 ? "#19e65c" : "#ff3949" : "#ffd323";
 
   let trend;
   if (isLiveMode) {
@@ -1430,7 +1437,9 @@ function updateMarket(x) {
   $("dayHigh").textContent = money(Math.max(...highLowCandles.map(c => c.high)));
   $("dayLow").textContent = money(Math.min(...highLowCandles.map(c => c.low)));
 
-  $("dayChange").textContent = (ch >= 0 ? "+" : "") + money(ch) + " (" + pct.toFixed(2) + "%)";
+  $("dayChange").textContent = hasPreviousClose
+    ? (ch >= 0 ? "+" : "") + money(ch) + " (" + pct.toFixed(2) + "%)"
+    : "--";
   $("lastUpdate").textContent = new Date().toLocaleTimeString();
   const marketStatusKnown = isLiveMode && hasFreshUpstoxMarketStatus();
   $("monitorStatus").textContent = !isLiveMode
@@ -1918,11 +1927,41 @@ function indiaTimeParts(date = new Date()) {
 }
 
 function currentFiveMinuteBucket(date = new Date()) {
-  // Build the bucket from IST wall-clock time, then convert to an absolute
-  // timestamp. This remains correct even if the user's computer timezone differs.
   const parts = indiaTimeParts(date);
   const minute = Math.floor(parts.minute / 5) * 5;
   return new Date(Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, minute) - 330 * 60 * 1000);
+}
+
+function currentSelectedCandleBucket(date = new Date(), interval = timeframeMinutes) {
+  const parts = indiaTimeParts(date);
+  const period = Math.max(1, Number(interval) || 5);
+  const totalMinutes = parts.hour * 60 + parts.minute;
+  const sessionStart = 9 * 60 + 15;
+  const bucketMinute = totalMinutes >= sessionStart
+    ? sessionStart + Math.floor((totalMinutes - sessionStart) / period) * period
+    : Math.floor(totalMinutes / period) * period;
+  const hour = Math.floor(bucketMinute / 60);
+  const minute = bucketMinute % 60;
+  return new Date(Date.UTC(parts.year, parts.month - 1, parts.day, hour, minute) - 330 * 60 * 1000);
+}
+
+function istSessionDate(timestamp) {
+  const time = Date.parse(timestamp || "");
+  if (!Number.isFinite(time)) return null;
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit"
+  }).format(new Date(time));
+}
+
+function previousSessionClose(rows) {
+  if (!Array.isArray(rows) || rows.length < 2) return null;
+  const latestDate = istSessionDate(rows[rows.length - 1]?.timestamp);
+  if (!latestDate) return null;
+  const previous = rows.filter(row => {
+    const day = istSessionDate(row.timestamp);
+    return day && day < latestDate && Number.isFinite(Number(row.close)) && Number(row.close) > 0;
+  });
+  return previous.length ? Number(previous[previous.length - 1].close) : null;
 }
 
 function indianMarketSessionStatus(date = new Date()) {
@@ -2315,7 +2354,10 @@ async function refreshLiveCandles() {
     if (indexName !== selectedIndex || timeframeMinutes !== selectedInterval) return;
     candles = unique.slice(-110);
     price = candles[candles.length - 1].close;
-    startPrice = candles[0].close;
+    startPrice = previousSessionClose(candles) || 0;
+    liveIndexInstrumentKey = String(payload.instrumentKey || "");
+    liveIndexInstrumentOwner = selectedIndex;
+    if (!liveIndexInstrumentKey) throw new Error("INDEX INSTRUMENT KEY MISSING");
     liveConnected = true;
     lastLivePollAt = new Date(payload.receivedAt);
     $("indexName").textContent = selectedIndex;
@@ -2337,15 +2379,14 @@ async function refreshLiveCandles() {
     $("modeStatus").className = "mode-status live";
     if (!exchangeOpen) $("liveConnectionState").textContent =
       upstoxMarketStatus?.open === false ? "UPSTOX • MARKET CLOSED" : "UPSTOX STATUS UNAVAILABLE";
-    if (selectedIndex !== "NIFTY") {
-      liveAnalysisResult = null;
-      setIndicatorText("optionChainStatus", "NIFTY ONLY • NOT VERIFIED FOR " + selectedIndex);
-      setIndicatorText("futureFeedStatus", selectedIndex + " FUTURES DATA NOT CONNECTED");
-    }
-    // This updates the headline price, percent change, selected-index indicators,
-    // market high/low and chart state from the selected index's own candles.
+    if (selectedIndex !== "NIFTY") liveAnalysisResult = null;
+    const optionHeading = $("optionChainPanel")?.querySelector("h2");
+    if (optionHeading) optionHeading.textContent = selectedIndex + " OPTION CHAIN • OI / PCR";
     updateMarket(indicators());
     drawChart();
+    if (exchangeOpen && liveIndexInstrumentKey && liveIndexInstrumentOwner === selectedIndex) {
+      connectUpstoxWebSocket();
+    }
   } catch (error) {
     if (!isLiveMode || indexName !== selectedIndex || timeframeMinutes !== selectedInterval) return;
     liveConnected = false;
