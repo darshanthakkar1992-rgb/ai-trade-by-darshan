@@ -162,6 +162,9 @@ function restorePaperState() {
       Number(position.entry) > 0 && Number(position.target) > 0 && Number(position.stopLoss) > 0 &&
       Number.isFinite(entryTime) && entryTime <= Date.now() + 30000 && Date.now() - entryTime <= 5 * 24 * 60 * 60 * 1000;
     if (valid) {
+      // Existing paper positions were created by the NIFTY-only strategy.
+      // Keep the feed identity explicit when restoring older saved positions.
+      position.index = position.index || "NIFTY";
       activePaperTrade = position;
       lastPaperEntryCandleTime = saved.lastPaperEntryCandleTime || position.entryTime;
     } else {
@@ -866,6 +869,7 @@ function updateLiveAnalysis() {
     const premiumEntry = selectedOption.askPrice;
     const premiumRisk = premiumEntry * OPTION_PAPER_STOP_PCT;
     activePaperTrade = {
+      index: "NIFTY",
       side,
       optionType: selectedOption.optionType,
       strikePrice: selectedOption.strikePrice,
@@ -2064,7 +2068,7 @@ async function refreshUpstoxMarketStatus() {
       const scannerStatus = $("multiIndexScanStatus");
       if (scannerStatus) scannerStatus.textContent = "MARKET CLOSED • SCAN PAUSED";
       renderOptionBuyerCandidate(null, "WAIT • MARKET CLOSED", "Live option-chain monitoring pauses outside the verified Upstox session.");
-      if (indexName === "NIFTY" && timeframeMinutes === 5 &&
+      if (timeframeMinutes === 5 &&
           Date.now() - lastClosedFutureSnapshotAttemptAt >= 10 * 60 * 1000) {
         lastClosedFutureSnapshotAttemptAt = Date.now();
         refreshSelectedIndexFutureCandles();
@@ -2357,9 +2361,9 @@ async function refreshLiveCandles() {
     }
     if (unique.length < 60) throw new Error("Insufficient validated " + selectedIndex + " candles for " + selectedInterval + "m analysis");
     if (indexName !== selectedIndex || timeframeMinutes !== selectedInterval) return;
+    startPrice = previousSessionClose(unique) || 0;
     candles = unique.slice(-110);
     price = candles[candles.length - 1].close;
-    startPrice = previousSessionClose(candles) || 0;
     liveIndexInstrumentKey = String(payload.instrumentKey || "");
     liveIndexInstrumentOwner = selectedIndex;
     if (!liveIndexInstrumentKey) throw new Error("INDEX INSTRUMENT KEY MISSING");
@@ -2874,8 +2878,14 @@ function switchToLive() {
   activePaperTrade = null;
   lastPaperEntryCandleTime = null;
   restorePaperState();
+  if (activePaperTrade) {
+    indexName = activePaperTrade.index || "NIFTY";
+    timeframeMinutes = 5;
+    $("indexSelect").value = indexName;
+    $("timeframe").value = "5";
+  }
   isLiveMode = true;
-  // Preserve the index and timeframe selected by the user when entering live mode.
+  // Preserve selected scope unless an open paper position requires its NIFTY 5-minute monitoring feed.
   updateLiveScopeControls();
   stopDemoTimer();
   if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
@@ -2929,7 +2939,15 @@ function switchToLive() {
 /* TIMEFRAME */
 
 function changeTimeframe(value) {
-  timeframeMinutes = Number(value);
+  const nextTimeframe = Number(value);
+  if (isLiveMode && activePaperTrade && nextTimeframe !== 5) {
+    $("timeframe").value = "5";
+    $("mainEvent").textContent = "PAPER POSITION ACTIVE";
+    $("mainMessage").textContent = "KEEP 5-MIN DATA FOR PAPER EXIT MONITORING";
+    $("mainDetail").textContent = "The open paper position requires completed NIFTY 5-minute candles and the exact option bid quote for exit checks. Timeframe switching is paused until it closes.";
+    return;
+  }
+  timeframeMinutes = nextTimeframe;
 
   if (!timeframeLabels[timeframeMinutes]) timeframeMinutes = 5;
 
