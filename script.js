@@ -2122,8 +2122,8 @@ function decodeUpstoxFeed(buffer) {
   return upstoxFeedType.toObject(message, { longs: Number, enums: String, defaults: false, oneofs: true });
 }
 
-function updateFromWebSocketTick(ltp, timestamp) {
-  if (!Number.isFinite(ltp) || ltp <= 0 || !isLiveMode || indexName !== "NIFTY") return;
+function updateFromWebSocketTick(ltp, timestamp, feedIndex = indexName) {
+  if (!Number.isFinite(ltp) || ltp <= 0 || !isLiveMode || feedIndex !== indexName) return;
   const now = Number(timestamp) > 0 ? new Date(Number(timestamp)) : new Date();
   if (Number.isNaN(now.getTime())) return;
   const tickAge = Date.now() - now.getTime();
@@ -2135,7 +2135,7 @@ function updateFromWebSocketTick(ltp, timestamp) {
   lastLivePollAt = new Date();
   liveConnected = true;
   liveWsConnected = true;
-  const bucket = currentFiveMinuteBucket(now);
+  const bucket = currentSelectedCandleBucket(now, timeframeMinutes);
   const bucketTime = bucket.toISOString();
   const latestLocal = [...candles].reverse().find(c => c.localLive && c.provisional);
   if (latestLocal && Date.parse(latestLocal.timestamp) < bucket.getTime()) {
@@ -2162,29 +2162,32 @@ function updateFromWebSocketTick(ltp, timestamp) {
   updateMarket(indicators());
   const timeText = now.toLocaleTimeString();
   $("indexPrice").textContent = money(ltp);
-  $("coverageNiftyPrice").textContent = money(ltp);
+  if (feedIndex === "NIFTY") $("coverageNiftyPrice").textContent = money(ltp);
   $("lastUpdate").textContent = timeText;
   $("liveLastUpdate").textContent = timeText;
-  $("indexChange").textContent = "UPSTOX WEBSOCKET • LIVE TICKS • INDEX VOLUME UNAVAILABLE";
   $("liveConnectionState").textContent = "CONNECTED • WEBSOCKET V3";
   $("modeStatus").textContent = "UPSTOX ANALYTICS • LIVE CONNECTED";
   $("modeStatus").className = "mode-status live";
   $("dataSourceStatus").textContent = "UPSTOX ANALYTICS";
-  $("chartStatus").textContent = "LIVE 5-MIN SPOT + FUTURES";
+  $("chartStatus").textContent = "LIVE " + timeframeMinutes + "-MIN INDEX • WEBSOCKET";
   $("liveDataReceived").textContent = candles.length + " CANDLES • LIVE TICK";
-  $("coverageNiftyState").textContent = "WebSocket V3 • live tick";
+  if (feedIndex === "NIFTY") $("coverageNiftyState").textContent = "WebSocket V3 • live tick";
   $("mainDetail").textContent = "Upstox WebSocket tick " + money(ltp) + " • " + timeText + ". Provisional 5-minute bar; official OHLC refreshes separately. Index volume is not supplied.";
   drawChart();
 }
 
 async function connectUpstoxWebSocket() {
-  if (!isLiveMode || indexName !== "NIFTY") return;
-  const sessionStatus = indianMarketSessionStatus(new Date());
-  if (!sessionStatus.open) {
-    $("liveConnectionState").textContent = sessionStatus.code === "CALENDAR_NOT_PUBLISHED" || sessionStatus.code === "CALENDAR_MODULE_UNAVAILABLE"
-      ? "NSE CALENDAR PENDING • WEBSOCKET PAUSED"
-      : "MARKET CLOSED • HISTORICAL CANDLES ONLY";
-    $("mainDetail").textContent = sessionStatus.reason + ". WebSocket reconnects are disabled outside a verified NSE regular session.";
+  if (!isLiveMode) return;
+  const selectedIndex = indexName;
+  const instrumentKey = liveIndexInstrumentKey;
+  if (!instrumentKey || liveIndexInstrumentOwner !== selectedIndex) {
+    $("liveConnectionState").textContent = "WAITING FOR " + selectedIndex + " INSTRUMENT KEY";
+    return;
+  }
+  if (!isIndianMarketSession(new Date())) {
+    $("liveConnectionState").textContent = hasFreshUpstoxMarketStatus() && upstoxMarketStatus.open === false
+      ? "MARKET CLOSED • HISTORICAL CANDLES ONLY"
+      : "UPSTOX STATUS UNKNOWN • WEBSOCKET PAUSED";
     return;
   }
   // The reconnect timer owns the next attempt; ignore overlapping poll triggers.
@@ -2197,13 +2200,17 @@ async function connectUpstoxWebSocket() {
     if (!response.ok || !auth.ok || typeof auth.authorizedRedirectUri !== "string") {
       throw new Error(auth.error || "WebSocket authorization failed");
     }
-    // The selected index can change while the authorization request is pending.
-    if (!isLiveMode || indexName !== "NIFTY") return;
+    // The selected index/instrument can change while authorization is pending.
+    if (!isLiveMode || indexName !== selectedIndex ||
+        liveIndexInstrumentOwner !== selectedIndex || liveIndexInstrumentKey !== instrumentKey) return;
     const socket = new WebSocket(auth.authorizedRedirectUri);
     socket.binaryType = "arraybuffer";
     liveWs = socket;
+    liveWsInstrumentKey = instrumentKey;
+    liveWsIndex = selectedIndex;
     socket.onopen = () => {
-      if (socket !== liveWs || !isLiveMode || indexName !== "NIFTY") return;
+      if (socket !== liveWs || !isLiveMode || indexName !== selectedIndex ||
+          liveIndexInstrumentKey !== instrumentKey) return;
       liveWsConnected = true;
       lastWsTickAt = 0;
       lastWsMessageAt = Date.now();
@@ -2211,7 +2218,7 @@ async function connectUpstoxWebSocket() {
       wsLastFeedKey = "";
       liveWsRetryDelay = 3000;
       $("liveConnectionState").textContent = "WEBSOCKET CONNECTED • SUBSCRIBING";
-      $("mainDetail").textContent = "Upstox V3 WebSocket connected. Waiting for the first NIFTY 50 market-data message.";
+      $("mainDetail").textContent = "Upstox V3 WebSocket connected. Waiting for " + selectedIndex + " market-data updates.";
       if (wsWatchdogTimer) clearInterval(wsWatchdogTimer);
       wsWatchdogTimer = setInterval(() => {
         if (!isLiveMode || !liveWs || liveWs.readyState !== WebSocket.OPEN) return;
@@ -2219,14 +2226,14 @@ async function connectUpstoxWebSocket() {
         if (Math.max(lastWsTickAt, lastWsMessageAt) && Date.now() - Math.max(lastWsTickAt, lastWsMessageAt) > 60000) {
           liveWsConnected = false;
           $("liveConnectionState").textContent = "STALE WEBSOCKET • RECONNECTING";
-          $("mainDetail").textContent = "No fresh NIFTY tick received for 60 seconds. Reconnecting; official candle polling remains separate and no new signal is allowed from stale ticks.";
+          $("mainDetail").textContent = "No fresh " + selectedIndex + " tick received for 60 seconds. Reconnecting; official candle polling remains separate and no new signal is allowed from stale ticks.";
           try { liveWs.close(); } catch (_) {}
         }
       }, 5000);
       const subscription = {
         guid: "ai-trade-darshan-" + Date.now(),
         method: "sub",
-        data: { mode: "full", instrumentKeys: ["NSE_INDEX|Nifty 50"] }
+        data: { mode: "full", instrumentKeys: [instrumentKey] }
       };
       socket.send(new TextEncoder().encode(JSON.stringify(subscription)));
       $("liveConnectionState").textContent = "WEBSOCKET CONNECTED • SUBSCRIBING";
@@ -2234,26 +2241,26 @@ async function connectUpstoxWebSocket() {
     socket.onmessage = async event => {
       try {
         const buffer = event.data instanceof Blob ? await event.data.arrayBuffer() : event.data;
-        if (socket !== liveWs || !isLiveMode || indexName !== "NIFTY") return;
+        if (socket !== liveWs || !isLiveMode || indexName !== selectedIndex ||
+            liveIndexInstrumentKey !== instrumentKey) return;
         const decoded = decodeUpstoxFeed(buffer);
         lastWsMessageAt = Date.now();
         wsMessageCount++;
         const feeds = decoded?.feeds || {};
         const feedKeys = Object.keys(feeds);
         wsLastFeedKey = feedKeys.slice(0, 3).join(", ") || "NO INSTRUMENT KEY IN MESSAGE";
-        const feed = feeds["NSE_INDEX|Nifty 50"] ||
-          Object.entries(feeds).find(([key]) => /nifty\s*50/i.test(key))?.[1];
+        const feed = feeds[instrumentKey];
         const ltpc = feed?.ltpc ||
           feed?.fullFeed?.indexFF?.ltpc ||
           feed?.fullFeed?.marketFF?.ltpc ||
           feed?.firstLevelWithGreeks?.ltpc;
         const ltp = Number(ltpc?.ltp);
         if (Number.isFinite(ltp) && ltp > 0) {
-          updateFromWebSocketTick(ltp, ltpc.ltt);
+          updateFromWebSocketTick(ltp, ltpc.ltt, selectedIndex);
         } else {
-          $("liveConnectionState").textContent = "WEBSOCKET STREAM ACTIVE • WAITING FOR NIFTY LTP";
+          $("liveConnectionState").textContent = "WEBSOCKET STREAM ACTIVE • WAITING FOR " + selectedIndex + " LTP";
           $("mainDetail").textContent = "Upstox V3 binary messages received: " + wsMessageCount +
-            " • Feed keys: " + wsLastFeedKey + " • Waiting for a valid NIFTY 50 LTPC value.";
+            " • Feed keys: " + wsLastFeedKey + " • Waiting for a valid " + selectedIndex + " LTPC value.";
         }
       } catch (error) {
         $("liveConnectionState").textContent = "WEBSOCKET DECODE ERROR";
@@ -2261,7 +2268,7 @@ async function connectUpstoxWebSocket() {
       }
     };
     socket.onerror = () => {
-      if (socket !== liveWs || !isLiveMode || indexName !== "NIFTY") return;
+      if (socket !== liveWs || !isLiveMode || indexName !== selectedIndex) return;
       liveWsConnected = false;
       $("liveConnectionState").textContent = "WEBSOCKET ERROR • CHECKING CLOSE";
       $("mainDetail").textContent = "Browser WebSocket reported a network or handshake error. Waiting for close code/reason; official candle polling continues separately.";
@@ -2270,8 +2277,10 @@ async function connectUpstoxWebSocket() {
       if (socket !== liveWs) return;
       liveWsConnected = false;
       liveWs = null;
+      liveWsInstrumentKey = null;
+      liveWsIndex = null;
       if (wsWatchdogTimer) { clearInterval(wsWatchdogTimer); wsWatchdogTimer = null; }
-      if (!isLiveMode || indexName !== "NIFTY") return;
+      if (!isLiveMode || indexName !== selectedIndex) return;
       const closeCode = Number(event?.code) || 0;
       const closeReason = String(event?.reason || "").slice(0, 120);
       if (!isLiveMode) return;
@@ -2294,7 +2303,7 @@ async function connectUpstoxWebSocket() {
       liveWsRetryDelay = Math.min(liveWsRetryDelay * 2, 30000);
     };
   } catch (error) {
-    if (!isLiveMode || indexName !== "NIFTY") return;
+    if (!isLiveMode || indexName !== selectedIndex) return;
     liveWsConnected = false;
     $("liveConnectionState").textContent = "WEBSOCKET AUTH ERROR • RETRYING";
     $("mainDetail").textContent = "Upstox WebSocket authorization/connection failed: " + String(error?.message || error).slice(0, 180);
@@ -2417,10 +2426,6 @@ async function refreshLiveCandles() {
 // WebSocket V3 supplies the live index LTP; historical candle polling is handled separately.
 async function refreshLiveQuote() {
   if (!isLiveMode || liveQuoteInFlight) return;
-  if (indexName !== "NIFTY") {
-    $("liveConnectionState").textContent = "LIVE CANDLE POLLING • " + indexName + " (WEBSOCKET LTP NIFTY ONLY)";
-    return;
-  }
   liveQuoteInFlight = true;
   try {
     const now = Date.now();
