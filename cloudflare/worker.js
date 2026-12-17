@@ -620,6 +620,198 @@ export class LoginRateLimiter {
   }
 }
 
+
+// Server-side Upstox V3 relay. The browser connects only to this authenticated
+// Worker endpoint; the Upstox access token and one-time redirect URL stay server-side.
+// The upstream socket is kept only while at least one signed-in dashboard is connected.
+export class MarketFeedRelay {
+  constructor(state, env) {
+    this.state = state;
+    this.env = env;
+    this.upstreamSocket = null;
+    this.connecting = null;
+    this.instrumentKeys = [];
+    this.subscribedKeys = new Set();
+    this.keysLoaded = false;
+  }
+
+  async loadKeys() {
+    if (this.keysLoaded) return;
+    const stored = await this.state.storage.get("instrumentKeys");
+    this.instrumentKeys = Array.isArray(stored) ? stored : [];
+    this.keysLoaded = true;
+  }
+
+  async fetch(request) {
+    if (request.method !== "GET" ||
+        request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+      return new Response("WebSocket upgrade required", { status: 426 });
+    }
+    const url = new URL(request.url);
+    if (request.headers.get("Origin") !== url.origin) {
+      return new Response("Origin not allowed", { status: 403 });
+    }
+    await this.loadKeys();
+    const pair = new WebSocketPair();
+    const client = pair[0];
+    const server = pair[1];
+    this.state.acceptWebSocket(server);
+    await this.state.storage.deleteAlarm();
+    if (this.instrumentKeys.length) this.ensureUpstream().catch(() => {});
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  async webSocketMessage(_socket, message) {
+    await this.loadKeys();
+    let source;
+    try {
+      if (typeof message === "string") source = message;
+      else if (message instanceof ArrayBuffer) source = new TextDecoder().decode(message);
+      else if (ArrayBuffer.isView(message)) source = new TextDecoder().decode(message);
+      else return;
+      if (source.length > 4096) return;
+      const payload = JSON.parse(source);
+      if (payload?.method !== "sub" || payload?.data?.mode !== "full" ||
+          !Array.isArray(payload?.data?.instrumentKeys)) return;
+      const incoming = [...new Set(payload.data.instrumentKeys)];
+      if (!incoming.length || incoming.length > 6 ||
+          incoming.some(key => typeof key !== "string" ||
+            !/^(NSE|BSE)_INDEX\|[A-Za-z0-9 _-]{2,80}$/.test(key))) return;
+      const merged = [...new Set([...this.instrumentKeys, ...incoming])];
+      if (merged.length > 6) return;
+      this.instrumentKeys = merged;
+      await this.state.storage.put("instrumentKeys", merged);
+      await this.ensureUpstream();
+      this.sendSubscription(incoming);
+    } catch {
+      // Ignore malformed client messages; never pass arbitrary commands upstream.
+    }
+  }
+
+  webSocketClose() {
+    if (this.state.getWebSockets().length === 0) {
+      this.state.storage.setAlarm(Date.now() + 60000);
+    }
+  }
+
+  webSocketError() {
+    if (this.state.getWebSockets().length === 0) {
+      this.state.storage.setAlarm(Date.now() + 60000);
+    }
+  }
+
+  sendSubscription(keys) {
+    const socket = this.upstreamSocket;
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+    const missing = [...new Set(keys)].filter(key => !this.subscribedKeys.has(key));
+    if (!missing.length) return;
+    const payload = {
+      guid: "ai-trade-darshan-relay-" + Date.now(),
+      method: "sub",
+      data: { mode: "full", instrumentKeys: missing }
+    };
+    try {
+      socket.send(new TextEncoder().encode(JSON.stringify(payload)));
+      for (const key of missing) this.subscribedKeys.add(key);
+    } catch {
+      try { socket.close(1011, "Subscription forwarding failed"); } catch (_) {}
+    }
+  }
+
+  async ensureUpstream() {
+    if (this.connecting) return this.connecting;
+    if (this.upstreamSocket &&
+        (this.upstreamSocket.readyState === WebSocket.OPEN ||
+         this.upstreamSocket.readyState === WebSocket.CONNECTING)) return;
+    if (!this.instrumentKeys.length || this.state.getWebSockets().length === 0) return;
+
+    this.connecting = (async () => {
+      if (!this.env.UPSTOX_ACCESS_TOKEN) throw new Error("UPSTOX_TOKEN_NOT_CONFIGURED");
+      const response = await fetch(
+        "https://api.upstox.com/v3/feed/market-data-feed/authorize",
+        {
+          method: "GET",
+          headers: {
+            "Accept": "application/json",
+            "Authorization": "Bearer " + this.env.UPSTOX_ACCESS_TOKEN
+          },
+          signal: AbortSignal.timeout(12000)
+        }
+      );
+      const body = await response.json().catch(() => ({}));
+      const socketUrl = body?.data?.authorized_redirect_uri;
+      if (!response.ok || typeof socketUrl !== "string" || !socketUrl.startsWith("wss://")) {
+        throw new Error("UPSTOX_FEED_AUTHORIZATION_FAILED");
+      }
+      const upstream = new WebSocket(socketUrl);
+      this.upstreamSocket = upstream;
+      this.subscribedKeys.clear();
+
+      upstream.addEventListener("open", () => {
+        if (this.upstreamSocket !== upstream) return;
+        this.sendSubscription(this.instrumentKeys);
+        // Recycle before the 15-minute outbound-connection keepalive window ends.
+        this.state.storage.setAlarm(Date.now() + 14 * 60 * 1000);
+      });
+      upstream.addEventListener("message", event => {
+        if (this.upstreamSocket !== upstream) return;
+        const clients = this.state.getWebSockets();
+        for (const client of clients) {
+          try {
+            if (client.readyState === WebSocket.OPEN) client.send(event.data);
+          } catch {
+            try { client.close(1011, "Feed forwarding failed"); } catch (_) {}
+          }
+        }
+      });
+      upstream.addEventListener("close", () => {
+        if (this.upstreamSocket !== upstream) return;
+        this.upstreamSocket = null;
+        this.subscribedKeys.clear();
+        if (this.state.getWebSockets().length) {
+          this.state.storage.setAlarm(Date.now() + 10000);
+        }
+      });
+      upstream.addEventListener("error", () => {
+        if (this.upstreamSocket === upstream) {
+          try { upstream.close(1011, "Upstox upstream error"); } catch (_) {}
+        }
+      });
+    })().catch(async error => {
+      this.upstreamSocket = null;
+      this.subscribedKeys.clear();
+      if (this.state.getWebSockets().length) {
+        // Conservative retry delay; do not create an Upstox authorization storm.
+        await this.state.storage.setAlarm(Date.now() + 60000);
+      }
+      throw error;
+    }).finally(() => {
+      this.connecting = null;
+    });
+    return this.connecting;
+  }
+
+  async alarm() {
+    await this.loadKeys();
+    if (this.state.getWebSockets().length === 0) {
+      const old = this.upstreamSocket;
+      this.upstreamSocket = null;
+      this.subscribedKeys.clear();
+      if (old) { try { old.close(1000, "No dashboard clients"); } catch (_) {} }
+      await this.state.storage.delete("instrumentKeys");
+      this.instrumentKeys = [];
+      return;
+    }
+    // Proactive reconnect refreshes the one-time Upstox URL and subscription.
+    const old = this.upstreamSocket;
+    this.upstreamSocket = null;
+    this.subscribedKeys.clear();
+    if (old) { try { old.close(1000, "Scheduled feed refresh"); } catch (_) {} }
+    try { await this.ensureUpstream(); }
+    catch { /* ensureUpstream schedules a bounded retry alarm */ }
+  }
+}
+
 export default {
   async fetch(request, env, ctx) {
     const headers = corsHeaders(request, env);
@@ -732,6 +924,26 @@ export default {
         status: 302,
         headers: { Location: "/", "Cache-Control": "no-store" }
       });
+    }
+
+
+    // Authenticated browser-to-Worker WebSocket. The Durable Object owns the
+    // Upstox connection so a backgrounded browser tab cannot stop market intake.
+    if (url.pathname === "/api/market-feed/socket") {
+      if (request.method !== "GET" ||
+          request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+        return json({ ok: false, error: "WEBSOCKET_UPGRADE_REQUIRED" }, 426, headers);
+      }
+      if (request.headers.get("Origin") !== url.origin) {
+        return json({ ok: false, error: "ORIGIN_NOT_ALLOWED" }, 403, headers);
+      }
+      if (!env.MARKET_FEED_RELAY) {
+        return json({ ok: false, error: "MARKET_FEED_RELAY_NOT_CONFIGURED" }, 503, headers);
+      }
+      const relay = env.MARKET_FEED_RELAY.get(
+        env.MARKET_FEED_RELAY.idFromName("upstox-six-index-feed-v1")
+      );
+      return relay.fetch(request);
     }
 
     // Serve the static dashboard from the Worker origin so browser requests
