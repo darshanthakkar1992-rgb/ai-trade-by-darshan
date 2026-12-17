@@ -410,14 +410,14 @@
           ![ltp,bid,ask,volume,oi,bidQty,askQty].every(Number.isFinite) ||
           ltp <= 0 || bid <= 0 || ask < bid || volume <= 0 || oi <= 0 ||
           bidQty <= 0 || askQty <= 0) continue;
-      if (!Number.isInteger(lotSize) || lotSize <= 0) {
-        missingLotSize = true;
-        continue;
-      }
       const spreadPct = ((ask - bid) / ((ask + bid) / 2)) * 100;
       const strikeDistancePct = Math.abs(strike - Number(spot)) / Number(spot) * 100;
       if (!Number.isFinite(spreadPct) || spreadPct > maxSpreadPct ||
           strikeDistancePct > maxStrikeDistancePct) continue;
+      if (!Number.isInteger(lotSize) || lotSize <= 0) {
+        missingLotSize = true;
+        continue;
+      }
       const rawDelta = leg.delta == null ? NaN : Number(leg.delta);
       const deltaAbs = Number.isFinite(rawDelta) ? Math.abs(rawDelta) : null;
       const theta = leg.theta == null ? NaN : Number(leg.theta);
