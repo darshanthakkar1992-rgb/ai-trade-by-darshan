@@ -20,7 +20,8 @@ test("V3 feed decoder reads only the selected exact instrument key and LTPC payl
 });
 
 test("WebSocket watchdog waits for stale stream activity and records close diagnostics", () => {
-  assert.match(script, /Math\.max\(lastWsTickAt, lastWsMessageAt\).*60000/);
+  assert.match(script, /const lastValidActivity = lastWsTickAt \\|\\| lastWsConnectionAt/);
+  assert.doesNotMatch(script, /Math\\.max\\(lastWsTickAt, lastWsMessageAt\\)/);
   assert.match(script, /socket\.onclose = event =>/);
   assert.match(script, /event\?\.code/);
   assert.match(script, /messages received /);
