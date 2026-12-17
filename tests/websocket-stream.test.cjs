@@ -377,3 +377,28 @@ test("changing chart timeframe immediately refreshes or clears selected-index Fu
   const futureBody = script.slice(futureStart, futureEnd);
   assert.ok(futureBody.includes('futureFeedError = "SELECT 5-MIN FOR FUTURES VWAP"'));
 });
+
+
+test("selected-index live spot candles and Market Overview exclude bars outside regular IST cash hours", () => {
+  const start = script.indexOf("async function refreshLiveCandles()");
+  const end = script.indexOf("// WebSocket V3 supplies", start);
+  const body = script.slice(start, end);
+  assert.ok(body.includes("window.MultiIndexScanner?.isRegularCashSessionCandle"));
+  assert.ok(body.includes("sessionFilter(c.timestamp, selectedInterval)"));
+
+  const overviewStart = script.indexOf("async function refreshSelectedIndexOverviewCandles");
+  const overviewEnd = script.indexOf("async function refreshLiveCandles()", overviewStart);
+  const overview = script.slice(overviewStart, overviewEnd);
+  assert.ok(overview.includes("sessionFilter(row.timestamp, 5)"));
+});
+
+test("main Futures VWAP and spot-basis pairing require regular-session 5-minute candles", () => {
+  const start = script.indexOf("function futureVolumeMetrics()");
+  const end = script.indexOf("function indicators(", start);
+  const body = script.slice(start, end);
+  assert.ok(body.includes("sessionFilter(latestFuture.timestamp, 5)"));
+  assert.ok(body.includes("sessionFilter(latestSpot.timestamp, 5)"));
+  assert.ok(body.includes("sessionFilter(futureCandles[i].timestamp, 5)"));
+  assert.ok(body.includes("sessionFilter(row.timestamp, 5)"));
+  assert.ok(body.includes("istSessionDate(row.timestamp) === sessionDate"));
+});
