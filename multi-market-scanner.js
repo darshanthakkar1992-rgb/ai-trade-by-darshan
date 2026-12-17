@@ -715,21 +715,22 @@
       ).length;
       render(progressRows, lastScanAt, "PRIMARY 5-MINUTE INDEX BATCH • " + primaryReady + "/6 READY");
 
-      // Remaining timeframes continue in the background. They use the same
-      // bounded concurrency; upstream pacing is enforced centrally by Worker.
-      const secondaryResults = await runPool(tasks.slice(INDEXES.length), CONCURRENCY, item => {
-        if (!isCurrent()) return;
-        recordCandleProgress(item);
-        lastResults = progressRows;
-        render(progressRows, lastScanAt, "CANDLE FEEDS • " + candleCompleted + "/60");
-      });
-      if (!isCurrent()) return;
-      const orderedResults = [...primaryResults, ...secondaryResults];
-      const results = INDEXES.flatMap(index => TIMEFRAMES.map(interval =>
-        orderedResults.find(item => item.index === index && item.interval === interval) ||
-        { index, interval, status: "DATA NOT READY", reason: "FEED_NOT_RETURNED" }
-      ));
-      if (rateLimitState.detected || results.some(item => item.rateLimited)) {
+      // Start validation as soon as the six primary 5-minute spot feeds are ready.
+      // Secondary timeframes are deliberately deferred until option/futures/breadth
+      // snapshots have been collected. This avoids making signal validation wait
+      // behind 54 non-primary candle requests while keeping the same bounded pools.
+      let results = INDEXES.flatMap(index => TIMEFRAMES.map(interval => {
+        const primary = interval === 5
+          ? primaryResults.find(item => item.index === index)
+          : null;
+        return primary || {
+          index, interval, status: "FETCHING CANDLES",
+          optionStatus: "CHECKING", futuresStatus: "CHECKING",
+          breadthStatus: "CHECKING", signalStatus: "WAIT • VALIDATION PENDING",
+          selectedContract: "--"
+        };
+      }));
+      if (rateLimitState.detected || primaryResults.some(item => item.rateLimited)) {
         const retryAt = applyRateLimitPause(results, false);
         lastResults = results;
         lastScanAt = new Date();
@@ -746,8 +747,7 @@
       }
       lastResults = results;
       lastScanAt = new Date();
-      render(results, lastScanAt, "CANDLES VALIDATED • CHECKING OPTION CHAINS");
-
+      render(results, lastScanAt, "PRIMARY 5-MINUTE FEEDS READY • STARTING VALIDATION");
       let optionsCompleted = 0;
       const optionStatuses = await runPool(INDEXES.map(index => async () => {
         const fiveMinute = results.find(item => item.index === index && item.interval === 5);
@@ -806,6 +806,42 @@
       });
       if (!isCurrent()) return;
       const breadthMap = new Map(breadthStatuses.map(item => [item.index, item]));
+      // With primary validation snapshots collected, finish the 54 secondary
+      // candle feeds. They cannot delay the start of Options/Futures/Breadth.
+      const secondaryResults = await runPool(tasks.slice(INDEXES.length), CONCURRENCY, item => {
+        if (!isCurrent()) return;
+        recordCandleProgress(item);
+        lastResults = progressRows;
+        render(progressRows, lastScanAt, "BACKGROUND CANDLE FEEDS • " + candleCompleted + "/60");
+      });
+      if (!isCurrent()) return;
+      const orderedResults = [...primaryResults, ...secondaryResults];
+      results = INDEXES.flatMap(index => TIMEFRAMES.map(interval =>
+        orderedResults.find(item => item.index === index && item.interval === interval) ||
+        { index, interval, status: "DATA NOT READY", reason: "FEED_NOT_RETURNED" }
+      ));
+      if (rateLimitState.detected || results.some(item => item.rateLimited)) {
+        const retryAt = applyRateLimitPause(results, false);
+        lastResults = results;
+        lastScanAt = new Date();
+        render(results, lastScanAt, "UPSTOX RATE LIMITED • PAUSED UNTIL " + retryAt.toLocaleTimeString());
+        if (status) status.textContent = "UPSTOX RATE LIMITED • NO FURTHER FEEDS REQUESTED";
+        return;
+      }
+      for (const item of results) {
+        const optionData = optionMap.get(item.index) || { status: "OPTIONS NOT READY" };
+        const breadthData = breadthMap.get(item.index) || {
+          valid: false, status: "BREADTH NOT READY", reason: "BREADTH_FEED_UNAVAILABLE"
+        };
+        item.optionStatus = optionData.status;
+        item.futuresStatus = futuresMap.get(item.index) || "FUTURES DATA NOT READY";
+        item.breadthStatus = breadthData.valid ? breadthData.status : "BREADTH NOT READY • " + breadthData.reason;
+        item.signalStatus = "WAIT • VALIDATION PENDING";
+        item.selectedContract = "--";
+      }
+      lastResults = results;
+      render(results, lastScanAt, "ALL CANDLE FEEDS + VALIDATION SNAPSHOTS READY");
+
       for (const item of results) {
         const optionData = optionMap.get(item.index) || { status: "OPTIONS NOT READY", chains: [] };
         const breadthData = breadthMap.get(item.index) || {
