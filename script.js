@@ -101,10 +101,18 @@ function persistPaperState() {
 function recordPaperTrade(position, exit) {
   const bullish = position.optionType ? true : position.side === "BULLISH";
   const points = bullish ? Number(exit.exitPrice) - Number(position.entry) : Number(position.entry) - Number(exit.exitPrice);
+  const validLotSize = Number.isInteger(Number(position.lotSize)) && Number(position.lotSize) > 0;
+  const lots = position.optionType ? 1 : null;
+  const quantity = validLotSize && lots ? Number(position.lotSize) * lots : null;
+  const entryValue = quantity != null ? Number(position.entry) * quantity : null;
+  const exitValue = quantity != null ? Number(exit.exitPrice) * quantity : null;
+  const grossPnl = quantity != null ? points * quantity : null;
   const record = { side: position.side, displaySide: position.optionType
-    ? position.optionType + " " + position.strikePrice + (Number.isInteger(Number(position.lotSize)) ? " • LOT " + position.lotSize : "")
+    ? position.optionType + " " + position.strikePrice +
+      (validLotSize ? " • " + lots + " LOT • QTY " + quantity : " • LOT SIZE NOT READY")
     : position.side,
-    lotSize: Number.isInteger(Number(position.lotSize)) ? Number(position.lotSize) : null,
+    lotSize: validLotSize ? Number(position.lotSize) : null,
+    lots, quantity, entryValue, exitValue, grossPnl,
     entry: Number(position.entry), exitPrice: Number(exit.exitPrice),
     target: Number(position.target), stopLoss: Number(position.stopLoss), reason: exit.reason, points,
     entryTime: position.entryTime, exitTime: exit.exitTime || new Date().toISOString() };
@@ -136,7 +144,12 @@ function renderPaperJournal() {
   }
   for (const item of [...paperTradeHistory].reverse().slice(0, 20)) {
     const row = document.createElement("tr");
-    const values = [new Date(item.exitTime).toLocaleString(), item.displaySide || item.side, money(item.entry) + " → " + money(item.exitPrice), item.reason, (item.points > 0 ? "+" : "") + item.points.toFixed(2) + " pts"];
+    const grossText = Number.isFinite(Number(item.grossPnl))
+      ? (Number(item.grossPnl) > 0 ? "+" : "") + money(item.grossPnl)
+      : "--";
+    const values = [new Date(item.exitTime).toLocaleString(), item.displaySide || item.side,
+      money(item.entry) + " → " + money(item.exitPrice), item.reason,
+      (item.points > 0 ? "+" : "") + item.points.toFixed(2) + " pts", grossText];
     for (const value of values) {
       const cell = document.createElement("td"); cell.textContent = value;
       cell.style.padding = "7px 5px"; cell.style.borderTop = "1px solid #294563"; row.appendChild(cell);
@@ -779,9 +792,14 @@ function updateLiveAnalysis() {
       renderOptionBuyerCandidate(null, "OPTION PAPER TRADE CLOSED • " + reason, "Closed using the latest valid option bid quote. Paper only.");
       $("mainEvent").textContent = "OPTION PAPER TRADE CLOSED • " + reason;
       $("mainMessage").textContent = "BUY " + closed.optionType + " " + closed.strikePrice + " • EXIT";
+      const oneLotQuantity = Number(closed.lotSize) * 1;
+      const oneLotGross = Number.isInteger(Number(closed.lotSize)) && Number(closed.lotSize) > 0
+        ? (exitQuote - Number(closed.entryPremium)) * oneLotQuantity : null;
       $("mainDetail").textContent = "Entry " + money(closed.entryPremium) + " • Exit bid " + money(exitQuote) +
+        " • 1 Lot Qty " + (Number.isFinite(oneLotGross) ? oneLotQuantity : "--") +
+        " • Gross P&L " + (Number.isFinite(oneLotGross) ? money(oneLotGross) : "--") +
         " • Target " + money(closed.targetPremium) + " • SL " + money(closed.stopLossPremium) +
-        " • Paper journal updated; no order.";
+        " • Before charges; paper journal updated; no order.";
       setDashboardStatus("UPSTOX ANALYTICS", "OPTION PAPER EXIT", reason + " • NO ORDER", "#ffb52e");
       return;
     }
@@ -931,6 +949,9 @@ function updateLiveAnalysis() {
       expiry: selectedOption.expiry,
       instrumentKey: selectedOption.instrumentKey,
       lotSize: selectedOption.lotSize,
+      lots: 1,
+      quantity: selectedOption.lotSize,
+      entryValue: premiumEntry * selectedOption.lotSize,
       entry: premiumEntry,
       target: premiumEntry + premiumRisk * OPTION_PAPER_TARGET_R,
       stopLoss: premiumEntry - premiumRisk,
@@ -951,6 +972,8 @@ function updateLiveAnalysis() {
     sendMarketNotification("BUY " + selectedOption.optionType,
       "NIFTY " + selectedOption.strikePrice + " " + selectedOption.optionType +
       " • Entry " + money(activePaperTrade.entryPremium) +
+      " • 1 LOT • Qty " + activePaperTrade.quantity +
+      " • Entry Value " + money(activePaperTrade.entryValue) +
       " • Target " + money(activePaperTrade.targetPremium) +
       " • SL " + money(activePaperTrade.stopLossPremium) +
       " • " + selectedOption.expiry + " • Paper only; no order.",
@@ -967,7 +990,9 @@ function updateLiveAnalysis() {
     $("mainEvent").textContent = "PAPER POSITION • OPENED";
     $("mainMessage").textContent = "BUY " + selectedOption.optionType + " • " + selectedOption.strikePrice + " (PAPER)";
     $("mainDetail").textContent = selectedOption.optionType + " " + selectedOption.strikePrice +
-      " • Lot Size " + activePaperTrade.lotSize +
+      " • 1 Lot • Lot Size " + activePaperTrade.lotSize +
+      " • Quantity " + activePaperTrade.quantity +
+      " • Estimated Entry Value " + money(activePaperTrade.entryValue) +
       " • Premium Entry " + money(activePaperTrade.entryPremium) +
       " • Premium Target " + money(activePaperTrade.targetPremium) +
       " • Premium SL " + money(activePaperTrade.stopLossPremium) +
