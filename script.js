@@ -511,7 +511,18 @@ function indicators(sourceCandles = candles) {
     };
   }
 
-  const futures = futureVolumeMetrics();
+  // NIFTY futures are the only currently validated futures source for the
+  // primary 5-minute strategy. Never reuse those values for another index
+  // or timeframe; show unavailable until that instrument has its own feed.
+  const futures = indexName === "NIFTY" && timeframeMinutes === 5
+    ? futureVolumeMetrics()
+    : {
+        vwap: null,
+        volumeAvailable: false,
+        volumeOK: false,
+        status: indexName === "NIFTY" ? "NIFTY FUTURES • 5-MIN ONLY" : indexName + " FUTURES DATA NOT CONNECTED",
+        basis: null
+      };
   return {
     e9: MarketMath.ema(closes, 9),
     e20: MarketMath.ema(closes, 20),
@@ -2073,7 +2084,7 @@ function decodeUpstoxFeed(buffer) {
 }
 
 function updateFromWebSocketTick(ltp, timestamp) {
-  if (!Number.isFinite(ltp) || ltp <= 0 || !isLiveMode) return;
+  if (!Number.isFinite(ltp) || ltp <= 0 || !isLiveMode || indexName !== "NIFTY") return;
   const now = Number(timestamp) > 0 ? new Date(Number(timestamp)) : new Date();
   if (Number.isNaN(now.getTime())) return;
   const tickAge = Date.now() - now.getTime();
@@ -2128,7 +2139,7 @@ function updateFromWebSocketTick(ltp, timestamp) {
 }
 
 async function connectUpstoxWebSocket() {
-  if (!isLiveMode) return;
+  if (!isLiveMode || indexName !== "NIFTY") return;
   const sessionStatus = indianMarketSessionStatus(new Date());
   if (!sessionStatus.open) {
     $("liveConnectionState").textContent = sessionStatus.code === "CALENDAR_NOT_PUBLISHED" || sessionStatus.code === "CALENDAR_MODULE_UNAVAILABLE"
@@ -2147,11 +2158,13 @@ async function connectUpstoxWebSocket() {
     if (!response.ok || !auth.ok || typeof auth.authorizedRedirectUri !== "string") {
       throw new Error(auth.error || "WebSocket authorization failed");
     }
+    // The selected index can change while the authorization request is pending.
+    if (!isLiveMode || indexName !== "NIFTY") return;
     const socket = new WebSocket(auth.authorizedRedirectUri);
     socket.binaryType = "arraybuffer";
     liveWs = socket;
     socket.onopen = () => {
-      if (socket !== liveWs) return;
+      if (socket !== liveWs || !isLiveMode || indexName !== "NIFTY") return;
       liveWsConnected = true;
       lastWsTickAt = 0;
       lastWsMessageAt = Date.now();
@@ -2182,6 +2195,7 @@ async function connectUpstoxWebSocket() {
     socket.onmessage = async event => {
       try {
         const buffer = event.data instanceof Blob ? await event.data.arrayBuffer() : event.data;
+        if (socket !== liveWs || !isLiveMode || indexName !== "NIFTY") return;
         const decoded = decodeUpstoxFeed(buffer);
         lastWsMessageAt = Date.now();
         wsMessageCount++;
@@ -2208,6 +2222,7 @@ async function connectUpstoxWebSocket() {
       }
     };
     socket.onerror = () => {
+      if (socket !== liveWs || !isLiveMode || indexName !== "NIFTY") return;
       liveWsConnected = false;
       $("liveConnectionState").textContent = "WEBSOCKET ERROR • CHECKING CLOSE";
       $("mainDetail").textContent = "Browser WebSocket reported a network or handshake error. Waiting for close code/reason; official candle polling continues separately.";
@@ -2217,6 +2232,7 @@ async function connectUpstoxWebSocket() {
       liveWsConnected = false;
       liveWs = null;
       if (wsWatchdogTimer) { clearInterval(wsWatchdogTimer); wsWatchdogTimer = null; }
+      if (!isLiveMode || indexName !== "NIFTY") return;
       const closeCode = Number(event?.code) || 0;
       const closeReason = String(event?.reason || "").slice(0, 120);
       if (!isLiveMode) return;
@@ -2239,6 +2255,7 @@ async function connectUpstoxWebSocket() {
       liveWsRetryDelay = Math.min(liveWsRetryDelay * 2, 30000);
     };
   } catch (error) {
+    if (!isLiveMode || indexName !== "NIFTY") return;
     liveWsConnected = false;
     $("liveConnectionState").textContent = "WEBSOCKET AUTH ERROR • RETRYING";
     $("mainDetail").textContent = "Upstox WebSocket authorization/connection failed: " + String(error?.message || error).slice(0, 180);
@@ -2322,12 +2339,12 @@ async function refreshLiveCandles() {
       upstoxMarketStatus?.open === false ? "UPSTOX • MARKET CLOSED" : "UPSTOX STATUS UNAVAILABLE";
     if (selectedIndex !== "NIFTY") {
       liveAnalysisResult = null;
-      setIndicatorText("optionChainStatus", "SELECT NIFTY FOR CURRENT OPTION-CHAIN MODULE");
-      setIndicatorText("futureFeedStatus", "NIFTY FUTURES MODULE ONLY");
-      updateScenarioStatus();
-    } else {
-      updateMarket(indicators());
+      setIndicatorText("optionChainStatus", "NIFTY ONLY • NOT VERIFIED FOR " + selectedIndex);
+      setIndicatorText("futureFeedStatus", selectedIndex + " FUTURES DATA NOT CONNECTED");
     }
+    // This updates the headline price, percent change, selected-index indicators,
+    // market high/low and chart state from the selected index's own candles.
+    updateMarket(indicators());
     drawChart();
   } catch (error) {
     if (!isLiveMode || indexName !== selectedIndex || timeframeMinutes !== selectedInterval) return;
@@ -2903,6 +2920,12 @@ function changeIndex(value) {
     $("liveDataReceived").textContent = "WAITING FOR " + indexName + " CANDLES";
     $("chartStatus").textContent = "CONNECTING";
     $("indexName").textContent = indexName;
+    $("indexPrice").textContent = "--";
+    $("indexChange").textContent = "WAITING FOR " + indexName + " DATA";
+    $("trendValue").textContent = "WAIT";
+    $("lastUpdate").textContent = "--";
+    $("chartOhlc").textContent = "O: --   H: --   L: --   C: --";
+    updateIndicatorPanel({});
     $("optionChainStatus").textContent = indexName === "NIFTY" ? "LOADING" : "NIFTY ONLY • NOT VERIFIED FOR " + indexName;
     if (indexName !== "NIFTY") {
       optionChainSnapshot = null;
@@ -2920,14 +2943,27 @@ function changeIndex(value) {
         liveWsConnected = false;
       }
     } else {
+      stopIntradayLivePolling();
       futureFeedConnected = false;
       futureFeedError = "NIFTY FUTURES MODULE ONLY";
       futureCandles = [];
       setIndicatorText("futureFeedStatus", "NIFTY FUTURES MODULE ONLY");
-      if (liveWs && liveWs.readyState === WebSocket.OPEN) {
-        try { liveWs.close(); } catch (_) {}
+      if (liveWsReconnectTimer) {
+        clearTimeout(liveWsReconnectTimer);
+        liveWsReconnectTimer = null;
+      }
+      if (wsWatchdogTimer) {
+        clearInterval(wsWatchdogTimer);
+        wsWatchdogTimer = null;
+      }
+      const oldSocket = liveWs;
+      liveWs = null;
+      if (oldSocket && oldSocket.readyState !== WebSocket.CLOSED) {
+        try { oldSocket.close(1000, "Selected index is not NIFTY"); } catch (_) {}
       }
       liveWsConnected = false;
+      lastWsTickAt = 0;
+      lastWsMessageAt = 0;
     }
     drawChart();
     return;
