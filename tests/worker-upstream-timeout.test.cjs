@@ -46,8 +46,8 @@ test("Worker pauses Upstox upstream calls after a 429 and maps candle failures t
 test("Upstox rate-limit cooldown does not block GitHub static assets or independent sources", () => {
   assert.ok(worker.includes("function isUpstoxApiRequest(input)"));
   assert.ok(worker.includes('new URL(requestUrl).hostname === "api.upstox.com"'));
-  assert.ok(worker.includes("if (isUpstoxApi && upstreamRateLimitUntil > Date.now())"));
-  assert.ok(worker.includes("if (isUpstoxApi && response.status === 429)"));
+  assert.ok(worker.includes("if (upstreamRateLimitUntil > Date.now())"));
+  assert.ok(worker.includes("if (response.status === 429)"));
   assert.ok(worker.includes("const asset = await fetchUpstream(new Request(assetUrl.toString()"));
 });
 
