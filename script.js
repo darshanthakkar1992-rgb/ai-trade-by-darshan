@@ -1991,6 +1991,18 @@ function previousSessionClose(rows) {
   return previous.length ? Number(previous[previous.length - 1].close) : null;
 }
 
+function validateLatestCandleFreshness(rows, interval, now = Date.now()) {
+  if (!Array.isArray(rows) || !rows.length) return { valid: false, reason: "NO_CANDLES" };
+  const latestTime = Date.parse(rows[rows.length - 1]?.timestamp || "");
+  if (!Number.isFinite(latestTime)) return { valid: false, reason: "LATEST_CANDLE_TIMESTAMP_INVALID" };
+  const ageMs = now - latestTime;
+  const maxAgeMs = Math.max(10, Number(interval) * 2) * 60000;
+  if (ageMs < -30000 || ageMs > maxAgeMs) {
+    return { valid: false, reason: "LATEST_CANDLE_STALE", ageMs, maxAgeMs };
+  }
+  return { valid: true, ageMs, maxAgeMs };
+}
+
 function indianMarketSessionStatus(date = new Date()) {
   if (typeof NSEMarketCalendar === "undefined" || typeof NSEMarketCalendar.getStatus !== "function") {
     return {
@@ -2101,6 +2113,7 @@ async function refreshUpstoxMarketStatus() {
     }
     $("liveConnectionState").textContent = "UPSTOX • MARKET OPEN • CHECKING FEEDS";
     $("mainDetail").textContent = exchange + " market status confirmed OPEN by Upstox. Waiting for fresh market data and strategy confirmations.";
+    refreshLiveCandles();
     if (!liveTimer) liveTimer = setInterval(refreshLiveCandles, 60000);
     if (window.MultiIndexScanner) window.MultiIndexScanner.start();
     startIntradayLivePolling();
@@ -2370,6 +2383,9 @@ async function refreshSelectedIndexOverviewCandles(selectedIndex = indexName) {
     if (rows.length < 60 || indexName !== selectedIndex || timeframeMinutes === 5) {
       throw new Error("SESSION_REFERENCE_CANDLE_COUNT_OR_SCOPE_INVALID");
     }
+    if (isIndianMarketSession() && !validateLatestCandleFreshness(rows, 5).valid) {
+      throw new Error("SESSION_REFERENCE_CANDLES_STALE");
+    }
     marketOverviewCandles = rows;
     marketOverviewIndex = selectedIndex;
     updateMarket(indicators());
@@ -2435,6 +2451,9 @@ async function refreshLiveCandles() {
     }
     if (unique.length < 60) throw new Error("Insufficient validated " + selectedIndex + " candles for " + selectedInterval + "m analysis");
     if (indexName !== selectedIndex || timeframeMinutes !== selectedInterval) return;
+    if (isIndianMarketSession() && !validateLatestCandleFreshness(unique, selectedInterval).valid) {
+      throw new Error("LATEST " + selectedIndex + " " + selectedInterval + "-MIN CANDLE STALE");
+    }
     startPrice = previousSessionClose(unique) || 0;
     if (selectedInterval === 5) {
       marketOverviewCandles = unique;
