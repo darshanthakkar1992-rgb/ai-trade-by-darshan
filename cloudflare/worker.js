@@ -59,7 +59,7 @@ let upstreamRateLimitUntil = 0;
 // Serialize all Upstox REST traffic through this Worker isolate and keep a
 // conservative gap between requests across candles, options, futures and quotes.
 let upstreamNextRequestAt = 0;
-const UPSTREAM_MIN_GAP_MS = 1300;
+const UPSTREAM_MIN_GAP_MS = 250;
 
 function rateLimitRetrySeconds(now = Date.now()) {
   return Math.max(0, Math.ceil((upstreamRateLimitUntil - now) / 1000));
