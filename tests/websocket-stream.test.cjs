@@ -254,7 +254,7 @@ test("non-5-minute chart bias is descriptive and cannot enable the primary signa
 });
 
 test("option paper exits require a fresh verified exchange state", () => {
-  const start = script.indexOf("// Option paper positions are evaluated on the option's bid quote");
+  const start = script.indexOf("// An option bid alone is not enough to claim an exit");
   const end = script.indexOf("// Monitor an existing paper position", start);
   const body = script.slice(start, end);
   assert.ok(body.indexOf("if (!hasFreshUpstoxMarketStatus())") >= 0);
