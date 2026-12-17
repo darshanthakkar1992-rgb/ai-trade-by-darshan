@@ -109,3 +109,15 @@ test("leased feed maintenance refreshes before the fifteen-minute upstream keepa
   assert.match(maintenance, /14 \* 60 \* 1000/);
   assert.match(maintenance, /setAlarm\(Math\.max\(Date\.now\(\) \+ 1000, recycleAt\)\)/);
 });
+
+
+test("owner login origin is rejected before the shared production attempt limiter is consulted", () => {
+  const start = worker.indexOf('if (url.pathname === "/api/auth/login")');
+  const end = worker.indexOf('if (url.pathname === "/api/auth/logout")', start);
+  assert.ok(start >= 0 && end > start, "login and logout routes must exist");
+  const loginRoute = worker.slice(start, end);
+  const originGuard = loginRoute.indexOf("isSameOriginAuthRequest");
+  const limiterAccess = loginRoute.indexOf("env.LOGIN_RATE_LIMITER.get");
+  assert.ok(originGuard >= 0 && limiterAccess > originGuard,
+    "untrusted origins must be rejected before they can consume login attempts");
+});
