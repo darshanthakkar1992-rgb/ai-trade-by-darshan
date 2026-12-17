@@ -45,6 +45,6 @@ test("Worker pauses Upstox upstream calls after a 429 and maps candle failures t
 
 test("historical Upstox candle responses are cached while intraday responses remain fresh", () => {
   assert.ok(worker.includes("function fetchHistoricalCandleCached(input, init = {}, timeoutMs = 15000)"));
-  assert.ok(worker.includes("headers.set("Cache-Control", "public, max-age=900")"));
+  assert.ok(worker.includes('headers.set("Cache-Control", "public, max-age=900")'));
   assert.ok(worker.includes("fetchUpstream(intradayUrl, { headers: authHeaders })"));
 });
