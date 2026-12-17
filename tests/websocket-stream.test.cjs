@@ -402,3 +402,26 @@ test("main Futures VWAP and spot-basis pairing require regular-session 5-minute 
   assert.ok(body.includes("sessionFilter(row.timestamp, 5)"));
   assert.ok(body.includes("istSessionDate(row.timestamp) === sessionDate"));
 });
+
+
+test("changing index clears previous index's option candidate and signal before loading new candles", () => {
+  const start = script.indexOf("function changeIndex(value)");
+  const end = script.indexOf("/* BUTTONS */", start);
+  const body = script.slice(start, end);
+  assert.ok(body.includes('renderOptionBuyerCandidate(null, "WAIT • " + indexName + " DATA LOADING"'));
+  assert.ok(body.includes('$("mainEvent").textContent = "LIVE ANALYSIS • WAIT"'));
+  assert.ok(body.includes('$("mainMessage").textContent = "NO ENTRY • " + indexName + " DATA LOADING"'));
+  assert.ok(body.includes("Previous index signals and option candidates were cleared."));
+  assert.ok(body.indexOf("renderOptionBuyerCandidate(null") < body.indexOf("refreshLiveCandles()"));
+});
+
+test("changing timeframe clears previous option candidate and immediately refreshes its matching feeds", () => {
+  const start = script.indexOf("function changeTimeframe(value)");
+  const end = script.indexOf("/* INDEX CHANGE */", start);
+  const body = script.slice(start, end);
+  assert.ok(body.includes("liveAnalysisResult = null"));
+  assert.ok(body.includes("renderOptionBuyerCandidate(null"));
+  assert.ok(body.includes("refreshLiveCandles()"));
+  assert.ok(body.includes("refreshSelectedIndexFutureCandles()"));
+  assert.ok(body.includes('indexName === "NIFTY" && timeframeMinutes === 5) refreshOptionChain()'));
+});
