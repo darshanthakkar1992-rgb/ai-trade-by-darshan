@@ -12,3 +12,17 @@ class_name = "LoginRateLimiter"
 [exports.LoginRateLimiter]
 type = "durable-object"
 storage = "sqlite"
+
+
+# Authenticated, shared six-index Upstox market-data relay.
+[[durable_objects.bindings]]
+name = "MARKET_FEED_RELAY"
+class_name = "MarketFeedRelay"
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["MarketFeedRelay"]
+
+[exports.MarketFeedRelay]
+type = "durable-object"
+storage = "sqlite"
