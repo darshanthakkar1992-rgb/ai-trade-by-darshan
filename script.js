@@ -2005,6 +2005,7 @@ function switchToDemo() {
   lastWsConnectionAt = 0;
   liveConnected = false;
   isLiveMode = false;
+  stopAllIndexCoverageFeeds();
   updateLiveScopeControls();
   paused = false;
   $("headerMode").textContent = "🎓 DEMO MODE";
@@ -2521,6 +2522,124 @@ async function refreshSelectedIndexOverviewCandles(selectedIndex = indexName) {
       queueMicrotask(() => refreshSelectedIndexOverviewCandles(next));
     }
   }
+}
+
+
+// Independent 5-minute coverage feeds for all six indexes. These feeds never
+// change the selected chart; each index loads concurrently and updates its own card.
+const COVERAGE_INDEXES = {
+  NIFTY: { price: "coverageNiftyPrice", state: "coverageNiftyState" },
+  BANKNIFTY: { price: "coverageBankniftyPrice", state: "coverageBankniftyState" },
+  FINNIFTY: { price: "coverageFinniftyPrice", state: "coverageFinniftyState" },
+  MIDCPNIFTY: { price: "coverageMidcpniftyPrice", state: "coverageMidcpniftyState" },
+  SENSEX: { price: "coverageSensexPrice", state: "coverageSensexState" },
+  BANKEX: { price: "coverageBankexPrice", state: "coverageBankexState" }
+};
+let coverageFeedTimer = null;
+let coverageQuoteTimer = null;
+let coverageRefreshInFlight = false;
+let coverageQuoteInFlight = false;
+let coverageInstrumentKeys = {};
+let coverageLastPrices = {};
+
+function setCoverageCard(index, value, status) {
+  const ids = COVERAGE_INDEXES[index];
+  if (!ids) return;
+  const priceNode = $(ids.price);
+  const stateNode = $(ids.state);
+  if (priceNode && value != null && Number.isFinite(Number(value)) && Number(value) > 0) {
+    priceNode.textContent = money(Number(value));
+  }
+  if (stateNode && status) stateNode.textContent = status;
+}
+
+async function refreshAllIndexCoverage() {
+  if (!isLiveMode || coverageRefreshInFlight) return;
+  coverageRefreshInFlight = true;
+  const indexes = Object.keys(COVERAGE_INDEXES);
+  $("indexCoverageStatus").textContent = "LOADING 6 INDEX FEEDS";
+  const results = await Promise.allSettled(indexes.map(async index => {
+    const query = new URLSearchParams({ index, interval: "5" });
+    const response = await fetch(LIVE_API + "/api/index-candles?" + query.toString(), liveRequestOptions(18000));
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || payload?.ok !== true || payload.provider !== "UPSTOX" ||
+        payload.index !== index || Number(payload.interval) !== 5 ||
+        !Array.isArray(payload.data?.data?.candles) || !payload.instrumentKey) {
+      throw new Error(payload?.error || payload?.details || "CANDLE FEED UNAVAILABLE");
+    }
+    const validation = window.MultiMarketConfig?.validateCandleSnapshot(payload, payload.instrumentKey, 5);
+    if (!validation?.valid) throw new Error(validation?.reason || "CANDLE VALIDATION FAILED");
+    const rows = payload.data.data.candles;
+    const latest = rows[rows.length - 1];
+    const last = Number(latest?.[4]);
+    if (!Number.isFinite(last) || last <= 0) throw new Error("LATEST PRICE NOT AVAILABLE");
+    coverageInstrumentKeys[index] = String(payload.instrumentKey);
+    coverageLastPrices[index] = last;
+    setCoverageCard(index, last, "UPSTOX • 5-MIN CANDLES READY");
+    return index;
+  }));
+  if (!isLiveMode) { coverageRefreshInFlight = false; return; }
+  const ready = results.filter(x => x.status === "fulfilled").length;
+  results.forEach((result, i) => {
+    if (result.status === "rejected") {
+      setCoverageCard(indexes[i], null, "DATA UNAVAILABLE • " + String(result.reason?.message || "FEED ERROR").slice(0, 48));
+      delete coverageInstrumentKeys[indexes[i]];
+    }
+  });
+  $("indexCoverageStatus").textContent = ready + "/6 INDEX CANDLE FEEDS READY";
+  coverageRefreshInFlight = false;
+}
+
+async function refreshAllIndexLiveQuotes() {
+  if (!isLiveMode || !isIndianMarketSession(new Date()) || coverageQuoteInFlight) return;
+  const keys = Object.entries(coverageInstrumentKeys);
+  if (!keys.length) return;
+  coverageQuoteInFlight = true;
+  try {
+    const query = new URLSearchParams({ instrument_key: keys.map(([, key]) => key).join(",") });
+    const response = await fetch(LIVE_API + "/api/ltp?" + query.toString(), liveRequestOptions(8000));
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || payload?.ok !== true) throw new Error(payload?.error || "LIVE QUOTE UNAVAILABLE");
+    const quoteData = payload.data?.data || {};
+    let updated = 0;
+    for (const [index, key] of keys) {
+      const quote = quoteData[key] || {};
+      const ltp = Number(quote.last_price ?? quote.lastPrice ?? quote.ltp);
+      if (Number.isFinite(ltp) && ltp > 0) {
+        coverageLastPrices[index] = ltp;
+        setCoverageCard(index, ltp, "UPSTOX • LIVE LTP");
+        updated++;
+      }
+    }
+    if (updated) $("indexCoverageStatus").textContent = updated + "/6 INDEX LIVE QUOTES";
+  } catch (_) {
+    // Keep the last validated candle price visible; do not label it as a live tick.
+    for (const index of Object.keys(COVERAGE_INDEXES)) {
+      const node = $(COVERAGE_INDEXES[index].state);
+      if (node && node.textContent === "UPSTOX • LIVE LTP") node.textContent = "UPSTOX • LAST CANDLE";
+    }
+  } finally {
+    coverageQuoteInFlight = false;
+  }
+}
+
+function startAllIndexCoverageFeeds() {
+  if (coverageFeedTimer) clearInterval(coverageFeedTimer);
+  if (coverageQuoteTimer) clearInterval(coverageQuoteTimer);
+  coverageInstrumentKeys = {};
+  for (const index of Object.keys(COVERAGE_INDEXES)) {
+    setCoverageCard(index, null, "FETCHING 5-MIN DATA");
+  }
+  refreshAllIndexCoverage();
+  coverageFeedTimer = setInterval(refreshAllIndexCoverage, 5 * 60 * 1000);
+  coverageQuoteTimer = setInterval(refreshAllIndexLiveQuotes, 3000);
+}
+
+function stopAllIndexCoverageFeeds() {
+  if (coverageFeedTimer) { clearInterval(coverageFeedTimer); coverageFeedTimer = null; }
+  if (coverageQuoteTimer) { clearInterval(coverageQuoteTimer); coverageQuoteTimer = null; }
+  coverageInstrumentKeys = {};
+  coverageLastPrices = {};
 }
 
 async function refreshLiveCandles() {
@@ -3174,6 +3293,7 @@ function switchToLive() {
   futureReceivedAt = null;
   futureCandleTotalCount = 0;
   futureVolumeCandleCount = 0;
+  startAllIndexCoverageFeeds();
   refreshLiveCandles();
   // A one-time historical candle request loads the chart. Recurring candle and
   // intraday polling start only after Upstox verifies NORMAL_OPEN.
