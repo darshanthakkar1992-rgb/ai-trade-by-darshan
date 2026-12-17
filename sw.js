@@ -15,7 +15,7 @@ const FILES_TO_CACHE = [
   "./multi-index-price-action.js?v=20261216-11",
   "./multi-index-breadth.js?v=20261216-11",
   "./multi-index-option-engine.js?v=20261216-11",
-  "./styles.css?v=20261216-11",
+  "./styles.css?v=20261217-12",
   "./icon-192.png",
   "./icon-512.png"
 ];
