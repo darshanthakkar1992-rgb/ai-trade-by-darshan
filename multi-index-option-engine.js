@@ -117,6 +117,9 @@
       return { action: "WAIT", reason: selection?.reason || "NO_LIQUID_OPTION_CONTRACT" };
     }
     const contract = selection.contract;
+    if (!Number.isInteger(Number(contract.lotSize)) || Number(contract.lotSize) <= 0) {
+      return { action: "WAIT", reason: "OFFICIAL_OPTION_LOT_SIZE_NOT_READY" };
+    }
     if (contract.greeksAvailable && (contract.delta == null ||
         Math.abs(contract.delta) < 0.30 || Math.abs(contract.delta) > 0.70)) {
       return { action: "WAIT", reason: "OPTION_DELTA_OUTSIDE_0_30_TO_0_70" };
