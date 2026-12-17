@@ -329,6 +329,10 @@ test("Paper Journal shows gross one-lot P&L separately from per-unit premium poi
   assert.ok(script.includes('item.grossPnl != null && Number.isFinite(Number(item.grossPnl))'));
   assert.ok(script.includes('grossText'));
   assert.ok(script.includes('grossText];'));
+  const start = script.indexOf("function renderPaperJournal()");
+  const end = script.indexOf("function restorePaperState()", start);
+  const journal = script.slice(start, end);
+  assert.ok(journal.includes("cell.colSpan = 6"));
 });
 
 test("Paper Journal discloses gross P&L excludes charges and shows unavailable for historical lots not verified", () => {
