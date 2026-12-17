@@ -272,18 +272,23 @@ test("historical scanner mode is exported, refreshes on a separate cadence, and 
 });
 
 
-test("live scanner skips overlapping refresh ticks instead of queuing an immediate second full scan", () => {
+test("live scanner schedules the next full scan after the current scan completes", () => {
   const refreshStart = scannerSource.indexOf("async function refresh()");
   const refreshEnd = scannerSource.indexOf("async function refreshHistorical()", refreshStart);
   assert.ok(refreshStart >= 0 && refreshEnd > refreshStart);
   const refreshBody = scannerSource.slice(refreshStart, refreshEnd);
   assert.match(refreshBody, /if \(running\) return;/);
-  assert.doesNotMatch(refreshBody, /liveRefreshPending/);
-  assert.doesNotMatch(scannerSource, /liveRefreshPending/);
+  assert.match(refreshBody, /scheduleLiveRefresh\(generation/);
+  assert.match(refreshBody, /rateLimitCooldownUntil - Date\.now\(\)/);
+  const schedulerStart = scannerSource.indexOf("function scheduleLiveRefresh(");
+  assert.ok(schedulerStart >= 0);
   const startStart = scannerSource.indexOf("function start()");
   const startEnd = scannerSource.indexOf("function startHistorical()", startStart);
   assert.ok(startStart >= 0 && startEnd > startStart);
-  assert.match(scannerSource.slice(startStart, startEnd), /setInterval\(refresh, REFRESH_MS\)/);
+  const startBody = scannerSource.slice(startStart, startEnd);
+  assert.match(startBody, /refresh\(\)/);
+  assert.doesNotMatch(startBody, /setInterval\(refresh, REFRESH_MS\)/);
+  assert.match(startBody, /clearTimeout\(timer\)/);
 });
 
 test("cash-session filter includes the final complete candle and rejects after-close candles", () => {
