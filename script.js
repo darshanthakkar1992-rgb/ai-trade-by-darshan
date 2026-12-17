@@ -142,7 +142,7 @@ function renderPaperJournal() {
   if (!total) {
     const row = document.createElement("tr");
     const cell = document.createElement("td");
-    cell.colSpan = 5; cell.textContent = "No completed paper trades recorded yet.";
+    cell.colSpan = 6; cell.textContent = "No completed paper trades recorded yet.";
     cell.style.textAlign = "center"; cell.style.padding = "12px"; row.appendChild(cell); body.appendChild(row);
     return;
   }
