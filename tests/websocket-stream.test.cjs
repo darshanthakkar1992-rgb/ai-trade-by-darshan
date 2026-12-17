@@ -601,6 +601,8 @@ test("tab return recovery refreshes Upstox status before deciding whether live m
   assert.doesNotMatch(body, /if \(!isIndianMarketSession\(new Date\(\)\)\) return/);
   assert.match(body, /window\.addEventListener\("focus"/);
   assert.match(body, /window\.addEventListener\("pageshow"/);
+  assert.match(body, /document\.addEventListener\("resume"/);
+  assert.match(body, /window\.addEventListener\("online"/);
 });
 
 test("tab return recovery explicitly replaces stale OPEN sockets instead of trusting readyState", () => {
