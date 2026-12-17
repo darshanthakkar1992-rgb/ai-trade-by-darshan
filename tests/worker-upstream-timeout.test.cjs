@@ -90,7 +90,11 @@ test("a stalled outbound WebSocket handshake is recovered by a Durable Object al
   assert.ok(watchdog >= 0 && socketCreation > watchdog,
     "the connect watchdog must be armed before opening the upstream socket");
   assert.match(relay, /upstream\.addEventListener\("open"[\s\S]*?setAlarm\(this\.upstreamConnectedAt \+ 14 \* 60 \* 1000\)/);
-  assert.match(relay, /const old = this\.upstreamSocket;[\s\S]*?this\.upstreamSocket = null;[\s\S]*?await this\.ensureUpstream\(\)/);
+  const alarmStart = worker.indexOf("async alarm()");
+  const alarmEnd = worker.indexOf("export default", alarmStart);
+  const alarm = worker.slice(alarmStart, alarmEnd);
+  assert.ok(alarmStart >= 0 && alarmEnd > alarmStart, "Durable Object alarm handler must exist");
+  assert.match(alarm, /const old = this\\.upstreamSocket;[\\s\\S]*?this\\.upstreamSocket = null;[\\s\\S]*?await this\\.ensureUpstream\\(\\)/);
 });
 
 test("leased feed maintenance refreshes before the fifteen-minute upstream keepalive limit", () => {
