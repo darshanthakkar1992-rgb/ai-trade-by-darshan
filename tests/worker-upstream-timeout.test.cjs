@@ -94,7 +94,11 @@ test("a stalled outbound WebSocket handshake is recovered by a Durable Object al
   const alarmEnd = worker.indexOf("export default", alarmStart);
   const alarm = worker.slice(alarmStart, alarmEnd);
   assert.ok(alarmStart >= 0 && alarmEnd > alarmStart, "Durable Object alarm handler must exist");
-  assert.match(alarm, /const old = this\\.upstreamSocket;[\\s\\S]*?this\\.upstreamSocket = null;[\\s\\S]*?await this\\.ensureUpstream\\(\\)/);
+  const closeOldSocket = alarm.indexOf("const old = this.upstreamSocket;");
+  const detachSocket = alarm.indexOf("this.upstreamSocket = null;", closeOldSocket);
+  const reconnect = alarm.indexOf("await this.ensureUpstream()", detachSocket);
+  assert.ok(closeOldSocket >= 0 && detachSocket > closeOldSocket && reconnect > detachSocket,
+    "the alarm must detach a stalled socket before starting a replacement");
 });
 
 test("leased feed maintenance refreshes before the fifteen-minute upstream keepalive limit", () => {
