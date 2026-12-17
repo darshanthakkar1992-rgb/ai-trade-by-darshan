@@ -24,7 +24,6 @@
   let scannerMode = "idle";
   let modeGeneration = 0;
   let historicalRefreshPending = false;
-  let liveRefreshPending = false;
   let lastResults = [];
   let lastScanAt = null;
   let rateLimitCooldownUntil = 0;
@@ -65,7 +64,11 @@
     // must fit entirely inside the regular 09:15–15:30 IST cash session.
     const bars = completedBars.filter(bar => isRegularCashSessionCandle(bar.timestamp, interval));
     const excludedSessionCandles = completedBars.length - bars.length;
-    if (bars.length < 60) return {
+    // A 240m candle is available only once per cash session. Fifty completed
+    // bars satisfy the longest indicator warm-up (EMA50); shorter frames keep
+    // the existing 60-bar history requirement.
+    const minimumCompletedBars = Number(interval) === 240 ? 50 : 60;
+    if (bars.length < minimumCompletedBars) return {
       bias: "DATA NOT READY", rsi: null, close: null, count: bars.length, excludedSessionCandles
     };
     const latestBarTime = Date.parse(bars[bars.length - 1].timestamp);
@@ -611,7 +614,7 @@
         "UPSTOX RATE LIMIT • WAIT UNTIL " + until);
       return;
     }
-    if (running) { liveRefreshPending = true; return; }
+    if (running) return;
     running = true;
     const generation = modeGeneration;
     const isCurrent = () => scannerMode === "live" && modeGeneration === generation;
@@ -802,9 +805,6 @@
       if (scannerMode === "historical" && historicalRefreshPending) {
         historicalRefreshPending = false;
         refreshHistorical();
-      } else if (scannerMode === "live" && liveRefreshPending) {
-        liveRefreshPending = false;
-        refresh();
       }
     }
   }
@@ -906,8 +906,7 @@
         historicalRefreshPending = false;
         refreshHistorical();
       } else if (scannerMode === "live" && liveRefreshPending) {
-        liveRefreshPending = false;
-        refresh();
+            refresh();
       }
     }
   }
