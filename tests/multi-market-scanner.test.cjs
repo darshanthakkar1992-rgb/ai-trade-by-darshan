@@ -293,3 +293,16 @@ test("scanner uses the same official index-option-chain endpoint for NIFTY and a
   assert.ok(body.includes("payload.index === index"));
   assert.ok(!body.includes('"/api/option-chain?"'));
 });
+
+
+test("scanner fetches NIFTY and all other index futures through the same official resolver", () => {
+  const start = scannerSource.indexOf("async function fetchFutureConfirmation(index, expectedSpot, spotBias)");
+  const end = scannerSource.indexOf("async function fetchBreadth(index)", start);
+  assert.ok(start >= 0 && end > start);
+  const body = scannerSource.slice(start, end);
+  assert.ok(body.includes('"/api/index-futures-candles?"'));
+  assert.ok(body.includes("new URLSearchParams({ index, interval: \"5\" })"));
+  assert.ok(body.includes("payload.index === index"));
+  assert.ok(!body.includes('"/api/nifty-future-candles?'));
+  assert.ok(body.includes("evaluateFutureVwap(payload.data.data.candles"));
+});
