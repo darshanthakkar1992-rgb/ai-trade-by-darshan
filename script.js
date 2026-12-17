@@ -3551,7 +3551,27 @@ $("notifyBtn")?.addEventListener("click", async () => {
   }
 });
 
-document.addEventListener("visibilitychange", updateAlertControl);
+document.addEventListener("visibilitychange", () => {
+  updateAlertControl();
+  // Browsers throttle timers and may suspend WebSocket activity in background tabs.
+  // On return, immediately refresh all six index quotes and the selected chart,
+  // then replace a socket whose last activity predates the tab suspension.
+  if (document.visibilityState !== "visible" || !isLiveMode) return;
+  refreshAllIndexLiveQuotes();
+  refreshUpstoxMarketStatus();
+  refreshLiveCandles();
+  if (!isIndianMarketSession(new Date())) return;
+  if (liveWs && liveWs.readyState === WebSocket.OPEN) {
+    const lastActivityAt = lastWsTickAt || lastWsMessageAt || lastWsConnectionAt;
+    if (lastActivityAt && Date.now() - lastActivityAt > 20000) {
+      liveWsConnected = false;
+      $("liveConnectionState").textContent = "TAB RESUMED • REFRESHING LIVE FEED";
+      try { liveWs.close(4000, "BACKGROUND_TAB_RESUME"); } catch (_) {}
+      return;
+    }
+  }
+  if (!liveWs || liveWs.readyState === WebSocket.CLOSED) connectUpstoxWebSocket();
+});
 
 
 /* CANDLE COUNTDOWN — updates every second */
