@@ -443,6 +443,12 @@ function futureVolumeMetrics() {
 
   const latestFuture = futureCandles[futureCandles.length - 1];
   const latestSpot = candles[candles.length - 1];
+  const sessionFilter = window.MultiIndexScanner?.isRegularCashSessionCandle;
+  if (typeof sessionFilter !== "function" ||
+      !sessionFilter(latestFuture.timestamp, 5) ||
+      !sessionFilter(latestSpot.timestamp, 5)) {
+    return { vwap: null, volumeAvailable: false, volumeOK: false, basis: null, status: "FUTURES / SPOT OUTSIDE REGULAR SESSION" };
+  }
   const futureTime = Date.parse(latestFuture.timestamp);
   const spotTime = Date.parse(latestSpot.timestamp || "");
   if (!Number.isFinite(futureTime) || !Number.isFinite(spotTime)) {
@@ -466,6 +472,7 @@ function futureVolumeMetrics() {
   let commonSpot = null;
   for (let i = futureCandles.length - 1; i >= 0; i--) {
     const candidateTime = Date.parse(futureCandles[i].timestamp);
+    if (!sessionFilter(futureCandles[i].timestamp, 5)) continue;
     if (marketOpen && candidateTime >= activeBucketTime) continue;
     const match = spotByTime.get(candidateTime);
     if (match) {
@@ -483,12 +490,12 @@ function futureVolumeMetrics() {
   // The VWAP remains today's cumulative futures VWAP, converted to a
   // comparable spot reference using the exact common candle's basis.
   const basis = commonFuture.close - commonSpot.close;
-  const sessionDate = String(latestFuture.timestamp).slice(0, 10);
+  const sessionDate = istSessionDate(latestFuture.timestamp);
   const sessionRows = futureCandles.filter(row => {
     const rowTime = Date.parse(row.timestamp || "");
-    return String(row.timestamp || "").slice(0, 10) === sessionDate &&
-      Number(row.volume) > 0 && Number.isFinite(rowTime) &&
-      (!marketOpen || rowTime < activeBucketTime);
+    return istSessionDate(row.timestamp) === sessionDate &&
+      sessionFilter(row.timestamp, 5) && Number(row.volume) > 0 &&
+      Number.isFinite(rowTime) && (!marketOpen || rowTime < activeBucketTime);
   });
 
   let pv = 0;
@@ -2450,11 +2457,14 @@ async function refreshSelectedIndexOverviewCandles(selectedIndex = indexName) {
     }
     const validation = window.MultiMarketConfig?.validateCandleSnapshot(payload, payload.instrumentKey, 5);
     if (!validation?.valid) throw new Error(validation?.reason || "SESSION_REFERENCE_NOT_VALIDATED");
+    const sessionFilter = window.MultiIndexScanner?.isRegularCashSessionCandle;
+    if (typeof sessionFilter !== "function") throw new Error("REGULAR_SESSION_FILTER_NOT_READY");
     const rows = payload.data.data.candles.map(row => ({
       timestamp: row[0], open: Number(row[1]), high: Number(row[2]),
       low: Number(row[3]), close: Number(row[4]), volume: Number(row[5]) || 0
     })).filter(row =>
       typeof row.timestamp === "string" && Number.isFinite(Date.parse(row.timestamp)) &&
+      sessionFilter(row.timestamp, 5) &&
       [row.open, row.high, row.low, row.close, row.volume].every(Number.isFinite) &&
       row.open > 0 && row.high >= Math.max(row.open, row.close) &&
       row.low <= Math.min(row.open, row.close) && row.high >= row.low && row.volume >= 0
@@ -2510,12 +2520,15 @@ async function refreshLiveCandles() {
     if (!validation?.valid) {
       throw new Error(validation?.reason || selectedIndex + " candle snapshot failed freshness validation");
     }
+    const sessionFilter = window.MultiIndexScanner?.isRegularCashSessionCandle;
+    if (typeof sessionFilter !== "function") throw new Error("REGULAR_SESSION_FILTER_NOT_READY");
     const parsed = payload.data.data.candles.map(row => ({
       timestamp: row[0], open: Number(row[1]), high: Number(row[2]),
       low: Number(row[3]), close: Number(row[4]), volume: Number(row[5]) || 0,
       provisional: false, localLive: false
     })).filter(c =>
       typeof c.timestamp === "string" && Number.isFinite(Date.parse(c.timestamp)) &&
+      sessionFilter(c.timestamp, selectedInterval) &&
       [c.open, c.high, c.low, c.close, c.volume].every(Number.isFinite) &&
       c.open > 0 && c.high >= Math.max(c.open, c.close) &&
       c.low <= Math.min(c.open, c.close) && c.high >= c.low && c.volume >= 0
