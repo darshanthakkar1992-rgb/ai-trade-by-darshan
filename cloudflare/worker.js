@@ -33,11 +33,77 @@ function json(data, status, headers) {
   });
 }
 
-function fetchUpstream(input, init = {}, timeoutMs = 15000) {
+// Upstox documents a 30-minute standard-API limit window. On HTTP 429,
+// stop further upstream REST calls in this Worker isolate until that window
+// can safely reset; never turn a rate-limit response into a retry storm.
+let upstreamRateLimitUntil = 0;
+
+function rateLimitRetrySeconds(now = Date.now()) {
+  return Math.max(0, Math.ceil((upstreamRateLimitUntil - now) / 1000));
+}
+
+function makeUpstreamRateLimitResponse() {
+  const retryAfter = Math.max(1, rateLimitRetrySeconds());
+  return new Response(JSON.stringify({
+    status: "error",
+    error: "UPSTOX_RATE_LIMITED",
+    retryAfterSeconds: retryAfter
+  }), {
+    status: 429,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      "Retry-After": String(retryAfter)
+    }
+  });
+}
+
+async function fetchUpstream(input, init = {}, timeoutMs = 15000) {
+  if (upstreamRateLimitUntil > Date.now()) return makeUpstreamRateLimitResponse();
   const signal = typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
     ? AbortSignal.timeout(timeoutMs)
     : undefined;
-  return fetch(input, signal ? { ...init, signal } : init);
+  const response = await fetch(input, signal ? { ...init, signal } : init);
+  if (response.status === 429) {
+    const suggested = Number(response.headers.get("Retry-After"));
+    // Upstox may omit Retry-After. Its longest documented standard-API
+    // window is 30 minutes, so use that conservative fallback.
+    const cooldownSeconds = Number.isFinite(suggested) && suggested > 0
+      ? Math.max(60, Math.min(1800, suggested)) : 1800;
+    upstreamRateLimitUntil = Math.max(upstreamRateLimitUntil, Date.now() + cooldownSeconds * 1000);
+  }
+  return response;
+}
+
+// Historical candles do not need to be downloaded on every live refresh.
+// Intraday candles are fetched fresh and overwrite same-timestamp history
+// when the combined snapshot is assembled.
+async function fetchHistoricalCandleCached(input, init = {}, timeoutMs = 15000) {
+  const cache = typeof caches !== "undefined" ? caches.default : null;
+  if (!cache) return fetchUpstream(input, init, timeoutMs);
+  const cacheKey = new Request(
+    "https://ai-trade-by-darshan.internal/upstream-history-cache/" +
+    encodeURIComponent(String(input))
+  );
+  try {
+    const cached = await cache.match(cacheKey);
+    if (cached) return cached;
+  } catch (_) {}
+  const response = await fetchUpstream(input, init, timeoutMs);
+  if (response.ok) {
+    try {
+      const headers = new Headers(response.headers);
+      headers.set("Cache-Control", "public, max-age=900");
+      await cache.put(cacheKey, new Response(response.clone().body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers
+      }));
+    } catch (_) {
+      // A cache failure must never invalidate a fresh upstream response.
+    }
+  }
+  return response;
 }
 
 function istDateString(date) {
@@ -996,7 +1062,7 @@ export default {
           "Authorization": "Bearer " + env.UPSTOX_ACCESS_TOKEN
         };
         const [historicalResponse, intradayResponse] = await Promise.all([
-          fetchUpstream(historicalUrl, { headers: authHeaders }),
+          fetchHistoricalCandleCached(historicalUrl, { headers: authHeaders }),
           fetchUpstream(intradayUrl, { headers: authHeaders })
         ]);
         const [historicalData, intradayData] = await Promise.all([
@@ -1013,15 +1079,20 @@ export default {
           };
           const historicalError = summarizeUpstreamError(historicalData);
           const intradayError = summarizeUpstreamError(intradayData);
+          const rateLimited = historicalResponse.status === 429 || intradayResponse.status === 429;
+          const retryAfterSeconds = rateLimited ? Math.max(1, rateLimitRetrySeconds()) : null;
           return json({
             ok: false, provider: "UPSTOX", index: indexId, instrumentKey,
             error: "INDEX_CANDLE_UPSTREAM_FAILED",
+            rateLimited,
+            retryAfterSeconds,
             historicalStatus: historicalResponse.status,
             intradayStatus: intradayResponse.status,
             historicalError,
             intradayError,
             details: "Historical: " + historicalError + " • Intraday: " + intradayError
-          }, 502, headers);
+          }, rateLimited ? 429 : 502,
+          rateLimited ? { ...headers, "Retry-After": String(retryAfterSeconds) } : headers);
         }
         const historicalCandles = historicalData?.data?.candles || [];
         const intradayCandles = intradayData?.data?.candles || [];
@@ -1144,10 +1215,17 @@ export default {
         const authHeaders = { "Accept": "application/json", "Authorization": "Bearer " + env.UPSTOX_ACCESS_TOKEN };
         const historicalUrl = "https://api.upstox.com/v3/historical-candle/" + encodedKey + "/minutes/" + interval + "/" + today + "/" + fromDate;
         const intradayUrl = "https://api.upstox.com/v3/historical-candle/intraday/" + encodedKey + "/minutes/" + interval;
-        const [historicalResponse, intradayResponse] = await Promise.all([fetchUpstream(historicalUrl, { headers: authHeaders }), fetchUpstream(intradayUrl, { headers: authHeaders })]);
+        const [historicalResponse, intradayResponse] = await Promise.all([fetchHistoricalCandleCached(historicalUrl, { headers: authHeaders }), fetchUpstream(intradayUrl, { headers: authHeaders })]);
         const [historicalData, intradayData] = await Promise.all([historicalResponse.json().catch(() => ({})), intradayResponse.json().catch(() => ({}))]);
         if (!historicalResponse.ok || !intradayResponse.ok || historicalData?.status !== "success" || intradayData?.status !== "success") {
-          return json({ ok: false, provider: "UPSTOX", index: indexId, error: "INDEX_FUTURES_UPSTREAM_FAILED", historicalStatus: historicalResponse.status, intradayStatus: intradayResponse.status }, 502, headers);
+          const rateLimited = historicalResponse.status === 429 || intradayResponse.status === 429;
+          const retryAfterSeconds = rateLimited ? Math.max(1, rateLimitRetrySeconds()) : null;
+          return json({
+            ok: false, provider: "UPSTOX", index: indexId,
+            error: "INDEX_FUTURES_UPSTREAM_FAILED", rateLimited, retryAfterSeconds,
+            historicalStatus: historicalResponse.status, intradayStatus: intradayResponse.status
+          }, rateLimited ? 429 : 502,
+          rateLimited ? { ...headers, "Retry-After": String(retryAfterSeconds) } : headers);
         }
         const candleMap = new Map();
         for (const candle of [...(historicalData?.data?.candles || []), ...(intradayData?.data?.candles || [])]) {
@@ -1552,7 +1630,7 @@ export default {
           "Authorization": "Bearer " + env.UPSTOX_ACCESS_TOKEN
         };
         const [historicalResponse, intradayResponse] = await Promise.all([
-          fetchUpstream(historicalUrl, { headers: authHeaders }),
+          fetchHistoricalCandleCached(historicalUrl, { headers: authHeaders }),
           fetchUpstream(intradayUrl, { headers: authHeaders })
         ]);
         const historicalData = await historicalResponse.json().catch(() => ({}));
@@ -1645,7 +1723,7 @@ export default {
           "Authorization": "Bearer " + env.UPSTOX_ACCESS_TOKEN
         };
         const [historicalResponse, intradayResponse] = await Promise.all([
-          fetchUpstream(historicalUrl, { headers: authHeaders }),
+          fetchHistoricalCandleCached(historicalUrl, { headers: authHeaders }),
           fetchUpstream(intradayUrl, { headers: authHeaders })
         ]);
         const historicalData = await historicalResponse.json().catch(() => ({}));
