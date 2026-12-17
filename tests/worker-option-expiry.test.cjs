@@ -35,7 +35,7 @@ test("NIFTY futures route reuses the cached compact NSE instrument master", () =
   assert.ok(routeStart >= 0 && routeEnd > routeStart, "NIFTY futures route must exist");
   const route = worker.slice(routeStart, routeEnd);
 
-  assert.ok(worker.includes('compact-instrument-master-v4-" + exchange'),
+  assert.ok(worker.includes('compact-instrument-master-v5-" + exchange'),
     "instrument cache version must invalidate the older compact snapshot");
   assert.ok(worker.includes("underlying_symbol: row.underlying_symbol || null"),
     "compact futures rows must retain their underlying symbol");
@@ -89,4 +89,17 @@ test("generic option-chain resolver uses exact index instrument keys and exchang
   assert.ok(route.includes('!["CE", "PE"].includes(instrumentType)'), "only CE/PE contracts may contribute to the selected expiry set");
   assert.ok(route.includes('upstreamUrl.searchParams.set("instrument_key", indexKey)'), "Upstox option chain must use exact selected index key");
   assert.ok(route.includes('ok: true, provider: "UPSTOX", index: indexId'), "response must identify the selected index");
+});
+
+
+test("official option lot sizes are retained and attached by exact Upstox instrument key", () => {
+  assert.ok(worker.includes("lot_size: Number.isFinite(Number(row.lot_size))"));
+  const start = worker.indexOf('if (url.pathname === "/api/index-option-chain")');
+  const end = worker.indexOf('if (url.pathname === "/api/option-chain")', start);
+  const route = worker.slice(start, end);
+  assert.ok(route.includes("const optionLotSizes = new Map(rows"));
+  assert.ok(route.includes("item?.underlying_key === indexKey"));
+  assert.ok(route.includes("optionLotSizes.get(row.call_options?.instrument_key)"));
+  assert.ok(route.includes("optionLotSizes.get(row.put_options?.instrument_key)"));
+  assert.ok(route.includes("lotSize:"));
 });
