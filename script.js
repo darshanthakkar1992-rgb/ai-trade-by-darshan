@@ -60,6 +60,7 @@ let marketOverviewInFlight = false;
 let marketOverviewPendingIndex = null;
 let liveWsInstrumentKey = null;
 let liveWsIndex = null;
+let liveWsSubscribedKeys = new Set();
 let upstoxMarketStatus = null;
 let upstoxMarketExchange = null;
 let upstoxMarketCheckedAt = 0;
@@ -2380,13 +2381,9 @@ async function connectUpstoxWebSocket() {
           try { liveWs.close(); } catch (_) {}
         }
       }, 5000);
-      const subscription = {
-        guid: "ai-trade-darshan-" + Date.now(),
-        method: "sub",
-        data: { mode: "full", instrumentKeys: [instrumentKey] }
-      };
-      socket.send(new TextEncoder().encode(JSON.stringify(subscription)));
-      $("liveConnectionState").textContent = "WEBSOCKET CONNECTED • SUBSCRIBING";
+      liveWsSubscribedKeys = new Set();
+      subscribeAvailableIndexFeeds(socket);
+      $("liveConnectionState").textContent = "WEBSOCKET CONNECTED • SUBSCRIBING SIX INDEXES";
     };
     socket.onmessage = async event => {
       try {
@@ -2399,18 +2396,42 @@ async function connectUpstoxWebSocket() {
         const feeds = decoded?.feeds || {};
         const feedKeys = Object.keys(feeds);
         wsLastFeedKey = feedKeys.slice(0, 3).join(", ") || "NO INSTRUMENT KEY IN MESSAGE";
-        const feed = feeds[instrumentKey];
-        const ltpc = feed?.ltpc ||
-          feed?.fullFeed?.indexFF?.ltpc ||
-          feed?.fullFeed?.marketFF?.ltpc ||
-          feed?.firstLevelWithGreeks?.ltpc;
-        const ltp = Number(ltpc?.ltp);
-        if (Number.isFinite(ltp) && ltp > 0) {
-          updateFromWebSocketTick(ltp, ltpc.ltt, selectedIndex);
+        let validTicks = 0;
+        for (const [index, key] of Object.entries(coverageInstrumentKeys)) {
+          const feed = feeds[key];
+          const ltpc = feed?.ltpc ||
+            feed?.fullFeed?.indexFF?.ltpc ||
+            feed?.fullFeed?.marketFF?.ltpc ||
+            feed?.firstLevelWithGreeks?.ltpc;
+          const ltp = Number(ltpc?.ltp);
+          if (!Number.isFinite(ltp) || ltp <= 0) continue;
+          const tickTime = Number(ltpc.ltt) > 0 ? Number(ltpc.ltt) : Date.now();
+          const age = Date.now() - tickTime;
+          if (age > 30000 || age < -30000) continue;
+          validTicks++;
+          if (index === selectedIndex && key === instrumentKey) {
+            updateFromWebSocketTick(ltp, ltpc.ltt, selectedIndex);
+          } else {
+            coverageLastPrices[index] = ltp;
+            setCoverageCard(index, ltp, "UPSTOX • LIVE WEBSOCKET");
+          }
+        }
+        if (!validTicks) {
+          const feed = feeds[instrumentKey];
+          const ltpc = feed?.ltpc || feed?.fullFeed?.indexFF?.ltpc ||
+            feed?.fullFeed?.marketFF?.ltpc || feed?.firstLevelWithGreeks?.ltpc;
+          const ltp = Number(ltpc?.ltp);
+          if (Number.isFinite(ltp) && ltp > 0) {
+            updateFromWebSocketTick(ltp, ltpc.ltt, selectedIndex);
+            validTicks++;
+          }
+        }
+        if (validTicks) {
+          $("liveConnectionState").textContent = "WEBSOCKET V3 • MULTI-INDEX ACTIVE";
         } else {
-          $("liveConnectionState").textContent = "WEBSOCKET STREAM ACTIVE • WAITING FOR " + selectedIndex + " LTP";
+          $("liveConnectionState").textContent = "WEBSOCKET STREAM ACTIVE • WAITING FOR INDEX TICKS";
           $("mainDetail").textContent = "Upstox V3 binary messages received: " + wsMessageCount +
-            " • Feed keys: " + wsLastFeedKey + " • Waiting for a valid " + selectedIndex + " LTPC value.";
+            " • Feed keys: " + wsLastFeedKey + " • Waiting for fresh index LTPC updates.";
         }
       } catch (error) {
         $("liveConnectionState").textContent = "WEBSOCKET DECODE ERROR";
@@ -2548,6 +2569,23 @@ let coverageQuoteInFlight = false;
 let coverageInstrumentKeys = {};
 let coverageLastPrices = {};
 
+function subscribeAvailableIndexFeeds(socket = liveWs) {
+  if (!socket || socket !== liveWs || socket.readyState !== WebSocket.OPEN) return;
+  const keys = [...new Set([
+    ...Object.values(coverageInstrumentKeys),
+    liveIndexInstrumentKey
+  ].filter(key => typeof key === "string" && key.length > 0))].slice(0, 6);
+  const missing = keys.filter(key => !liveWsSubscribedKeys.has(key));
+  if (!missing.length) return;
+  const subscription = {
+    guid: "ai-trade-darshan-" + Date.now(),
+    method: "sub",
+    data: { mode: "full", instrumentKeys: missing }
+  };
+  socket.send(new TextEncoder().encode(JSON.stringify(subscription)));
+  for (const key of missing) liveWsSubscribedKeys.add(key);
+}
+
 function setCoverageCard(index, value, status) {
   const ids = COVERAGE_INDEXES[index];
   if (!ids) return;
@@ -2593,6 +2631,7 @@ async function refreshAllIndexLiveQuotes() {
       }
     }
     $("indexCoverageStatus").textContent = updated + "/6 INDEX LIVE QUOTES";
+    subscribeAvailableIndexFeeds();
   } catch (error) {
     $("indexCoverageStatus").textContent = "BATCH QUOTES UNAVAILABLE";
     // Keep the last validated candle prices; never mislabel them as live ticks.
