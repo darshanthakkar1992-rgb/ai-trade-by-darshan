@@ -625,6 +625,7 @@ export class LoginRateLimiter {
 // Worker endpoint; the Upstox access token and one-time redirect URL stay server-side.
 // The upstream socket remains active for a signed-in dashboard session lease, even without browser clients.
 const MARKET_FEED_SESSION_LEASE_MS = 8 * 60 * 60 * 1000; // Renewed by each valid six-index subscription.
+const MARKET_FEED_CONNECT_TIMEOUT_MS = 15000; // Retry a socket handshake that never reaches OPEN.
 
 export class MarketFeedRelay {
   constructor(state, env) {
@@ -773,6 +774,10 @@ export class MarketFeedRelay {
       if (!response.ok || typeof socketUrl !== "string" || !socketUrl.startsWith("wss://")) {
         throw new Error("UPSTOX_FEED_AUTHORIZATION_FAILED");
       }
+      // Arm a short watchdog before creating the outbound socket. A socket
+      // that remains CONNECTING without open/error/close must not pin the
+      // Durable Object forever with no maintenance alarm.
+      await this.state.storage.setAlarm(Date.now() + MARKET_FEED_CONNECT_TIMEOUT_MS);
       const upstream = new WebSocket(socketUrl);
       this.upstreamSocket = upstream;
       this.subscribedKeys.clear();
