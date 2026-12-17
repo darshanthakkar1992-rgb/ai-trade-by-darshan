@@ -905,9 +905,6 @@
       if (scannerMode === "historical" && historicalRefreshPending) {
         historicalRefreshPending = false;
         refreshHistorical();
-      } else if (scannerMode === "live" && liveRefreshPending) {
-            refresh();
-      }
     }
   }
 
@@ -919,7 +916,6 @@
     scannerMode = "live";
     modeGeneration++;
     historicalRefreshPending = false;
-    liveRefreshPending = false;
     refresh();
     timer = setInterval(refresh, REFRESH_MS);
   }
@@ -930,7 +926,6 @@
     if (historicalTimer) clearInterval(historicalTimer);
     scannerMode = "historical";
     modeGeneration++;
-    liveRefreshPending = false;
     historicalRefreshPending = true;
     refreshHistorical();
     historicalTimer = setInterval(refreshHistorical, 15 * 60 * 1000);
@@ -944,7 +939,6 @@
     scannerMode = "idle";
     modeGeneration++;
     historicalRefreshPending = false;
-    liveRefreshPending = false;
   }
 
   root.MultiIndexScanner = Object.freeze({
