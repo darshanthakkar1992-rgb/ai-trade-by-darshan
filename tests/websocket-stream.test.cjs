@@ -425,3 +425,30 @@ test("changing timeframe clears previous option candidate and immediately refres
   assert.ok(body.includes("refreshSelectedIndexFutureCandles()"));
   assert.ok(body.includes('indexName === "NIFTY" && timeframeMinutes === 5) refreshOptionChain()'));
 });
+
+
+test("daily percentage change uses the independent selected-index 5-minute previous-session close for every chart timeframe", () => {
+  assert.ok(script.includes("let marketOverviewPreviousClose = null"));
+  const start = script.indexOf("function updateMarket(x)");
+  const end = script.indexOf("function showNoLiveData()", start);
+  const body = script.slice(start, end);
+  assert.ok(body.includes("const dailyReferenceClose = isLiveMode"));
+  assert.ok(body.includes("marketOverviewIndex === indexName ? Number(marketOverviewPreviousClose) : NaN"));
+  assert.ok(body.includes("ch / dailyReferenceClose * 100"));
+  assert.ok(body.includes("PREVIOUS CLOSE NOT AVAILABLE"));
+
+  const overviewStart = script.indexOf("async function refreshSelectedIndexOverviewCandles");
+  const overviewEnd = script.indexOf("async function refreshLiveCandles()", overviewStart);
+  const overview = script.slice(overviewStart, overviewEnd);
+  assert.ok(overview.includes('new URLSearchParams({ index: selectedIndex, interval: "5" })'));
+  assert.ok(overview.includes("marketOverviewPreviousClose = previousSessionClose(rows) || 0"));
+});
+
+test("daily percentage stays unavailable when the selected index 5-minute reference fails", () => {
+  const overviewStart = script.indexOf("async function refreshSelectedIndexOverviewCandles");
+  const overviewEnd = script.indexOf("async function refreshLiveCandles()", overviewStart);
+  const overview = script.slice(overviewStart, overviewEnd);
+  assert.ok(overview.includes("marketOverviewPreviousClose = null"));
+  assert.ok(overview.includes('$("indexChange").textContent = "PREVIOUS CLOSE NOT AVAILABLE"'));
+  assert.ok(overview.includes('$("dayChange").textContent = "--"'));
+});
