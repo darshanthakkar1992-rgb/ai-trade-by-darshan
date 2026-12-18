@@ -536,6 +536,25 @@
     ).length;
   }
 
+  // Keep completed option/futures/breadth checks visible while the 54
+  // secondary candle timeframes are still loading.
+  function applyValidationToProgressRows(progressRows, optionMap, futuresMap, breadthMap) {
+    for (const item of progressRows) {
+      const optionData = optionMap.get(item.index) || { status: "OPTIONS NOT READY" };
+      const breadthData = breadthMap.get(item.index) || {
+        valid: false, status: "BREADTH NOT READY", reason: "BREADTH_FEED_UNAVAILABLE"
+      };
+      item.optionStatus = optionData.status;
+      item.futuresStatus = futuresMap.get(item.index) || "FUTURES DATA NOT READY";
+      item.breadthStatus = breadthData.valid
+        ? breadthData.status
+        : "BREADTH NOT READY • " + breadthData.reason;
+      item.signalStatus = "WAIT • SCANNER COMPLETING TIMEFRAME FEEDS";
+      item.selectedContract = "--";
+    }
+    return progressRows;
+  }
+
   function render(results, scanAt, stage = "LAST SCAN") {
     const historicalMode = String(stage).startsWith("HISTORICAL");
     const body = document.getElementById("multiIndexScanRows");
@@ -729,14 +748,18 @@
 
       const recordCandleProgress = item => {
         const rowIndex = INDEXES.indexOf(item.index) * TIMEFRAMES.length + TIMEFRAMES.indexOf(item.interval);
-        if (rowIndex >= 0) progressRows[rowIndex] = {
-          ...item,
-          optionStatus: "CHECKING",
-          futuresStatus: "CHECKING",
-          breadthStatus: "CHECKING",
-          signalStatus: "WAIT • VALIDATION PENDING",
-          selectedContract: "--"
-        };
+        if (rowIndex >= 0) {
+          const previous = progressRows[rowIndex] || {};
+          progressRows[rowIndex] = {
+            ...previous,
+            ...item,
+            optionStatus: previous.optionStatus || "CHECKING",
+            futuresStatus: previous.futuresStatus || "CHECKING",
+            breadthStatus: previous.breadthStatus || "CHECKING",
+            signalStatus: previous.signalStatus || "WAIT • VALIDATION PENDING",
+            selectedContract: "--"
+          };
+        }
         candleCompleted++;
       };
 
@@ -845,6 +868,10 @@
       });
       if (!isCurrent()) return;
       const breadthMap = new Map(breadthStatuses.map(item => [item.index, item]));
+      applyValidationToProgressRows(progressRows, optionMap, futuresMap, breadthMap);
+      lastResults = progressRows;
+      render(progressRows, lastScanAt, "VALIDATION COMPLETE • BACKGROUND CANDLE FEEDS 6/60");
+
       // With primary validation snapshots collected, finish the 54 secondary
       // candle feeds. They cannot delay the start of Options/Futures/Breadth.
       const secondaryResults = await runPool(tasks.slice(INDEXES.length), CONCURRENCY, item => {
@@ -1110,6 +1137,7 @@
     getResults: () => lastResults, getLastScanAt: () => lastScanAt, getMode: () => scannerMode,
     analyzeCandles: biasFromCandles, isRegularCashSessionCandle, evaluateMultiTimeframeAlignment,
     makeUnavailableRows, countGatedSetups, formatCandleFailure,
+    applyValidationToProgressRows,
     isUpstoxRateLimited
   });
 })(typeof window !== "undefined" ? window : globalThis);
