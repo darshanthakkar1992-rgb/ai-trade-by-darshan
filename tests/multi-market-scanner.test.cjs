@@ -143,6 +143,8 @@ function makeFutureBars({ volumeEvery = 1, lastIndex = 32, includeUnfinished = f
 
 const denseFuture = globalThis.MultiIndexScanner.evaluateFutureVwap(makeFutureBars({ volumeEvery: 1 }), fixedNow);
 assert.equal(denseFuture.status, "READY");
+assert.equal(denseFuture.sessionCandleCount, 33);
+assert.equal(denseFuture.expectedBars, 33);
 assert.ok(denseFuture.positiveBars >= 17);
 assert.ok(denseFuture.futureClose > denseFuture.vwap);
 
@@ -163,11 +165,16 @@ relativeVolumeFixture = originalRelativeVolumeFixture;
 
 const sparseFuture = globalThis.MultiIndexScanner.evaluateFutureVwap(makeFutureBars({ volumeEvery: 3 }), fixedNow);
 assert.equal(sparseFuture.status, "FUTURES VOLUME NOT READY");
+assert.equal(sparseFuture.sessionCandleCount, 33);
+assert.equal(sparseFuture.positiveBars, 11);
+assert.equal(sparseFuture.minimumPositiveBars, 17);
 
 const zeroVolumeFuture = globalThis.MultiIndexScanner.evaluateFutureVwap(
   makeFutureBars().map(row => [...row.slice(0, 5), 0, row[6]]), fixedNow
 );
 assert.equal(zeroVolumeFuture.status, "FUTURES VOLUME NOT READY");
+assert.equal(zeroVolumeFuture.sessionCandleCount, 33);
+assert.equal(zeroVolumeFuture.positiveBars, 0);
 
 const staleFuture = globalThis.MultiIndexScanner.evaluateFutureVwap(makeFutureBars({ lastIndex: 29 }), fixedNow);
 assert.equal(staleFuture.status, "FUTURES DATA STALE");
@@ -185,6 +192,15 @@ assert.equal(
   globalThis.MultiIndexScanner.evaluateFutureVwap(priorSessionOnly, fixedNow).status,
   "FUTURES VOLUME NOT READY"
 );
+const priorSessionQuality = globalThis.MultiIndexScanner.evaluateFutureVwap(priorSessionOnly, fixedNow);
+assert.equal(priorSessionQuality.sessionCandleCount, 0);
+assert.equal(priorSessionQuality.positiveBars, 0);
+assert.match(
+  globalThis.MultiIndexScanner.formatFutureQualityStatus(priorSessionQuality, {
+    tradingSymbol: "BANKEX FUT", expiry: Date.parse("2026-12-29T00:00:00+05:30")
+  }),
+  /SESSION BARS 0\/33.*POSITIVE VOLUME BARS 0 \(MIN 17\).*CONTRACT BANKEX FUT.*EXP 29 Dec 2026/
+);
 
 const earlyFuturesNow = Date.parse("2026-12-18T09:43:00+05:30");
 const earlyFuturesBars = Array.from({ length: 6 }, (_, index) => {
@@ -198,7 +214,7 @@ assert.equal(earlyFutures.positiveBars, 5, "only five 5-minute bars are complete
 assert.equal(earlyFutures.minimumPositiveBars, 3, "early VWAP needs at least three completed current-session bars");
 assert.match(
   globalThis.MultiIndexScanner.formatFutureQualityStatus(earlyFutures),
-  /5\/3 CURRENT 5M VOLUME BARS/
+  /SESSION BARS 5\/5.*POSITIVE VOLUME BARS 5 \(MIN 3\)/
 );
 
 
@@ -217,7 +233,7 @@ test("completed option, futures and breadth validations remain visible during se
   ]);
   const futures = new Map([
     ["NIFTY", {
-      status: "FUTURES VOLUME NOT READY • 6/10 CURRENT 5M VOLUME BARS",
+      status: "FUTURES VOLUME NOT READY • SESSION BARS 6/10 • POSITIVE VOLUME BARS 6 (MIN 10)",
       dataResponseReceived: true
     }],
     ["BANKNIFTY", "BEARISH VWAP CONFIRM"],
@@ -230,7 +246,7 @@ test("completed option, futures and breadth validations remain visible during se
   ]);
   scanner.applyValidationToProgressRows(rows, options, futures, breadth);
   assert.equal(rows[0].optionStatus, "TWO EXPIRIES READY");
-  assert.match(rows[0].futuresStatus, /6\/10 CURRENT 5M VOLUME BARS/);
+  assert.match(rows[0].futuresStatus, /SESSION BARS 6\/10/);
   assert.equal(rows[0].futuresDataReceived, true);
   assert.equal(rows[1].futuresStatus, "BEARISH VWAP CONFIRM");
   assert.equal(rows[1].futuresDataReceived, false);
