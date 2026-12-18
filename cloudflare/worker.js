@@ -1329,11 +1329,16 @@ export default {
           constituents: mapped, quotes: quoteRows
         }, 200, headers);
       } catch (error) {
+        const rateLimited = upstreamRateLimitUntil > Date.now();
+        const retryAfterSeconds = rateLimited ? Math.max(1, rateLimitRetrySeconds()) : null;
         return json({
           ok: false, provider: "UPSTOX", index: indexId,
-          error: "BREADTH_DATA_NOT_READY",
-          details: String(error?.message || error).slice(0, 180)
-        }, 503, headers);
+          error: rateLimited ? "UPSTOX_RATE_LIMITED" : "BREADTH_DATA_NOT_READY",
+          details: String(error?.message || error).slice(0, 180),
+          rateLimited,
+          retryAfterSeconds
+        }, rateLimited ? 429 : 503,
+        rateLimited ? { ...headers, "Retry-After": String(retryAfterSeconds) } : headers);
       }
     }
 
@@ -1678,12 +1683,17 @@ export default {
         });
         const body = await upstream.json().catch(() => ({}));
         if (!upstream.ok || body?.status !== "success" || !Array.isArray(body?.data) || !body.data.length) {
+          const rateLimited = upstream.status === 429;
+          const retryAfterSeconds = rateLimited ? Math.max(1, rateLimitRetrySeconds()) : null;
           return json({
             ok: false, provider: "UPSTOX", index: indexId,
-            error: "OPTION_CHAIN_NOT_AVAILABLE_FOR_INDEX",
+            error: rateLimited ? "UPSTOX_RATE_LIMITED" : "OPTION_CHAIN_NOT_AVAILABLE_FOR_INDEX",
             upstreamStatus: upstream.status,
+            rateLimited,
+            retryAfterSeconds,
             details: body
-          }, upstream.ok ? 422 : upstream.status, headers);
+          }, upstream.ok ? 422 : upstream.status,
+          rateLimited ? { ...headers, "Retry-After": String(retryAfterSeconds) } : headers);
         }
         const optionLotSizes = new Map(rows
           .filter(item => item?.segment === target.exchange + "_FO" &&
@@ -1758,11 +1768,16 @@ export default {
           data
         }, 200, headers);
       } catch (error) {
+        const rateLimited = upstreamRateLimitUntil > Date.now();
+        const retryAfterSeconds = rateLimited ? Math.max(1, rateLimitRetrySeconds()) : null;
         return json({
           ok: false, provider: "UPSTOX", index: indexId,
-          error: "INDEX_OPTION_CHAIN_UNAVAILABLE",
-          details: String(error?.message || error).slice(0, 160)
-        }, 502, headers);
+          error: rateLimited ? "UPSTOX_RATE_LIMITED" : "INDEX_OPTION_CHAIN_UNAVAILABLE",
+          details: String(error?.message || error).slice(0, 160),
+          rateLimited,
+          retryAfterSeconds
+        }, rateLimited ? 429 : 502,
+        rateLimited ? { ...headers, "Retry-After": String(retryAfterSeconds) } : headers);
       }
     }
 
