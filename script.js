@@ -879,7 +879,7 @@ function updateLiveAnalysis() {
       $("ceStatus").textContent = bull ? label : "WAIT";
       $("peStatus").textContent = bull ? "WAIT" : label;
       $("mainEvent").textContent = "PAPER TRADE CLOSED • " + label;
-      $("mainMessage").textContent = (bull ? "BUY / CALL" : "SELL / PUT") + " • " + label;
+      $("mainMessage").textContent = (bull ? "BUY CE" : "BUY PE") + " • " + label;
       $("mainDetail").textContent = "Entry " + money(closedTrade.entry) +
         " • Exit " + money(exit.exitPrice) +
         " • Target " + money(closedTrade.target) +
@@ -890,7 +890,7 @@ function updateLiveAnalysis() {
         exit.reason === "STOP_LOSS" ? "SL HIT" :
         exit.reason === "EARLY_EXIT" ? "EARLY EXIT" : "PAPER EXIT";
       sendMarketNotification(exitAlert,
-        "NIFTY " + (bull ? "CALL" : "PUT") +
+        "NIFTY " + (bull ? "CE" : "PE") +
         " • Exit " + money(exit.exitPrice) + " • Paper only; no order.",
         "paper-exit-" + latest.timestamp);
       return;
