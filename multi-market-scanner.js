@@ -339,6 +339,7 @@
       latestTime: latest.time,
       positiveBars: positive.length,
       expectedBars,
+      minimumPositiveBars,
       density,
       volumeOK: true,
       volumeBaseline: relativeVolume.averageVolume,
@@ -940,9 +941,15 @@
         const display = makeLastCompleteLiveDisplay("UPSTOX RATE LIMITED • NEW SIGNALS PAUSED");
         render(display, lastCompleteLiveScanAt, label + " • LAST COMPLETE SNAPSHOT");
       } else {
-        lastResults = rows;
+        const safeRows = rows.map(row => ({
+          ...row,
+          signalStatus: "WAIT • UPSTOX RATE LIMITED • REFRESH INCOMPLETE",
+          selectedContract: "--",
+          optionAnalysis: null
+        }));
+        lastResults = safeRows;
         lastScanAt = new Date();
-        render(rows, lastScanAt, label);
+        render(safeRows, lastScanAt, label);
       }
       if (status) status.textContent = "UPSTOX RATE LIMITED • NO FURTHER FEEDS REQUESTED";
     };
