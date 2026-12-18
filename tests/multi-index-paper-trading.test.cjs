@@ -125,3 +125,28 @@ test("underlying early exit needs two consecutive completed five-minute reversal
   assert.equal(position.adverseBars, 2);
   assert.equal(position.pendingExitReason, "EARLY_EXIT");
 });
+
+
+test("delayed scanner refresh replays every unseen completed bar and cannot skip an earlier stop", () => {
+  const position = {
+    side: "BULLISH", underlyingEntry: 100, underlyingStopLoss: 90,
+    underlyingTarget: 115, adverseBars: 0,
+    entryTime: new Date(now - 60 * 60000).toISOString(),
+    lastUnderlyingCandleAt: new Date(now - 15 * 60000).toISOString()
+  };
+  const bars = Array.from({ length: 60 }, (_, i) => {
+    const close = 100 + i * 0.01;
+    return {
+      timestamp: new Date(now - (60 - i) * 5 * 60000).toISOString(),
+      open: close, high: close + 0.5, low: close - 0.5, close
+    };
+  });
+  const firstUnseen = bars.at(-2);
+  firstUnseen.low = 89;
+  const latest = bars.at(-1);
+  latest.open = 100; latest.high = 101; latest.low = 99; latest.close = 100.5;
+  const exited = updateUnderlyingState(position, { candles: bars }, now);
+  assert.equal(exited, true);
+  assert.equal(position.pendingExitReason, "UNDERLYING_STOP_LOSS");
+  assert.equal(position.lastUnderlyingCandleAt, firstUnseen.timestamp);
+});
