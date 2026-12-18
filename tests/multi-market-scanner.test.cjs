@@ -617,4 +617,6 @@ test("scanner requests and displays raw BANKEX 5-minute session diagnostics with
   }
   assert.match(scannerSource, /BANKEX RAW 5M/);
   assert.match(scannerSource, /bankexDiagnostic \? " • " \+ bankexDiagnostic/);
+  assert.match(scannerSource, /item\.futuresDiagnostics = typeof futuresData\.diagnosticsText === "string"/,
+    "raw diagnostics must be copied to the final 60-row scan result before rendering");
 });
