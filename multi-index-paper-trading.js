@@ -330,7 +330,7 @@
         addCell(row, item.index);
         addCell(row, "BUY " + item.optionType + " • " + item.interval + "m");
         addCell(row, item.symbol || (item.strikePrice + " " + item.optionType));
-        addCell(row, money(item.entryPremium) + " → " + money(item.lastBid));
+        addCell(row, money(item.entryPremium));
         addCell(row, money(item.targetPremium));
         addCell(row, money(item.stopLossPremium));
         addCell(row, money(item.lastBid));
