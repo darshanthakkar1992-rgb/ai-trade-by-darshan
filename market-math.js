@@ -112,7 +112,7 @@
       ? Math.max(minimumHistory, options.maximumHistoricalSessions) : 5;
     const maximumAgeMs = Number.isFinite(options.maximumAgeMs)
       ? Math.max(5 * 60000, options.maximumAgeMs) : 10 * 60000;
-    const sessionEndMinute = [930, 945].includes(Number(options.sessionEndMinute))
+    const sessionEndMinute = [930, 940, 945].includes(Number(options.sessionEndMinute))
       ? Number(options.sessionEndMinute) : 945;
     const formatter = new Intl.DateTimeFormat("en-GB", {
       timeZone: "Asia/Kolkata", weekday: "short", year: "numeric",
