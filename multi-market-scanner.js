@@ -473,6 +473,21 @@
     }
     const contractName = String(contract?.tradingSymbol || contract?.instrumentKey || "").trim();
     if (contractName) details.push("CONTRACT " + contractName);
+    const feed = contract?.candleDiagnostics;
+    if (feed && Number.isFinite(feed.historicalCount) &&
+        Number.isFinite(feed.intradayCount) && Number.isFinite(feed.completedTodayCount)) {
+      details.push("API HIST " + feed.historicalCount + " • INTRA " + feed.intradayCount +
+        " • TODAY " + feed.completedTodayCount);
+      const lastApiCandle = feed.latestMergedAt || feed.latestIntradayAt || feed.latestHistoricalAt;
+      if (lastApiCandle) {
+        const lastApiTime = Date.parse(lastApiCandle);
+        if (Number.isFinite(lastApiTime)) details.push("LATEST API " +
+          new Date(lastApiTime).toLocaleString("en-IN", {
+            timeZone: "Asia/Kolkata", day: "2-digit", month: "short",
+            hour: "2-digit", minute: "2-digit"
+          }));
+      }
+    }
     const rawExpiry = contract?.expiry;
     const numericExpiry = Number(rawExpiry);
     const expiryTime = Number.isFinite(numericExpiry) && numericExpiry > 0
