@@ -419,10 +419,14 @@
       marketStatusCache[exchange] = result;
       return result;
     } catch (error) {
-      return {
+      const failed = {
         exchange, open: false, marketStatus: "UNKNOWN",
         receivedAt: now, error: String(error?.message || error).slice(0, 100)
       };
+      // Cache an unverified status briefly and fail closed instead of polling
+      // the same unavailable exchange endpoint on every quote-monitor tick.
+      marketStatusCache[exchange] = failed;
+      return failed;
     }
   }
 
@@ -618,6 +622,7 @@
 
   function start() {
     started = true;
+    lastStatus = "LIVE PAPER MONITOR STARTING";
     if (timer) root.clearInterval(timer);
     timer = root.setInterval(refreshQuotes, REFRESH_MS);
     refreshQuotes();
@@ -626,6 +631,7 @@
 
   function stop() {
     started = false;
+    lastStatus = "LIVE PAPER MONITOR PAUSED • DEMO MODE";
     if (timer) root.clearInterval(timer);
     timer = null;
     pending.clear();
