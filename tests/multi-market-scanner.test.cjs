@@ -607,3 +607,16 @@ test("live dashboard automatically recovers its feed after returning from a back
   assert.match(recovery, /socket\.close\(4000, "BACKGROUND_TAB_RESUME"\)/);
   assert.match(recovery, /await Promise\.all\(\[[\s\S]*?refreshAllIndexLiveQuotes\(\)[\s\S]*?refreshLiveCandles\(\)/);
 });
+
+
+test("scanner requests and displays raw BANKEX 5-minute session diagnostics without changing other index feeds", () => {
+  assert.match(scannerSource, /if \(index === "BANKEX"\) query\.set\("diagnostics", "1"\)/);
+  assert.match(scannerSource, /function formatRawSessionDiagnostics\(diagnostics\)/);
+  for (const source of ["historicalSession", "intradaySession", "mergedSession", "missingTimestamps", "zeroVolumeTimestamps"]) {
+    assert.ok(scannerSource.includes(source), "scanner diagnostics should consume " + source);
+  }
+  assert.match(scannerSource, /BANKEX RAW 5M/);
+  assert.match(scannerSource, /bankexDiagnostic \? " • " \+ bankexDiagnostic/);
+  assert.match(scannerSource, /item\.futuresDiagnostics = typeof futuresData\.diagnosticsText === "string"/,
+    "raw diagnostics must be copied to the final 60-row scan result before rendering");
+});

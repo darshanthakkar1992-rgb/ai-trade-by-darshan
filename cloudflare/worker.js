@@ -1598,6 +1598,61 @@ export default {
           latestIntradayAt: latestCandleAt(intradayCandles),
           latestMergedAt: latestCandleAt(candles)
         };
+
+        // Opt-in raw feed diagnostics for BANKEX 5-minute candles. Keep the
+        // normal six-index response lean; this exposes source-level timestamps
+        // and volumes only when the scanner explicitly requests diagnostics.
+        let sessionDiagnostics = null;
+        if (indexId === "BANKEX" && Number(interval) === 5 &&
+            url.searchParams.get("diagnostics") === "1") {
+          const isCompletedSessionCandle = candle => {
+            const time = Date.parse(candle?.[0]);
+            return Number.isFinite(time) && time >= sessionStart && time < sessionEnd &&
+              time + intervalMs <= sessionEnd && time + intervalMs <= fetchedAt;
+          };
+          const toSessionRows = rows => rows.filter(isCompletedSessionCandle)
+            .map(candle => ({
+              timestamp: String(candle[0]),
+              volume: Number(candle[5])
+            }))
+            .sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
+
+          const historicalSession = toSessionRows(historicalCandles);
+          const intradaySession = toSessionRows(intradayCandles);
+          const sourceByTimestamp = new Map(
+            historicalSession.map(row => [row.timestamp, "HISTORICAL"])
+          );
+          for (const row of intradaySession) sourceByTimestamp.set(row.timestamp, "INTRADAY");
+
+          const mergedSession = toSessionRows(candles).map(row => ({
+            ...row,
+            source: sourceByTimestamp.get(row.timestamp) || "UNKNOWN"
+          }));
+          const expectedTimestamps = [];
+          for (let time = sessionStart;
+               time + intervalMs <= sessionEnd && time + intervalMs <= fetchedAt;
+               time += intervalMs) {
+            expectedTimestamps.push(new Date(time).toISOString());
+          }
+          const mergedTimes = new Set(mergedSession.map(row => Date.parse(row.timestamp)));
+          const missingTimestamps = expectedTimestamps.filter(timestamp =>
+            !mergedTimes.has(Date.parse(timestamp))
+          );
+          const zeroVolumeTimestamps = mergedSession
+            .filter(row => row.volume === 0)
+            .map(row => row.timestamp);
+
+          sessionDiagnostics = {
+            interval: 5,
+            expectedCount: expectedTimestamps.length,
+            historicalSession,
+            intradaySession,
+            mergedSession,
+            missingTimestamps,
+            zeroVolumeTimestamps
+          };
+        }
+
         let previousTime = -Infinity;
         for (const candle of candles) {
           const time = Date.parse(candle[0]);
@@ -1612,6 +1667,7 @@ export default {
           instrumentKey: future.instrument_key, tradingSymbol: future.trading_symbol, expiry: future.expiry,
           interval: Number(interval), sessionEndMinute, receivedAt: new Date(fetchedAt).toISOString(),
           candleDiagnostics,
+          ...(sessionDiagnostics ? { sessionDiagnostics } : {}),
           data: { status: "success", data: { candles } } }, 200, headers);
       } catch (error) {
         const rateLimited = upstreamRateLimitUntil > Date.now();
