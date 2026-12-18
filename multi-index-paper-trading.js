@@ -416,7 +416,6 @@
       if (!endpoint) throw new Error("CLOUDFLARE_WORKER_API_URL_UNAVAILABLE");
       const response = await root.fetch(endpoint, liveFetchOptions(12000));
       const payload = await response.json().catch(() => ({}));
-      if (!started || requestLifecycle !== lifecycleVersion) return;
       if (!response.ok || payload?.ok !== true || payload.provider !== "UPSTOX" ||
           payload.exchange !== exchange || typeof payload.open !== "boolean" ||
           !["NORMAL_OPEN", "NORMAL_CLOSE", "PRE_OPEN_START", "PRE_OPEN_END",
@@ -504,7 +503,9 @@
       const endpoint = apiUrl("/api/index-option-quotes?" + query.toString());
       if (!endpoint) throw new Error("CLOUDFLARE_WORKER_API_URL_UNAVAILABLE");
       const response = await root.fetch(endpoint, liveFetchOptions(15000));
+      if (!started || requestLifecycle !== lifecycleVersion) return;
       const payload = await response.json().catch(() => ({}));
+      if (!started || requestLifecycle !== lifecycleVersion) return;
       if (!response.ok || payload?.ok !== true || payload.provider !== "UPSTOX" ||
           !payload.quotes || typeof payload.quotes !== "object") {
         if (response.status === 429 || payload?.error === "UPSTOX_RATE_LIMITED") {
