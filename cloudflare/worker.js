@@ -1462,11 +1462,16 @@ export default {
           data: { status: "success", data: { candles } }
         }, 200, headers);
       } catch (error) {
+        const rateLimited = upstreamRateLimitUntil > Date.now();
+        const retryAfterSeconds = rateLimited ? Math.max(1, rateLimitRetrySeconds()) : null;
         return json({
           ok: false, provider: "UPSTOX", index: indexId,
-          error: "INDEX_CANDLE_DATA_UNAVAILABLE",
-          details: String(error?.message || error).slice(0, 160)
-        }, 502, headers);
+          error: rateLimited ? "UPSTOX_RATE_LIMITED" : "INDEX_CANDLE_DATA_UNAVAILABLE",
+          details: String(error?.message || error).slice(0, 160),
+          rateLimited,
+          retryAfterSeconds
+        }, rateLimited ? 429 : 502,
+        rateLimited ? { ...headers, "Retry-After": String(retryAfterSeconds) } : headers);
       }
     }
 
@@ -1581,7 +1586,16 @@ export default {
           interval: Number(interval), receivedAt: new Date().toISOString(),
           data: { status: "success", data: { candles } } }, 200, headers);
       } catch (error) {
-        return json({ ok: false, provider: "UPSTOX", index: indexId, error: "INDEX_FUTURES_DATA_UNAVAILABLE", details: String(error?.message || error).slice(0, 160) }, 502, headers);
+        const rateLimited = upstreamRateLimitUntil > Date.now();
+        const retryAfterSeconds = rateLimited ? Math.max(1, rateLimitRetrySeconds()) : null;
+        return json({
+          ok: false, provider: "UPSTOX", index: indexId,
+          error: rateLimited ? "UPSTOX_RATE_LIMITED" : "INDEX_FUTURES_DATA_UNAVAILABLE",
+          details: String(error?.message || error).slice(0, 160),
+          rateLimited,
+          retryAfterSeconds
+        }, rateLimited ? 429 : 502,
+        rateLimited ? { ...headers, "Retry-After": String(retryAfterSeconds) } : headers);
       }
     }
 
