@@ -163,6 +163,18 @@ assert.match(
 );
 relativeVolumeFixture = originalRelativeVolumeFixture;
 
+
+const feedDiagnosticStatus = globalThis.MultiIndexScanner.formatFutureQualityStatus(
+  { status: "FUTURES VOLUME NOT READY", sessionCandleCount: 0, expectedBars: 58,
+    positiveBars: 0, minimumPositiveBars: 29, reason: "NO_COMPLETED_CURRENT_SESSION_FUTURES_CANDLE" },
+  { tradingSymbol: "BANKEX FUT 31 DEC 26", instrumentKey: "BSE_FO|12345",
+    candleDiagnostics: { historicalCount: 64, intradayCount: 0, mergedCount: 64,
+      completedTodayCount: 0, latestHistoricalAt: "2026-12-17T15:25:00+05:30",
+      latestIntradayAt: null, latestMergedAt: "2026-12-17T15:25:00+05:30" } }
+);
+assert.match(feedDiagnosticStatus, /API HIST 64 • INTRA 0 • TODAY 0/);
+assert.match(feedDiagnosticStatus, /LATEST API 17 Dec, 03:25 pm/i);
+
 const sparseFuture = globalThis.MultiIndexScanner.evaluateFutureVwap(makeFutureBars({ volumeEvery: 3 }), fixedNow);
 assert.equal(sparseFuture.status, "FUTURES VOLUME NOT READY");
 assert.equal(sparseFuture.sessionCandleCount, 33);
