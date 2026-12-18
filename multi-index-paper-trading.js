@@ -201,42 +201,54 @@
 
   function updateUnderlyingState(position, fiveMinuteRow, now = Date.now()) {
     const bars = Array.isArray(fiveMinuteRow?.candles) ? fiveMinuteRow.candles : [];
-    const completed = bars.filter(bar => {
-      const stamp = Date.parse(bar?.timestamp || "");
-      return Number.isFinite(stamp) && stamp + 5 * 60000 <= now &&
-        [bar.open, bar.high, bar.low, bar.close].every(value => Number.isFinite(Number(value)) && Number(value) > 0);
-    });
-    const candle = completed.at(-1);
-    if (!candle) return false;
-    const stamp = Date.parse(candle.timestamp);
+    const completed = bars.map(bar => ({
+      ...bar,
+      _stamp: Date.parse(bar?.timestamp || "")
+    })).filter(bar =>
+      Number.isFinite(bar._stamp) && bar._stamp + 5 * 60000 <= now &&
+      [bar.open, bar.high, bar.low, bar.close].every(value => Number.isFinite(Number(value)) && Number(value) > 0) &&
+      Number(bar.high) >= Math.max(Number(bar.open), Number(bar.close)) &&
+      Number(bar.low) <= Math.min(Number(bar.open), Number(bar.close)) &&
+      Number(bar.high) >= Number(bar.low)
+    ).sort((a, b) => a._stamp - b._stamp);
+    if (!completed.length) return false;
+
     const priorStamp = Date.parse(position.lastUnderlyingCandleAt || "");
     const entryStamp = Date.parse(position.entryTime || "");
-    if (!Number.isFinite(stamp) || stamp <= (Number.isFinite(priorStamp) ? priorStamp : -Infinity) ||
-        stamp + 5 * 60000 <= (Number.isFinite(entryStamp) ? entryStamp : 0)) return false;
+    const lastSeen = Number.isFinite(priorStamp) ? priorStamp : -Infinity;
+    const enteredAt = Number.isFinite(entryStamp) ? entryStamp : 0;
+    const nextBars = completed.filter(bar =>
+      bar._stamp > lastSeen && bar._stamp + 5 * 60000 > enteredAt
+    );
 
-    const closes = completed.map(bar => Number(bar.close));
-    const indicators = {
-      e9: math?.ema?.(closes, 9),
-      e20: math?.ema?.(closes, 20),
-      rsi: math?.rsi?.(closes, 14),
-      macd: math?.macd?.(closes)
-    };
-    const outcome = math?.evaluatePaperExit?.({
-      side: position.side,
-      entry: position.underlyingEntry,
-      target: position.underlyingTarget,
-      stopLoss: position.underlyingStopLoss,
-      adverseBars: Number(position.adverseBars) || 0
-    }, candle, indicators);
-    position.lastUnderlyingCandleAt = candle.timestamp;
-    if (outcome && Number.isFinite(Number(outcome.adverseBars))) {
-      position.adverseBars = Number(outcome.adverseBars);
-    }
-    if (outcome?.action === "EXIT") {
-      position.pendingExitReason = outcome.reason === "EARLY_EXIT"
-        ? "EARLY_EXIT" : "UNDERLYING_" + outcome.reason;
-      position.status = "UNDERLYING EXIT • WAITING FOR FRESH OPTION BID";
-      return true;
+    // Replay every newly completed five-minute bar in order. A delayed scanner
+    // refresh must not skip an earlier stop, target or reversal candle.
+    for (const candle of nextBars) {
+      const historyThroughCandle = completed.filter(bar => bar._stamp <= candle._stamp);
+      const closes = historyThroughCandle.map(bar => Number(bar.close));
+      const indicators = {
+        e9: math?.ema?.(closes, 9),
+        e20: math?.ema?.(closes, 20),
+        rsi: math?.rsi?.(closes, 14),
+        macd: math?.macd?.(closes)
+      };
+      const outcome = math?.evaluatePaperExit?.({
+        side: position.side,
+        entry: position.underlyingEntry,
+        target: position.underlyingTarget,
+        stopLoss: position.underlyingStopLoss,
+        adverseBars: Number(position.adverseBars) || 0
+      }, candle, indicators);
+      position.lastUnderlyingCandleAt = candle.timestamp;
+      if (outcome && Number.isFinite(Number(outcome.adverseBars))) {
+        position.adverseBars = Number(outcome.adverseBars);
+      }
+      if (outcome?.action === "EXIT") {
+        position.pendingExitReason = outcome.reason === "EARLY_EXIT"
+          ? "EARLY_EXIT" : "UNDERLYING_" + outcome.reason;
+        position.status = "UNDERLYING EXIT • WAITING FOR FRESH OPTION BID";
+        return true;
+      }
     }
     return false;
   }
