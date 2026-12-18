@@ -1367,6 +1367,8 @@
         item.optionStatus = optionData.status;
         item.futuresStatus = futuresData.status || "FUTURES DATA NOT READY";
         item.futuresDataReceived = futuresData.dataResponseReceived === true;
+        item.futuresDiagnostics = typeof futuresData.diagnosticsText === "string"
+          ? futuresData.diagnosticsText : null;
         item.breadthStatus = breadthData.valid ? breadthData.status : "BREADTH NOT READY • " + breadthData.reason;
         item.signalStatus = "WAIT • VALIDATION PENDING";
         item.selectedContract = "--";
