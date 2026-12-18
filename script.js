@@ -2202,6 +2202,13 @@ function marketExchangeForIndex(index = indexName) {
   return ["SENSEX", "BANKEX"].includes(String(index).toUpperCase()) ? "BSE" : "NSE";
 }
 
+// The static app is hosted on GitHub Pages; all authenticated market
+// API requests must target the private Cloudflare Worker origin.
+window.AITradeApiUrl = path => {
+  const normalized = String(path || "").replace(/^\\/+/, "");
+  return new URL(normalized, LIVE_API.replace(/\\/?$/, "/")).href;
+};
+
 function hasFreshUpstoxMarketStatus(now = Date.now()) {
   return Boolean(upstoxMarketStatus &&
     upstoxMarketExchange === marketExchangeForIndex() &&
