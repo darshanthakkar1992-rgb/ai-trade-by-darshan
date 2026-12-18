@@ -349,7 +349,7 @@
     const isExpiryDay = Number.isFinite(expiryTime) && expiryTime > 0 &&
       dateFormatter.format(new Date(expiryTime)) === today;
     const suppliedSessionEndMinute = Number(options.sessionEndMinute);
-    const sessionEndMinute = [930, 940, 945].includes(suppliedSessionEndMinute)
+    const sessionEndMinute = [930, 945].includes(suppliedSessionEndMinute)
       ? suppliedSessionEndMinute : (isExpiryDay ? 930 : 945);
     const sessionEndHour = String(Math.floor(sessionEndMinute / 60)).padStart(2, "0");
     const sessionEndClockMinute = String(sessionEndMinute % 60).padStart(2, "0");

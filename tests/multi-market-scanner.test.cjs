@@ -166,13 +166,13 @@ assert.equal(finalExpirySession.expectedBars, 75,
 assert.equal(finalExpirySession.sessionCandleCount, 75);
 
 const finalBseSession = globalThis.MultiIndexScanner.evaluateFutureVwap(
-  makeFutureBars({ lastIndex: 76 }), Date.parse("2026-12-16T15:47:00+05:30"),
-  { sessionEndMinute: 940 }
+  makeFutureBars({ lastIndex: 77 }), Date.parse("2026-12-16T15:47:00+05:30"),
+  { sessionEndMinute: 945 }
 );
 assert.equal(finalBseSession.status, "READY");
-assert.equal(finalBseSession.expectedBars, 77,
-  "BSE index futures continuous trading ends at 15:40, giving 77 completed 5-minute slots");
-assert.equal(finalBseSession.sessionCandleCount, 77);
+assert.equal(finalBseSession.expectedBars, 78,
+  "BSE index futures use the 15:45 regular close from 7 Dec 2026, giving 78 completed 5-minute slots");
+assert.equal(finalBseSession.sessionCandleCount, 78);
 
 const originalRelativeVolumeFixture = relativeVolumeFixture;
 relativeVolumeFixture = {
