@@ -1,0 +1,543 @@
+"use strict";
+
+(function (root) {
+  const INDEXES = ["NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "SENSEX", "BANKEX"];
+  const STORAGE_KEY = "ai-trade-by-darshan-multi-index-paper-v1";
+  const QUOTE_MAX_AGE_MS = 15000;
+  const SPOT_MAX_AGE_MS = 15000;
+  const REFRESH_MS = 12000;
+  const MAX_PENDING_AGE_MS = 45000;
+  const PREMIUM_STOP_PCT = 20;
+  const TARGET_R = 1.5;
+  const math = root.MarketMath || (typeof require === "function" ? require("./market-math.js") : null);
+
+  const state = { positions: {}, history: [], lastEntryByIndex: {} };
+  const pending = new Map();
+  let started = false;
+  let timer = null;
+  let quoteInFlight = false;
+  let lastStatus = "WAIT • NO ACTIVE PAPER POSITIONS";
+  let lastQuoteAt = null;
+
+  function istDate(value = Date.now()) {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit"
+    }).format(new Date(value));
+  }
+
+  function finite(value) {
+    const n = Number(value);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  function quoteTimestamp(quote) {
+    const raw = quote?.timestamp;
+    const value = typeof raw === "number" ? raw : Date.parse(String(raw || ""));
+    return Number.isFinite(value) ? value : null;
+  }
+
+  function isFreshQuote(quote, now = Date.now(), maxAgeMs = QUOTE_MAX_AGE_MS) {
+    const stamp = quoteTimestamp(quote);
+    return stamp != null && now - stamp >= -30000 && now - stamp <= maxAgeMs;
+  }
+
+  function getSpotSnapshot(index) {
+    try {
+      return typeof root.AITradeGetIndexPrice === "function"
+        ? root.AITradeGetIndexPrice(index) : null;
+    } catch (_) { return null; }
+  }
+
+  function isMarketOpen() {
+    try {
+      return typeof root.AITradeMarketIsOpen === "function" &&
+        root.AITradeMarketIsOpen() === true;
+    } catch (_) { return false; }
+  }
+
+  function loadState() {
+    try {
+      const raw = root.localStorage?.getItem(STORAGE_KEY);
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      const positions = {};
+      for (const position of Array.isArray(saved.positions) ? saved.positions : []) {
+        if (INDEXES.includes(position?.index) &&
+            typeof position.instrumentKey === "string" &&
+            Number.isFinite(Number(position.entryPremium)) &&
+            Number.isFinite(Number(position.targetPremium)) &&
+            Number.isFinite(Number(position.stopLossPremium))) {
+          positions[position.index] = position;
+        }
+      }
+      state.positions = positions;
+      state.history = Array.isArray(saved.history)
+        ? saved.history.filter(item => item && INDEXES.includes(item.index) &&
+          Number.isFinite(Number(item.entryPremium)) && Number.isFinite(Number(item.exitPremium)) &&
+          typeof item.exitTime === "string").slice(-500) : [];
+      state.lastEntryByIndex = saved.lastEntryByIndex && typeof saved.lastEntryByIndex === "object"
+        ? saved.lastEntryByIndex : {};
+    } catch (_) {
+      state.positions = {};
+      state.history = [];
+      state.lastEntryByIndex = {};
+    }
+  }
+
+  function persist() {
+    try {
+      root.localStorage?.setItem(STORAGE_KEY, JSON.stringify({
+        positions: Object.values(state.positions),
+        history: state.history.slice(-500),
+        lastEntryByIndex: state.lastEntryByIndex
+      }));
+    } catch (_) {}
+  }
+
+  function candidateKey(row) {
+    const contract = row?.optionAnalysis?.contract || {};
+    return [row?.index, row?.interval, row?.lastCandleAt, contract.instrumentKey].join("|");
+  }
+
+  function buildPosition(candidate, quote, spotSnapshot, now = Date.now()) {
+    const index = String(candidate?.index || "").toUpperCase();
+    const analysis = candidate?.optionAnalysis;
+    const contract = analysis?.contract || {};
+    const plan = analysis?.underlyingPlan || {};
+    const signal = candidate?.signalStatus;
+    const expectedType = signal === "BUY CE" ? "CE" : signal === "BUY PE" ? "PE" : null;
+    const side = expectedType === "CE" ? "BULLISH" : expectedType === "PE" ? "BEARISH" : null;
+    if (!INDEXES.includes(index) || !side || analysis?.action !== "PRELIMINARY_CANDIDATE" ||
+        analysis?.side !== side || analysis?.optionType !== expectedType ||
+        contract.optionType !== expectedType ||
+        !contract.instrumentKey || quote?.instrumentKey !== contract.instrumentKey ||
+        quote?.index !== index) {
+      return { available: false, reason: "CANDIDATE_OR_CONTRACT_IDENTITY_INVALID" };
+    }
+
+    const interval = Number(candidate.interval);
+    const candleAt = Date.parse(candidate.lastCandleAt || "");
+    const candleAgeLimit = Math.max(10, interval * 2) * 60000;
+    if (!Number.isFinite(interval) || !Number.isFinite(candleAt) ||
+        now - candleAt < -30000 || now - candleAt > candleAgeLimit) {
+      return { available: false, transient: false, reason: "SIGNAL_CANDLE_TOO_OLD" };
+    }
+
+    if (!isFreshQuote(quote, now)) {
+      return { available: false, transient: true, reason: "FRESH_OPTION_QUOTE_PENDING" };
+    }
+    const bid = finite(quote.bidPrice), ask = finite(quote.askPrice);
+    const bidQty = finite(quote.bidQty), askQty = finite(quote.askQty);
+    const volume = finite(quote.volume), oi = finite(quote.oi);
+    const ltp = finite(quote.lastPrice);
+    const lotSize = Number(contract.lotSize);
+    if (![bid, ask, bidQty, askQty, volume, oi, ltp].every(Number.isFinite) ||
+        bid <= 0 || ask < bid || ask <= 0 || bidQty <= 0 || askQty <= 0 ||
+        volume <= 0 || oi <= 0 || ltp <= 0 ||
+        !Number.isInteger(lotSize) || lotSize <= 0) {
+      return { available: false, transient: true, reason: "LIVE_OPTION_DEPTH_OR_LOT_SIZE_NOT_READY" };
+    }
+    const spreadPct = ((ask - bid) / ((ask + bid) / 2)) * 100;
+    if (!Number.isFinite(spreadPct) || spreadPct > 3) {
+      return { available: false, transient: false, reason: "LIVE_OPTION_SPREAD_EXCEEDS_3_PERCENT" };
+    }
+
+    const spot = finite(spotSnapshot?.price);
+    const spotAt = finite(spotSnapshot?.receivedAt);
+    if (spot == null || spot <= 0 || spotAt == null ||
+        now - spotAt < -30000 || now - spotAt > SPOT_MAX_AGE_MS) {
+      return { available: false, transient: true, reason: "FRESH_UNDERLYING_QUOTE_PENDING" };
+    }
+    const underlyingEntry = finite(plan.entry);
+    const underlyingStopLoss = finite(plan.stopLoss);
+    const underlyingTarget = finite(plan.target);
+    const riskPct = finite(plan.riskPct);
+    const rewardRisk = finite(plan.rewardRisk);
+    if (![underlyingEntry, underlyingStopLoss, underlyingTarget, riskPct, rewardRisk].every(Number.isFinite) ||
+        riskPct <= 0 || riskPct > 1 || rewardRisk < 1.5 ||
+        (side === "BULLISH"
+          ? !(underlyingStopLoss < underlyingEntry && underlyingTarget > underlyingEntry)
+          : !(underlyingStopLoss > underlyingEntry && underlyingTarget < underlyingEntry))) {
+      return { available: false, transient: false, reason: "UNDERLYING_RISK_PLAN_INVALID" };
+    }
+    const spotGapPct = Math.abs(underlyingEntry - spot) / spot * 100;
+    if (!Number.isFinite(spotGapPct) || spotGapPct > 0.5) {
+      return { available: false, transient: false, reason: "LIVE_SPOT_MOVED_MORE_THAN_0_5_PERCENT" };
+    }
+
+    const entryPremium = ask;
+    const premiumRisk = entryPremium * PREMIUM_STOP_PCT / 100;
+    const targetPremium = entryPremium + premiumRisk * TARGET_R;
+    const stopLossPremium = entryPremium - premiumRisk;
+    if (![targetPremium, stopLossPremium].every(Number.isFinite) || stopLossPremium <= 0) {
+      return { available: false, transient: false, reason: "PREMIUM_RISK_PLAN_INVALID" };
+    }
+    return {
+      available: true,
+      position: {
+        index, interval, side, optionType: expectedType,
+        instrumentKey: contract.instrumentKey,
+        symbol: quote.symbol || contract.symbol || (index + " " + contract.strikePrice + " " + expectedType),
+        strikePrice: Number(contract.strikePrice),
+        expiry: String(contract.expiry || quote.expiry || ""),
+        lotSize,
+        entryTime: new Date(now).toISOString(),
+        sessionDate: istDate(now),
+        signalCandleAt: candidate.lastCandleAt,
+        candidateKey: candidateKey(candidate),
+        entryPremium, targetPremium, stopLossPremium,
+        lastBid: bid, lastAsk: ask, lastLtp: ltp,
+        lastQuoteAt: quote.timestamp,
+        quoteStatus: "LIVE BID • ASK VERIFIED",
+        underlyingEntry, underlyingStopLoss, underlyingTarget,
+        underlyingRiskPct: riskPct, underlyingRewardRisk: rewardRisk,
+        adverseBars: 0,
+        lastUnderlyingCandleAt: candidate.fiveMinuteCandleAt || null,
+        pendingExitReason: null,
+        status: "PAPER MONITORING"
+      }
+    };
+  }
+
+  function updateUnderlyingState(position, fiveMinuteRow, now = Date.now()) {
+    const bars = Array.isArray(fiveMinuteRow?.candles) ? fiveMinuteRow.candles : [];
+    const completed = bars.filter(bar => {
+      const stamp = Date.parse(bar?.timestamp || "");
+      return Number.isFinite(stamp) && stamp + 5 * 60000 <= now &&
+        [bar.open, bar.high, bar.low, bar.close].every(value => Number.isFinite(Number(value)) && Number(value) > 0);
+    });
+    const candle = completed.at(-1);
+    if (!candle) return false;
+    const stamp = Date.parse(candle.timestamp);
+    const priorStamp = Date.parse(position.lastUnderlyingCandleAt || "");
+    const entryStamp = Date.parse(position.entryTime || "");
+    if (!Number.isFinite(stamp) || stamp <= (Number.isFinite(priorStamp) ? priorStamp : -Infinity) ||
+        stamp + 5 * 60000 <= (Number.isFinite(entryStamp) ? entryStamp : 0)) return false;
+
+    const closes = completed.map(bar => Number(bar.close));
+    const indicators = {
+      e9: math?.ema?.(closes, 9),
+      e20: math?.ema?.(closes, 20),
+      rsi: math?.rsi?.(closes, 14),
+      macd: math?.macd?.(closes)
+    };
+    const outcome = math?.evaluatePaperExit?.({
+      side: position.side,
+      entry: position.underlyingEntry,
+      target: position.underlyingTarget,
+      stopLoss: position.underlyingStopLoss,
+      adverseBars: Number(position.adverseBars) || 0
+    }, candle, indicators);
+    position.lastUnderlyingCandleAt = candle.timestamp;
+    if (outcome && Number.isFinite(Number(outcome.adverseBars))) {
+      position.adverseBars = Number(outcome.adverseBars);
+    }
+    if (outcome?.action === "EXIT") {
+      position.pendingExitReason = outcome.reason === "EARLY_EXIT"
+        ? "EARLY_EXIT" : "UNDERLYING_" + outcome.reason;
+      position.status = "UNDERLYING EXIT • WAITING FOR FRESH OPTION BID";
+      return true;
+    }
+    return false;
+  }
+
+  function closePosition(position, quote, reason, now = Date.now()) {
+    const exitPremium = finite(quote?.bidPrice);
+    if (exitPremium == null || exitPremium <= 0 || !isFreshQuote(quote, now) ||
+        finite(quote?.bidQty) == null || Number(quote.bidQty) <= 0) return false;
+    const points = exitPremium - Number(position.entryPremium);
+    const pnl = math?.calculateOptionLotPnl?.(position.entryPremium, exitPremium, position.lotSize, 1);
+    state.history.push({
+      index: position.index, side: position.side, optionType: position.optionType,
+      symbol: position.symbol, strikePrice: position.strikePrice, expiry: position.expiry,
+      lotSize: position.lotSize, entryPremium: position.entryPremium,
+      exitPremium, points, grossPnl: pnl?.available ? pnl.grossPnl : null,
+      reason, entryTime: position.entryTime, exitTime: new Date(now).toISOString()
+    });
+    state.history = state.history.slice(-500);
+    delete state.positions[position.index];
+    persist();
+    return true;
+  }
+
+  function addCell(row, value) {
+    const cell = root.document.createElement("td");
+    cell.textContent = value == null ? "--" : String(value);
+    cell.style.padding = "7px 5px";
+    cell.style.borderTop = "1px solid #294563";
+    row.appendChild(cell);
+  }
+
+  function money(value) {
+    const n = Number(value);
+    return Number.isFinite(n) ? n.toLocaleString("en-IN", {
+      minimumFractionDigits: 2, maximumFractionDigits: 2
+    }) : "--";
+  }
+
+  function emptyRow(body, columns, message) {
+    const row = root.document.createElement("tr");
+    const cell = root.document.createElement("td");
+    cell.colSpan = columns;
+    cell.textContent = message;
+    cell.style.textAlign = "center";
+    cell.style.padding = "12px";
+    row.appendChild(cell);
+    body.appendChild(row);
+  }
+
+  function render() {
+    if (!root.document) return;
+    const openBody = root.document.getElementById("multiIndexPaperOpenRows");
+    const historyBody = root.document.getElementById("multiIndexPaperHistoryRows");
+    const statusNode = root.document.getElementById("multiIndexPaperStatus");
+    const openNode = root.document.getElementById("multiIndexPaperOpenCount");
+    const closedNode = root.document.getElementById("multiIndexPaperClosedCount");
+    const winNode = root.document.getElementById("multiIndexPaperWinRate");
+    const pnlNode = root.document.getElementById("multiIndexPaperNetPnl");
+    const positions = Object.values(state.positions);
+    if (statusNode) statusNode.textContent = lastStatus;
+    if (openNode) openNode.textContent = String(positions.length);
+    if (closedNode) closedNode.textContent = String(state.history.length);
+    const wins = state.history.filter(item => Number(item.points) > 0).length;
+    if (winNode) winNode.textContent = state.history.length
+      ? (wins / state.history.length * 100).toFixed(1) + "%" : "--";
+    const totalPnl = state.history.reduce((sum, item) =>
+      sum + (Number.isFinite(Number(item.grossPnl)) ? Number(item.grossPnl) : 0), 0);
+    if (pnlNode) pnlNode.textContent = state.history.length
+      ? (totalPnl > 0 ? "+" : "") + money(totalPnl) : "--";
+
+    if (openBody) {
+      openBody.replaceChildren();
+      if (!positions.length) emptyRow(openBody, 8, "No active six-index paper positions.");
+      for (const item of positions.sort((a, b) => INDEXES.indexOf(a.index) - INDEXES.indexOf(b.index))) {
+        const row = root.document.createElement("tr");
+        addCell(row, item.index);
+        addCell(row, "BUY " + item.optionType + " • " + item.interval + "m");
+        addCell(row, item.symbol || (item.strikePrice + " " + item.optionType));
+        addCell(row, money(item.entryPremium) + " → " + money(item.lastBid));
+        addCell(row, money(item.targetPremium));
+        addCell(row, money(item.stopLossPremium));
+        addCell(row, money(item.lastBid));
+        addCell(row, item.status || "PAPER MONITORING");
+        openBody.appendChild(row);
+      }
+    }
+    if (historyBody) {
+      historyBody.replaceChildren();
+      if (!state.history.length) emptyRow(historyBody, 6, "No completed multi-index paper trades yet.");
+      for (const item of [...state.history].reverse().slice(0, 20)) {
+        const row = root.document.createElement("tr");
+        addCell(row, item.index + " • " + item.optionType);
+        addCell(row, item.symbol || item.strikePrice);
+        addCell(row, money(item.entryPremium) + " → " + money(item.exitPremium));
+        addCell(row, item.reason);
+        addCell(row, (Number(item.points) > 0 ? "+" : "") + Number(item.points).toFixed(2));
+        addCell(row, item.grossPnl == null ? "--" :
+          (Number(item.grossPnl) > 0 ? "+" : "") + money(item.grossPnl));
+        historyBody.appendChild(row);
+      }
+    }
+  }
+
+  function importLegacy(position) {
+    if (!position || state.positions.NIFTY ||
+        !["CE", "PE"].includes(String(position.optionType || "").toUpperCase()) ||
+        !position.instrumentKey) return false;
+    const entryPremium = finite(position.entryPremium ?? position.entry);
+    const targetPremium = finite(position.targetPremium);
+    const stopLossPremium = finite(position.stopLossPremium);
+    const lotSize = Number(position.lotSize);
+    if (![entryPremium, targetPremium, stopLossPremium].every(Number.isFinite) ||
+        entryPremium <= 0 || targetPremium <= 0 || stopLossPremium <= 0 ||
+        !Number.isInteger(lotSize) || lotSize <= 0) return false;
+    const index = INDEXES.includes(position.index) ? position.index : "NIFTY";
+    state.positions[index] = {
+      ...position, index,
+      side: position.side === "BEARISH" ? "BEARISH" : "BULLISH",
+      optionType: String(position.optionType).toUpperCase(),
+      entryPremium, targetPremium, stopLossPremium, lotSize,
+      sessionDate: istDate(position.entryTime || Date.now()),
+      status: "RECOVERED • WAITING FOR FRESH OPTION BID",
+      pendingExitReason: null
+    };
+    persist();
+    render();
+    return true;
+  }
+
+  async function refreshQuotes() {
+    if (!started || quoteInFlight) return;
+    const active = Object.values(state.positions);
+    const queued = [...pending.values()];
+    const keys = [...new Set([
+      ...active.map(item => item.instrumentKey),
+      ...queued.map(item => item.candidate.optionAnalysis?.contract?.instrumentKey)
+    ].filter(Boolean))].slice(0, 6);
+    if (!keys.length) {
+      lastStatus = "WAIT • NO ACTIVE PAPER POSITIONS";
+      render();
+      return;
+    }
+    if (!isMarketOpen()) {
+      lastStatus = "MARKET STATUS NOT CONFIRMED • PAPER MONITOR PAUSED";
+      for (const position of active) position.status = "MARKET STATUS UNKNOWN • PAUSED";
+      render();
+      return;
+    }
+    quoteInFlight = true;
+    try {
+      const query = new URLSearchParams({ instrument_keys: keys.join(",") });
+      const response = await root.fetch("/api/index-option-quotes?" + query.toString(), {
+        method: "GET", cache: "no-store", credentials: "same-origin"
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || payload?.ok !== true || payload.provider !== "UPSTOX" ||
+          !payload.quotes || typeof payload.quotes !== "object") {
+        throw new Error(payload?.error || "LIVE_OPTION_QUOTE_UNAVAILABLE");
+      }
+      const now = Date.now();
+      lastQuoteAt = payload.receivedAt || new Date(now).toISOString();
+      const quoteMap = payload.quotes;
+
+      for (const [index, queuedCandidate] of [...pending.entries()]) {
+        const contract = queuedCandidate.candidate.optionAnalysis?.contract;
+        const quote = quoteMap[contract?.instrumentKey];
+        if (!quote) continue;
+        const spot = getSpotSnapshot(index);
+        const result = buildPosition(queuedCandidate.candidate, quote, spot, now);
+        if (result.available) {
+          if (!state.positions[index] &&
+              state.lastEntryByIndex[index] !== queuedCandidate.key) {
+            state.positions[index] = result.position;
+            state.lastEntryByIndex[index] = queuedCandidate.key;
+            queuedCandidate.status = "PAPER POSITION OPEN";
+            persist();
+          }
+          pending.delete(index);
+        } else if (!result.transient) {
+          state.lastEntryByIndex[index] = queuedCandidate.key;
+          pending.delete(index);
+          lastStatus = index + " ENTRY SKIPPED • " + result.reason;
+          persist();
+        } else if (now - queuedCandidate.queuedAt > MAX_PENDING_AGE_MS) {
+          state.lastEntryByIndex[index] = queuedCandidate.key;
+          pending.delete(index);
+          lastStatus = index + " ENTRY EXPIRED • " + result.reason;
+          persist();
+        }
+      }
+
+      for (const position of Object.values(state.positions)) {
+        const quote = quoteMap[position.instrumentKey];
+        if (!quote || quote.index !== position.index || !isFreshQuote(quote, now)) {
+          position.status = "QUOTE STALE • MONITOR PAUSED";
+          continue;
+        }
+        const bid = finite(quote.bidPrice);
+        const bidQty = finite(quote.bidQty);
+        if (bid == null || bid <= 0 || bidQty == null || bidQty <= 0) {
+          position.status = "NO EXECUTABLE BID • MONITOR PAUSED";
+          continue;
+        }
+        position.lastBid = bid;
+        position.lastAsk = finite(quote.askPrice);
+        position.lastLtp = finite(quote.lastPrice);
+        position.lastQuoteAt = quote.timestamp;
+        position.quoteStatus = "FRESH LIVE BID";
+        const today = istDate(now);
+        if (position.sessionDate && position.sessionDate !== today) {
+          closePosition(position, quote, "SESSION_RECOVERY_EXIT", now);
+          continue;
+        }
+        if (position.pendingExitReason) {
+          const reason = position.pendingExitReason;
+          if (closePosition(position, quote, reason, now)) continue;
+        }
+        const outcome = math?.evaluateOptionPremiumExit?.(position, bid);
+        if (outcome?.action === "EXIT") {
+          closePosition(position, quote, outcome.reason, now);
+          continue;
+        }
+        position.status = "PAPER MONITORING • LIVE BID";
+      }
+      lastStatus = "LIVE OPTION QUOTES • " + Object.keys(state.positions).length +
+        "/6 ACTIVE • " + new Date(now).toLocaleTimeString();
+      persist();
+    } catch (error) {
+      lastStatus = "OPTION QUOTE CHECK FAILED • " + String(error?.message || error).slice(0, 90);
+      for (const position of Object.values(state.positions)) {
+        position.status = "QUOTE CHECK FAILED • MONITOR PAUSED";
+      }
+    } finally {
+      quoteInFlight = false;
+      render();
+    }
+  }
+
+  function onScanProgress(rows, meta = {}) {
+    if (!started || meta.historical === true || !Array.isArray(rows)) return;
+    const now = Date.now();
+    for (const position of Object.values(state.positions)) {
+      const fiveMinuteRow = rows.find(row => row?.index === position.index && Number(row.interval) === 5);
+      if (fiveMinuteRow) updateUnderlyingState(position, fiveMinuteRow, now);
+    }
+
+    for (const row of rows) {
+      if (!INDEXES.includes(row?.index) ||
+          !["BUY CE", "BUY PE"].includes(row.signalStatus) ||
+          row.optionAnalysis?.action !== "PRELIMINARY_CANDIDATE" ||
+          state.positions[row.index]) continue;
+      const key = candidateKey(row);
+      if (!key || state.lastEntryByIndex[row.index] === key) continue;
+      const existing = pending.get(row.index);
+      if (existing?.key === key) {
+        existing.candidate.fiveMinuteCandleAt =
+          rows.find(item => item?.index === row.index && Number(item.interval) === 5)?.lastCandleAt ||
+          existing.candidate.fiveMinuteCandleAt || null;
+        continue;
+      }
+      const candidate = {
+        ...row,
+        fiveMinuteCandleAt:
+          rows.find(item => item?.index === row.index && Number(item.interval) === 5)?.lastCandleAt || null
+      };
+      pending.set(row.index, { key, candidate, queuedAt: now, status: "FRESH QUOTE REQUIRED" });
+    }
+    if (Object.keys(state.positions).length || pending.size) refreshQuotes();
+    render();
+  }
+
+  function start() {
+    started = true;
+    if (timer) root.clearInterval(timer);
+    timer = root.setInterval(refreshQuotes, REFRESH_MS);
+    refreshQuotes();
+    render();
+  }
+
+  function stop() {
+    started = false;
+    if (timer) root.clearInterval(timer);
+    timer = null;
+    pending.clear();
+    for (const position of Object.values(state.positions)) {
+      position.status = "LIVE MONITOR PAUSED • SWITCHED TO DEMO";
+    }
+    render();
+  }
+
+  loadState();
+  render();
+
+  const api = Object.freeze({
+    start, stop, onScanProgress, refreshQuotes, render, importLegacy,
+    isEnabled: () => started,
+    getPosition: index => state.positions[index] ? { ...state.positions[index] } : null,
+    getPositions: () => Object.values(state.positions).map(item => ({ ...item })),
+    getHistory: () => state.history.map(item => ({ ...item })),
+    buildPosition, isFreshQuote, updateUnderlyingState
+  });
+  root.MultiIndexPaperTrading = api;
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+})(typeof window !== "undefined" ? window : globalThis);
