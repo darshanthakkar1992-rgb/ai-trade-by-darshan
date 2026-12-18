@@ -80,7 +80,7 @@ assert.equal(fourHour49.bias, "DATA NOT READY",
 
 const beforeFirstHigherTimeframeClose = Date.parse("2026-12-18T10:35:00+05:30");
 const waiting120m = globalThis.MultiIndexScanner.analyzeCandles(
-  make240mCashCandles(59), 120, { now: beforeFirstHigherTimeframeClose }
+  make240mCashCandles(60), 120, { now: beforeFirstHigherTimeframeClose }
 );
 assert.equal(waiting120m.bias, "WAITING FOR FIRST COMPLETED CANDLE");
 assert.match(waiting120m.reason, /FIRST_120M_CANDLE_COMPLETES_AT_/);
@@ -90,7 +90,7 @@ const waiting240m = globalThis.MultiIndexScanner.analyzeCandles(
 assert.equal(waiting240m.bias, "WAITING FOR FIRST COMPLETED CANDLE");
 assert.match(waiting240m.reason, /FIRST_240M_CANDLE_COMPLETES_AT_/);
 const missing120mAfterClose = globalThis.MultiIndexScanner.analyzeCandles(
-  make240mCashCandles(59), 120, { now: Date.parse("2026-12-18T11:20:00+05:30") }
+  make240mCashCandles(60), 120, { now: Date.parse("2026-12-18T11:20:00+05:30") }
 );
 assert.equal(missing120mAfterClose.bias, "STALE DATA",
   "once the first 120m candle should have completed, an absent fresh candle is stale");
