@@ -230,3 +230,19 @@ test("an in-flight premium quote cannot close a position after switching to Demo
   assert.ok(api.getPosition("NIFTY"), "open position must remain saved");
   assert.match(api.getPosition("NIFTY").status, /PAUSED/);
 });
+
+
+test("market-status lookup has no cross-scope lifecycle variable and quote responses recheck lifecycle", () => {
+  const fs = require("node:fs");
+  const source = fs.readFileSync(require.resolve("../multi-index-paper-trading.js"), "utf8");
+  const start = source.indexOf("async function getExchangeMarketStatus");
+  const end = source.indexOf("async function refreshQuotes", start);
+  const statusBody = source.slice(start, end);
+  assert.equal(statusBody.includes("requestLifecycle"), false);
+  const refreshStart = source.indexOf("async function refreshQuotes");
+  const refreshEnd = source.indexOf("function onScanProgress", refreshStart);
+  const refreshBody = source.slice(refreshStart, refreshEnd);
+  assert.ok(refreshBody.includes("if (!started || requestLifecycle !== lifecycleVersion) return;"));
+  assert.ok(refreshBody.indexOf("await root.fetch(endpoint, liveFetchOptions(15000))") <
+    refreshBody.indexOf("if (!started || requestLifecycle !== lifecycleVersion) return;"));
+});
