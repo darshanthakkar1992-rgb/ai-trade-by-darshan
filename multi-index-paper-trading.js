@@ -366,27 +366,95 @@
     return true;
   }
 
+  const marketStatusCache = {};
+
+  function exchangeForIndex(index) {
+    return ["SENSEX", "BANKEX"].includes(String(index).toUpperCase()) ? "BSE" : "NSE";
+  }
+
+  async function getExchangeMarketStatus(exchange, now = Date.now()) {
+    const supplied = root.AITradeGetExchangeMarketStatus?.(exchange);
+    if (supplied && supplied.exchange === exchange && typeof supplied.open === "boolean" &&
+        Number.isFinite(Number(supplied.receivedAt)) &&
+        now - Number(supplied.receivedAt) >= -30000 &&
+        now - Number(supplied.receivedAt) <= 90000) {
+      marketStatusCache[exchange] = supplied;
+      return supplied;
+    }
+    const cached = marketStatusCache[exchange];
+    if (cached && typeof cached.open === "boolean" &&
+        now - Number(cached.receivedAt) >= -30000 &&
+        now - Number(cached.receivedAt) <= 90000) return cached;
+
+    try {
+      const response = await root.fetch("/api/market-status?exchange=" + exchange, {
+        method: "GET", cache: "no-store", credentials: "same-origin"
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || payload?.ok !== true || payload.provider !== "UPSTOX" ||
+          payload.exchange !== exchange || typeof payload.open !== "boolean" ||
+          !["NORMAL_OPEN", "NORMAL_CLOSE", "PRE_OPEN_START", "PRE_OPEN_END",
+            "CLOSING_START", "CLOSING_END"].includes(payload.marketStatus)) {
+        throw new Error(payload?.error || exchange + "_MARKET_STATUS_NOT_VERIFIED");
+      }
+      const result = {
+        exchange, open: payload.open, marketStatus: payload.marketStatus,
+        receivedAt: Date.now()
+      };
+      marketStatusCache[exchange] = result;
+      return result;
+    } catch (error) {
+      return {
+        exchange, open: false, marketStatus: "UNKNOWN",
+        receivedAt: now, error: String(error?.message || error).slice(0, 100)
+      };
+    }
+  }
+
   async function refreshQuotes() {
     if (!started || quoteInFlight) return;
     const active = Object.values(state.positions);
     const queued = [...pending.values()];
-    const keys = [...new Set([
-      ...active.map(item => item.instrumentKey),
-      ...queued.map(item => item.candidate.optionAnalysis?.contract?.instrumentKey)
-    ].filter(Boolean))].slice(0, 6);
-    if (!keys.length) {
+    const requiredIndexes = [...new Set([
+      ...active.map(item => item.index),
+      ...queued.map(item => item.candidate.index)
+    ])];
+    if (!requiredIndexes.length) {
       lastStatus = "WAIT • NO ACTIVE PAPER POSITIONS";
       render();
       return;
     }
-    if (!isMarketOpen()) {
-      lastStatus = "MARKET STATUS NOT CONFIRMED • PAPER MONITOR PAUSED";
-      for (const position of active) position.status = "MARKET STATUS UNKNOWN • PAUSED";
-      render();
-      return;
-    }
+
     quoteInFlight = true;
     try {
+      const exchanges = [...new Set(requiredIndexes.map(exchangeForIndex))];
+      const exchangeStatuses = new Map(await Promise.all(exchanges.map(async exchange =>
+        [exchange, await getExchangeMarketStatus(exchange)]
+      )));
+      const exchangeIsOpen = exchange => exchangeStatuses.get(exchange)?.open === true;
+      const liveIndexes = new Set(requiredIndexes.filter(index =>
+        exchangeIsOpen(exchangeForIndex(index))
+      ));
+      for (const position of active) {
+        if (!liveIndexes.has(position.index)) {
+          const market = exchangeStatuses.get(exchangeForIndex(position.index));
+          position.status = market?.error
+            ? "MARKET STATUS UNKNOWN • MONITOR PAUSED"
+            : "MARKET CLOSED • MONITOR PAUSED";
+        }
+      }
+      const livePending = queued.filter(item => liveIndexes.has(item.candidate.index));
+      const liveActive = active.filter(item => liveIndexes.has(item.index));
+      const keys = [...new Set([
+        ...liveActive.map(item => item.instrumentKey),
+        ...livePending.map(item => item.candidate.optionAnalysis?.contract?.instrumentKey)
+      ].filter(Boolean))].slice(0, 6);
+      if (!keys.length) {
+        lastStatus = "MARKET CLOSED / STATUS UNKNOWN • NEW ENTRIES LOCKED";
+        persist();
+        return;
+      }
+
       const query = new URLSearchParams({ instrument_keys: keys.join(",") });
       const response = await root.fetch("/api/index-option-quotes?" + query.toString(), {
         method: "GET", cache: "no-store", credentials: "same-origin"
@@ -401,6 +469,7 @@
       const quoteMap = payload.quotes;
 
       for (const [index, queuedCandidate] of [...pending.entries()]) {
+        if (!liveIndexes.has(index)) continue;
         const contract = queuedCandidate.candidate.optionAnalysis?.contract;
         const quote = quoteMap[contract?.instrumentKey];
         if (!quote) continue;
@@ -429,6 +498,7 @@
       }
 
       for (const position of Object.values(state.positions)) {
+        if (!liveIndexes.has(position.index)) continue;
         const quote = quoteMap[position.instrumentKey];
         if (!quote || quote.index !== position.index || !isFreshQuote(quote, now)) {
           position.status = "QUOTE STALE • MONITOR PAUSED";
