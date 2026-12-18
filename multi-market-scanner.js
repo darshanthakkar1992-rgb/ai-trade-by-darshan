@@ -45,6 +45,9 @@
   const IST_CANDLE_FORMATTER = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Asia/Kolkata", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23"
   });
+  const IST_DATE_FORMATTER = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit"
+  });
 
   function isRegularCashSessionCandle(timestamp, interval) {
     const start = Date.parse(timestamp || "");
@@ -78,10 +81,42 @@
     // must fit entirely inside the regular 09:15–15:30 IST cash session.
     const bars = completedBars.filter(bar => isRegularCashSessionCandle(bar.timestamp, interval));
     const excludedSessionCandles = completedBars.length - bars.length;
+    // Before the first 120m/240m candle of the current session is complete,
+    // yesterday's last candle is expected; label it as waiting, not stale.
+    const intervalMinutes = Number(interval);
+    if (!historical && [120, 240].includes(intervalMinutes)) {
+      const today = IST_DATE_FORMATTER.format(new Date(now));
+      const nowParts = Object.fromEntries(
+        IST_CANDLE_FORMATTER.formatToParts(new Date(now)).map(part => [part.type, part.value])
+      );
+      const minuteOfDay = Number(nowParts.hour) * 60 + Number(nowParts.minute);
+      const isWeekday = ["Mon", "Tue", "Wed", "Thu", "Fri"].includes(nowParts.weekday);
+      const sessionStart = Date.parse(today + "T09:15:00+05:30");
+      const sessionEnd = Date.parse(today + "T15:30:00+05:30");
+      const firstCandleClose = sessionStart + intervalMinutes * 60000;
+      const hasCompletedToday = bars.some(bar =>
+        IST_DATE_FORMATTER.format(new Date(Date.parse(bar.timestamp))) === today
+      );
+      if (isWeekday && minuteOfDay >= 555 && now < sessionEnd &&
+          now < firstCandleClose && !hasCompletedToday) {
+        const latest = bars[bars.length - 1];
+        const closeLabel = new Date(firstCandleClose).toLocaleTimeString("en-IN", {
+          timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit"
+        });
+        return {
+          bias: "WAITING FOR FIRST COMPLETED CANDLE",
+          rsi: null, close: null, count: bars.length,
+          lastCandleAt: latest?.timestamp || null,
+          excludedSessionCandles,
+          reason: "FIRST_" + intervalMinutes + "M_CANDLE_COMPLETES_AT_" + closeLabel + "_IST"
+        };
+      }
+    }
+
     // A 240m candle is available only once per cash session. Fifty completed
     // bars satisfy the longest indicator warm-up (EMA50); shorter frames keep
     // the existing 60-bar history requirement.
-    const minimumCompletedBars = Number(interval) === 240 ? 50 : 60;
+    const minimumCompletedBars = intervalMinutes === 240 ? 50 : 60;
     if (bars.length < minimumCompletedBars) return {
       bias: "DATA NOT READY", rsi: null, close: null, count: bars.length, excludedSessionCandles,
       reason: "INSUFFICIENT_COMPLETED_CASH_CANDLES • " + bars.length + "/" + minimumCompletedBars
@@ -323,6 +358,11 @@
         (Number.isFinite(quality?.requiredHistoricalSamples) ? quality.requiredHistoricalSamples : 3) +
         " PRIOR SAME-TIME SESSIONS");
     }
+    if (Number.isFinite(quality?.latestVolume) && Number.isFinite(quality?.averageVolume)) {
+      const formatVolume = value => Math.round(value).toLocaleString("en-IN");
+      details.push("LAST 5M VOL " + formatVolume(quality.latestVolume) +
+        " VS AVG " + formatVolume(quality.averageVolume));
+    }
     if (quality?.reason) details.push(String(quality.reason).replace(/_/g, " "));
     return [status, ...details].join(" • ");
   }
@@ -352,20 +392,33 @@
       };
     }
     const receivedAt = Date.parse(payload.receivedAt || "");
-    if (!Number.isFinite(receivedAt)) return { status: "FUTURES DATA STALE • RECEIVED_AT_INVALID" };
+    if (!Number.isFinite(receivedAt)) {
+      return { status: "FUTURES DATA STALE • RECEIVED_AT_INVALID", dataResponseReceived: true };
+    }
     const responseAgeMs = Date.now() - receivedAt;
     if (responseAgeMs > 120000 || responseAgeMs < -30000) {
-      return { status: "FUTURES DATA STALE • RESPONSE AGE " + Math.round(responseAgeMs / 1000) + "S" };
+      return {
+        status: "FUTURES DATA STALE • RESPONSE AGE " + Math.round(responseAgeMs / 1000) + "S",
+        dataResponseReceived: true
+      };
     }
     const quality = evaluateFutureVwap(payload.data.data.candles, Date.now());
-    if (quality.status !== "READY") return { status: formatFutureQualityStatus(quality) };
+    if (quality.status !== "READY") {
+      return { status: formatFutureQualityStatus(quality), dataResponseReceived: true };
+    }
     if (spotBias === "BULLISH BIAS") {
-      return { status: quality.futureClose > quality.vwap ? "BULLISH VWAP CONFIRM" : "FUTURES DIRECTION CONFLICT" };
+      return {
+        status: quality.futureClose > quality.vwap ? "BULLISH VWAP CONFIRM" : "FUTURES DIRECTION CONFLICT",
+        dataResponseReceived: true
+      };
     }
     if (spotBias === "BEARISH BIAS") {
-      return { status: quality.futureClose < quality.vwap ? "BEARISH VWAP CONFIRM" : "FUTURES DIRECTION CONFLICT" };
+      return {
+        status: quality.futureClose < quality.vwap ? "BEARISH VWAP CONFIRM" : "FUTURES DIRECTION CONFLICT",
+        dataResponseReceived: true
+      };
     }
-    return { status: "FUTURES VWAP READY • NO CLEAR SPOT TREND" };
+    return { status: "FUTURES VWAP READY • NO CLEAR SPOT TREND", dataResponseReceived: true };
   }
 
   async function fetchBreadth(index) {
@@ -594,8 +647,10 @@
       const breadthData = breadthMap.get(item.index) || {
         valid: false, status: "BREADTH NOT READY", reason: "BREADTH_FEED_UNAVAILABLE"
       };
+      const futuresData = futuresMap.get(item.index) || {};
       item.optionStatus = optionData.status;
-      item.futuresStatus = futuresMap.get(item.index) || "FUTURES DATA NOT READY";
+      item.futuresStatus = futuresData.status || "FUTURES DATA NOT READY";
+      item.futuresDataReceived = futuresData.dataResponseReceived === true;
       item.breadthStatus = breadthData.valid
         ? breadthData.status
         : "BREADTH NOT READY • " + breadthData.reason;
@@ -654,6 +709,10 @@
           const row = results.find(item => item.index === index);
           return row && row.futuresStatus && row.futuresStatus !== "CHECKING" && row.futuresStatus !== "REFRESHING";
         }).length;
+        const futuresDataResponses = INDEXES.filter(index => {
+          const row = results.find(item => item.index === index);
+          return row && row.futuresDataReceived === true;
+        }).length;
         const futuresFeeds = INDEXES.filter(index => {
           const row = results.find(item => item.index === index);
           return row && /FUTURES VWAP READY|VWAP CONFIRM/.test(String(row.futuresStatus || ""));
@@ -677,7 +736,8 @@
             (singleOptions ? " • " + singleOptions + "/6 single-expiry locked" : "");
         const futuresSummary = futuresChecksCompleted < 6
           ? " • FUTURES CHECKING " + futuresChecksCompleted + "/6"
-          : " • " + futuresFeeds + "/6 futures feeds ready • " + futuresConfirms +
+          : " • " + futuresDataResponses + "/6 futures candle responses • " +
+            futuresFeeds + "/6 volume/VWAP checks passed • " + futuresConfirms +
             "/6 directional VWAP confirmations";
         const breadthSummary = breadthChecksCompleted < 6
           ? " • BREADTH CHECKING " + breadthChecksCompleted + "/6"
@@ -939,7 +999,10 @@
         if (!isCurrent()) return;
         if (!result.skipped) futuresCompleted++;
         for (const item of results) {
-          if (item.index === result.index) item.futuresStatus = result.status;
+          if (item.index === result.index) {
+            item.futuresStatus = result.status;
+            item.futuresDataReceived = result.dataResponseReceived === true;
+          }
         }
         renderProgress(results, "FUTURES VWAP • " + futuresCompleted + "/6");
       });
@@ -948,7 +1011,7 @@
         stopForRateLimit(results);
         return;
       }
-      const futuresMap = new Map(futuresStatuses.map(item => [item.index, item.status]));
+      const futuresMap = new Map(futuresStatuses.map(item => [item.index, item]));
 
       let breadthCompleted = 0;
       const breadthStatuses = await runPool(INDEXES.map(index => async () => {
@@ -999,8 +1062,10 @@
         const breadthData = breadthMap.get(item.index) || {
           valid: false, status: "BREADTH NOT READY", reason: "BREADTH_FEED_UNAVAILABLE"
         };
+        const futuresData = futuresMap.get(item.index) || {};
         item.optionStatus = optionData.status;
-        item.futuresStatus = futuresMap.get(item.index) || "FUTURES DATA NOT READY";
+        item.futuresStatus = futuresData.status || "FUTURES DATA NOT READY";
+        item.futuresDataReceived = futuresData.dataResponseReceived === true;
         item.breadthStatus = breadthData.valid ? breadthData.status : "BREADTH NOT READY • " + breadthData.reason;
         item.signalStatus = "WAIT • VALIDATION PENDING";
         item.selectedContract = "--";
@@ -1012,8 +1077,10 @@
         const breadthData = breadthMap.get(item.index) || {
           valid: false, status: "BREADTH NOT READY", reason: "BREADTH_FEED_UNAVAILABLE"
         };
+        const futuresData = futuresMap.get(item.index) || {};
         item.optionStatus = optionData.status;
-        item.futuresStatus = futuresMap.get(item.index) || "FUTURES DATA NOT READY";
+        item.futuresStatus = futuresData.status || "FUTURES DATA NOT READY";
+        item.futuresDataReceived = futuresData.dataResponseReceived === true;
         item.breadthStatus = breadthData.valid ? breadthData.status : "BREADTH NOT READY • " + breadthData.reason;
         if (["BULLISH BIAS", "BEARISH BIAS"].includes(item.status)) {
           const fiveMinute = results.find(row => row.index === item.index && row.interval === 5);
