@@ -497,6 +497,10 @@
           existing.candidate.fiveMinuteCandleAt || null;
         continue;
       }
+      // Keep the fastest eligible timeframe for this index while the fresh
+      // contract quote is pending. A slower row must not replace an earlier
+      // short-timeframe candidate during the same progressive scan.
+      if (existing && Number(existing.candidate.interval) <= Number(row.interval)) continue;
       const candidate = {
         ...row,
         fiveMinuteCandleAt:
