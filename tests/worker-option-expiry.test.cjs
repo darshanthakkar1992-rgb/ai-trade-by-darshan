@@ -88,6 +88,25 @@ test("generic futures resolver is unique and permits optional underlying_type wh
 });
 
 
+test("generic futures response exposes source-level candle diagnostics", () => {
+  const start = worker.indexOf('if (url.pathname === "/api/index-futures-candles")');
+  const end = worker.indexOf('if (url.pathname === "/api/index-option-chain")', start);
+  const route = worker.slice(start, end);
+  for (const field of [
+    "historicalCount: historicalCandles.length",
+    "intradayCount: intradayCandles.length",
+    "mergedCount: candles.length",
+    "completedTodayCount",
+    "latestHistoricalAt",
+    "latestIntradayAt",
+    "latestMergedAt",
+    "candleDiagnostics"
+  ]) assert.ok(route.includes(field), "missing futures candle diagnostic: " + field);
+  assert.ok(route.includes('intervalMs = Number(interval) * 60000'));
+  assert.ok(route.includes('sessionStart = Date.parse(today + "T09:15:00+05:30")'));
+});
+
+
 test("generic option-chain resolver uses exact index instrument keys and exchange-specific derivative segments", () => {
   const start = worker.indexOf('if (url.pathname === "/api/index-option-chain")');
   const end = worker.indexOf('if (url.pathname === "/api/option-chain")', start);
