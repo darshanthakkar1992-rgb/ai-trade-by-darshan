@@ -154,6 +154,21 @@ assert.equal(
   "FUTURES VOLUME NOT READY"
 );
 
+const earlyFuturesNow = Date.parse("2026-12-18T09:43:00+05:30");
+const earlyFuturesBars = Array.from({ length: 6 }, (_, index) => {
+  const close = 100 + index * 0.1;
+  const timestamp = new Date(Date.parse("2026-12-18T09:15:00+05:30") + index * 5 * 60000).toISOString();
+  return [timestamp, close - 0.05, close + 0.1, close - 0.1, close, 1000, 0];
+});
+const earlyFutures = globalThis.MultiIndexScanner.evaluateFutureVwap(earlyFuturesBars, earlyFuturesNow);
+assert.equal(earlyFutures.status, "FUTURES VOLUME NOT READY");
+assert.equal(earlyFutures.positiveBars, 5, "only five 5-minute bars are complete by 09:43");
+assert.equal(earlyFutures.minimumPositiveBars, 10, "the existing 10-bar safety gate remains unchanged");
+assert.match(
+  globalThis.MultiIndexScanner.formatFutureQualityStatus(earlyFutures),
+  /5\/10 CURRENT 5M VOLUME BARS/
+);
+
 
 test("breadth request failure is isolated and fails closed", async () => {
   const originalFetch = globalThis.fetch;
