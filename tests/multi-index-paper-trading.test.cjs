@@ -102,20 +102,25 @@ test("underlying early exit needs two consecutive completed five-minute reversal
     entryTime: new Date(now - 60 * 60000).toISOString(),
     lastUnderlyingCandleAt: new Date(now - 15 * 60000).toISOString()
   };
-  const bars = Array.from({ length: 60 }, (_, i) => ({
-    timestamp: new Date(now - (70 - i) * 5 * 60000).toISOString(),
-    open: 102, high: 103, low: 99, close: 100
-  }));
+  const bars = Array.from({ length: 60 }, (_, i) => {
+    const close = 100 - i * 0.08;
+    return {
+      timestamp: new Date(now - (60 - i) * 5 * 60000).toISOString(),
+      open: close + 0.2, high: close + 0.5, low: close - 0.5, close
+    };
+  });
   const row = { candles: bars };
   const first = updateUnderlyingState(position, row, now);
   assert.equal(first, false);
   assert.equal(position.adverseBars, 1);
+  const close = 95.2;
   const next = {
-    ...bars.at(-1),
-    timestamp: new Date(now - 5 * 60000).toISOString()
+    timestamp: new Date(now).toISOString(),
+    open: close + 0.2, high: close + 0.5, low: close - 0.5, close
   };
   row.candles = [...bars, next];
-  const second = updateUnderlyingState(position, row, now);
-  assert.equal(second, false);
-  assert.equal(position.adverseBars, 1);
+  const second = updateUnderlyingState(position, row, now + 5 * 60000);
+  assert.equal(second, true);
+  assert.equal(position.adverseBars, 2);
+  assert.equal(position.pendingExitReason, "EARLY_EXIT");
 });
