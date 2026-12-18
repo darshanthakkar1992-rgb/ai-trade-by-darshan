@@ -1501,6 +1501,7 @@ function updateIndicatorPanel(x) {
   setIndicatorText("indVwap", fmt(x.vwap));
   setIndicatorText("indVolume", !x.volumeAvailable ? "UNAVAILABLE" : (x.volumeOK ? "ABOVE AVG" : "AT / BELOW AVG"));
   setIndicatorText("indDataType", !isLiveMode ? "SYNTHETIC DEMO" : (x.vwap !== null && x.volumeAvailable ? "SPOT + FUTURES" : "SPOT ONLY • FUTURES CHECK"));
+  setIndicatorText("futureFeedHeading", String(indexName || "SELECTED INDEX").toUpperCase() + " FUTURES • VOLUME / VWAP SOURCE");
   const futuresStatus = x.futuresStatus || (futureFeedConnected ? "WAITING FOR SPOT ALIGNMENT" : "WAITING FOR FUTURES DATA");
   const closed = isLiveMode && hasFreshUpstoxMarketStatus() && upstoxMarketStatus.open === false;
   setIndicatorText("futureFeedStatus", !isLiveMode ? "DEMO SYNTHETIC VOLUME" :
