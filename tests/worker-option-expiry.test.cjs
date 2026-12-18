@@ -165,3 +165,26 @@ test("Upstox V3 LTP quotes are matched by instrument_token, not the response obj
   assert.ok(route.includes("matchedQuotes"));
   assert.ok(route.includes("quoteMatched: Boolean(quote && validPrice)"));
 });
+
+
+test("six-index paper option quote route validates official option keys and reads fresh executable depth through V3 full quotes", () => {
+  const start = worker.indexOf('if (url.pathname === "/api/index-option-quotes")');
+  const end = worker.indexOf('if (url.pathname === "/api/index-overview")', start);
+  assert.ok(start >= 0 && end > start, "fresh multi-index option quote endpoint must exist");
+  const route = worker.slice(start, end);
+  assert.ok(route.includes('requestedKeys.length > 6'), "one batched request is bounded to six active positions");
+  assert.ok(route.includes('loadExchangeInstrumentMaster("NSE")'));
+  assert.ok(route.includes('loadExchangeInstrumentMaster("BSE")'));
+  assert.ok(route.includes('instrument.underlying_key === indexKeys[name]'),
+    "every option contract must resolve to an exact supported index underlying");
+  assert.ok(route.includes('exchange + "_FO"'));
+  assert.ok(route.includes('!["CE", "PE"].includes(optionType)'));
+  assert.ok(route.includes('https://api.upstox.com/v3/market-quote/quotes'));
+  assert.ok(route.includes("findQuoteForInstrumentKey(body.data, contract.instrumentKey)"));
+  assert.ok(route.includes("quote.depth.buy[0]"));
+  assert.ok(route.includes("quote.depth.sell[0]"));
+  assert.ok(route.includes("timestamp: stamp"));
+  assert.ok(route.includes("bidQty: Number(bid?.quantity)"));
+  assert.ok(route.includes("askQty: Number(ask?.quantity)"));
+  assert.ok(route.includes("UPSTOX_RATE_LIMITED"));
+});
