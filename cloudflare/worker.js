@@ -1498,7 +1498,7 @@ export default {
         // Cache only the tiny resolved index/future pair, not the entire multi-megabyte
         // instrument master. Serializing and caching every instrument can itself exhaust
         // the Worker CPU/memory budget on a cold request.
-        const cacheKey = new Request("https://ai-trade-by-darshan.internal/resolved-index-future-v1-" + indexId);
+        const cacheKey = new Request("https://ai-trade-by-darshan.internal/resolved-index-future-v2-" + indexId);
         let resolved = null;
         if (cache) {
           const cached = await cache.match(cacheKey);
@@ -1524,7 +1524,7 @@ export default {
           for (const row of rows) {
             if (String(row?.segment || "").toUpperCase() !== target.exchange + "_FO" ||
                 String(row?.instrument_type || "").toUpperCase() !== "FUT" ||
-                String(row?.underlying_type || "").toUpperCase() !== "INDEX" ||
+                (row?.underlying_type != null && String(row.underlying_type).toUpperCase() !== "INDEX") ||
                 row?.underlying_key !== indexKey || typeof row?.instrument_key !== "string") continue;
             const expiry = Number(row?.expiry);
             if (!Number.isFinite(expiry) || expiry < now) continue;
@@ -1916,132 +1916,6 @@ export default {
         status: "BREADTH NOT READY",
         message: "Hardcoded constituent weights are disabled; no breadth confirmation is issued."
       }, 503, headers);
-    }
-
-    // Resolve the nearest unexpired futures contract for any supported index.
-    // Used by the multi-index scanner for a same-session futures-volume VWAP confirmation.
-    if (url.pathname === "/api/index-futures-candles") {
-      if (!env.UPSTOX_ACCESS_TOKEN) {
-        return json({ ok: false, provider: "UPSTOX", error: "TOKEN_NOT_CONFIGURED" }, 503, headers);
-      }
-      const indexId = String(url.searchParams.get("index") || "").toUpperCase();
-      const interval = String(url.searchParams.get("interval") || "5");
-      const supportedIndexes = {
-        NIFTY: { exchange: "NSE", aliases: ["NIFTY 50", "NIFTY50"] },
-        BANKNIFTY: { exchange: "NSE", aliases: ["NIFTY BANK", "BANKNIFTY"] },
-        FINNIFTY: { exchange: "NSE", aliases: ["NIFTY FIN SERVICE", "NIFTY FINANCIAL SERVICES", "FINNIFTY"] },
-        MIDCPNIFTY: { exchange: "NSE", aliases: ["NIFTY MID SELECT", "NIFTY MIDCAP SELECT", "MIDCPNIFTY"] },
-        SENSEX: { exchange: "BSE", aliases: ["SENSEX", "BSE SENSEX"] },
-        BANKEX: { exchange: "BSE", aliases: ["BANKEX", "BSE BANKEX"] }
-      };
-      if (!supportedIndexes[indexId] || !/^([1-9]|1[0-5])$/.test(interval)) {
-        return json({
-          ok: false, error: "INVALID_INDEX_FUTURES_PARAMETERS",
-          supportedIndexes: Object.keys(supportedIndexes), supportedIntervals: "1-15 minutes"
-        }, 400, headers);
-      }
-      try {
-        const target = supportedIndexes[indexId];
-        const masterRows = await loadExchangeInstrumentMaster(target.exchange);
-        const normalize = value => String(value || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
-        const aliases = new Set(target.aliases.map(normalize));
-        const indexMatches = masterRows.filter(row =>
-          String(row?.segment || "").toUpperCase() === target.exchange + "_INDEX" &&
-          typeof row?.instrument_key === "string" &&
-          [row.trading_symbol, row.name, row.short_name, row.underlying_symbol]
-            .some(value => aliases.has(normalize(value)))
-        );
-        if (indexMatches.length !== 1) {
-          return json({
-            ok: false, provider: "UPSTOX", index: indexId,
-            error: indexMatches.length ? "AMBIGUOUS_INDEX_INSTRUMENT" : "INDEX_INSTRUMENT_NOT_FOUND",
-            matchCount: indexMatches.length
-          }, 422, headers);
-        }
-        const indexKey = indexMatches[0].instrument_key;
-        const now = Date.now();
-        const contracts = masterRows.filter(row =>
-          String(row?.segment || "").toUpperCase() === target.exchange + "_FO" &&
-          String(row?.instrument_type || "").toUpperCase() === "FUT" &&
-          row?.underlying_key === indexKey &&
-          Number(row?.expiry) >= now &&
-          typeof row?.instrument_key === "string"
-        ).sort((a, b) => Number(a.expiry) - Number(b.expiry));
-        const contract = contracts[0];
-        if (!contract) {
-          return json({
-            ok: false, provider: "UPSTOX", index: indexId,
-            error: "INDEX_FUTURES_CONTRACT_NOT_AVAILABLE",
-            message: "No current futures contract was found in the official Upstox instrument master."
-          }, 422, headers);
-        }
-
-        const today = istDateString(new Date());
-        const fromDate = subtractCalendarDays(today, 29);
-        const encodedKey = encodeURIComponent(contract.instrument_key);
-        const historicalUrl = "https://api.upstox.com/v3/historical-candle/" +
-          encodedKey + "/minutes/" + interval + "/" + today + "/" + fromDate;
-        const intradayUrl = "https://api.upstox.com/v3/historical-candle/intraday/" +
-          encodedKey + "/minutes/" + interval;
-        const authHeaders = {
-          "Accept": "application/json",
-          "Authorization": "Bearer " + env.UPSTOX_ACCESS_TOKEN
-        };
-        const [historicalResponse, intradayResponse] = await Promise.all([
-          fetchHistoricalCandleCached(historicalUrl, { headers: authHeaders }),
-          fetchUpstream(intradayUrl, { headers: authHeaders })
-        ]);
-        const historicalData = await historicalResponse.json().catch(() => ({}));
-        const intradayData = await intradayResponse.json().catch(() => ({}));
-        if (!historicalResponse.ok || !intradayResponse.ok) {
-          return json({
-            ok: false, provider: "UPSTOX", index: indexId,
-            error: "INDEX_FUTURES_CANDLE_REQUEST_FAILED",
-            historicalStatus: historicalResponse.status,
-            intradayStatus: intradayResponse.status,
-            details: !historicalResponse.ok ? historicalData : intradayData
-          }, 502, headers);
-        }
-        const candleMap = new Map();
-        for (const candle of [
-          ...(historicalData?.data?.candles || []),
-          ...(intradayData?.data?.candles || [])
-        ]) {
-          if (Array.isArray(candle) && candle.length >= 6 && candle[0]) {
-            candleMap.set(String(candle[0]), candle);
-          }
-        }
-        const candles = Array.from(candleMap.values()).sort(
-          (a, b) => Date.parse(a[0]) - Date.parse(b[0])
-        );
-        const volumeCandleCount = candles.filter(row => Number.isFinite(Number(row[5])) && Number(row[5]) > 0).length;
-        if (candles.length < 20 || volumeCandleCount < 10) {
-          return json({
-            ok: false, provider: "UPSTOX", index: indexId,
-            error: "INDEX_FUTURES_VOLUME_HISTORY_INCOMPLETE",
-            candleCount: candles.length, volumeCandleCount,
-            instrumentKey: contract.instrument_key
-          }, 503, headers);
-        }
-        return json({
-          ok: true, provider: "UPSTOX", index: indexId,
-          source: "OFFICIAL_NEAREST_INDEX_FUTURE",
-          instrumentKey: contract.instrument_key,
-          tradingSymbol: contract.trading_symbol || indexId + " FUT",
-          expiry: new Date(Number(contract.expiry)).toISOString(),
-          interval: Number(interval),
-          receivedAt: new Date().toISOString(),
-          candleCount: candles.length,
-          volumeCandleCount,
-          data: { status: "success", data: { candles } }
-        }, 200, headers);
-      } catch (error) {
-        return json({
-          ok: false, provider: "UPSTOX", index: indexId,
-          error: "INDEX_FUTURES_DATA_UNAVAILABLE",
-          details: String(error?.message || error).slice(0, 160)
-        }, 502, headers);
-      }
     }
 
     // Resolve the nearest unexpired NIFTY futures contract and return its real traded-volume candles.
