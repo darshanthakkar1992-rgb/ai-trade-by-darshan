@@ -15,6 +15,7 @@
   const state = { positions: {}, history: [], lastEntryByIndex: {} };
   const pending = new Map();
   let started = false;
+  let lifecycleVersion = 0;
   let timer = null;
   let quoteInFlight = false;
   let nextQuoteAttemptAt = 0;
@@ -409,6 +410,7 @@
         method: "GET", cache: "no-store", credentials: "same-origin"
       });
       const payload = await response.json().catch(() => ({}));
+      if (!started || requestLifecycle !== lifecycleVersion) return;
       if (!response.ok || payload?.ok !== true || payload.provider !== "UPSTOX" ||
           payload.exchange !== exchange || typeof payload.open !== "boolean" ||
           !["NORMAL_OPEN", "NORMAL_CLOSE", "PRE_OPEN_START", "PRE_OPEN_END",
@@ -461,11 +463,13 @@
     }
 
     quoteInFlight = true;
+    const requestLifecycle = lifecycleVersion;
     try {
       const exchanges = [...new Set(requiredIndexes.map(exchangeForIndex))];
       const exchangeStatuses = new Map(await Promise.all(exchanges.map(async exchange =>
         [exchange, await getExchangeMarketStatus(exchange)]
       )));
+      if (!started || requestLifecycle !== lifecycleVersion) return;
       const exchangeIsOpen = exchange => exchangeStatuses.get(exchange)?.open === true;
       const liveIndexes = new Set(requiredIndexes.filter(index =>
         exchangeIsOpen(exchangeForIndex(index))
@@ -626,6 +630,7 @@
   }
 
   function start() {
+    lifecycleVersion++;
     started = true;
     lastStatus = "LIVE PAPER MONITOR STARTING";
     if (timer) root.clearInterval(timer);
@@ -635,6 +640,7 @@
   }
 
   function stop() {
+    lifecycleVersion++;
     started = false;
     lastStatus = "LIVE PAPER MONITOR PAUSED • DEMO MODE";
     if (timer) root.clearInterval(timer);
