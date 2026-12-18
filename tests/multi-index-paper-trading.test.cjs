@@ -243,6 +243,9 @@ test("market-status lookup has no cross-scope lifecycle variable and quote respo
   const refreshEnd = source.indexOf("function onScanProgress", refreshStart);
   const refreshBody = source.slice(refreshStart, refreshEnd);
   assert.ok(refreshBody.includes("if (!started || requestLifecycle !== lifecycleVersion) return;"));
-  assert.ok(refreshBody.indexOf("await root.fetch(endpoint, liveFetchOptions(15000))") <
-    refreshBody.indexOf("if (!started || requestLifecycle !== lifecycleVersion) return;"));
+  const quoteFetchAt = refreshBody.indexOf("await root.fetch(endpoint, liveFetchOptions(15000))");
+  const quoteLifecycleGuardAt = refreshBody.indexOf(
+    "if (!started || requestLifecycle !== lifecycleVersion) return;", quoteFetchAt
+  );
+  assert.ok(quoteFetchAt >= 0 && quoteLifecycleGuardAt > quoteFetchAt);
 });
