@@ -313,8 +313,10 @@ function updateScenarioStatus() {
     if (window.MultiIndexPaperTrading?.isEnabled?.() && !activePaperTrade) {
       const paperPosition = window.MultiIndexPaperTrading.getPosition(indexName);
       if (paperPosition) {
+        const monitorPaused = /PAUSED|STALE|FAILED|NO EXECUTABLE BID/i.test(String(paperPosition.status || ""));
         setDashboardStatus("UPSTOX ANALYTICS", "SIX-INDEX OPTION PAPER MONITOR",
-          "BUY " + paperPosition.optionType + " • " + paperPosition.index, "#ffb52e");
+          "BUY " + paperPosition.optionType + " • " + paperPosition.index +
+          (monitorPaused ? " • MONITOR PAUSED" : " • LIVE BID CHECK"), "#ffb52e");
       } else {
         setDashboardStatus("UPSTOX ANALYTICS", "SIX-INDEX OPTION PAPER MONITOR",
           "WAIT • NO CONFIRMED ENTRY", "#ffb52e");
@@ -681,8 +683,10 @@ function updateLiveAnalysis() {
         " • Target " + money(position.targetPremium) + " • SL " + money(position.stopLossPremium) +
         " • Latest bid " + money(position.lastBid) + " • " + (position.status || "LIVE BID CHECK") +
         ". Paper only; no broker orders.";
+      const monitorPaused = /PAUSED|STALE|FAILED|NO EXECUTABLE BID/i.test(String(position.status || ""));
       setDashboardStatus("UPSTOX ANALYTICS", "SIX-INDEX OPTION PAPER MONITOR",
-        "BUY " + position.optionType + " • " + position.index, "#ffb52e");
+        "BUY " + position.optionType + " • " + position.index +
+        (monitorPaused ? " • MONITOR PAUSED" : " • LIVE BID CHECK"), "#ffb52e");
     } else {
       $("optionBuyerStatus").textContent = "WAIT • SIX-INDEX PAPER ENGINE ACTIVE";
       $("optionBuyerContract").textContent = "--";
@@ -3403,7 +3407,6 @@ function switchToLive() {
     $("timeframe").value = "5";
   }
   isLiveMode = true;
-  window.MultiIndexPaperTrading?.start?.();
   // Preserve selected scope unless an open legacy paper position requires its NIFTY 5-minute monitoring feed.
   updateLiveScopeControls();
   stopDemoTimer();
@@ -3448,6 +3451,7 @@ function switchToLive() {
   $("liveConnectionState").textContent = "CHECKING UPSTOX MARKET STATUS";
   upstoxMarketStatus = null; upstoxMarketExchange = marketExchangeForIndex(); upstoxMarketCheckedAt = 0;
   refreshUpstoxMarketStatus();
+  window.MultiIndexPaperTrading?.start?.();
   if (upstoxMarketStatusTimer) clearInterval(upstoxMarketStatusTimer);
   upstoxMarketStatusTimer = setInterval(refreshUpstoxMarketStatus, 60000);
   futureCandles = [];
