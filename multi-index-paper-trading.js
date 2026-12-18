@@ -111,7 +111,9 @@
         analysis?.side !== side || analysis?.optionType !== expectedType ||
         contract.optionType !== expectedType ||
         !contract.instrumentKey || quote?.instrumentKey !== contract.instrumentKey ||
-        quote?.index !== index) {
+        quote?.index !== index || quote?.optionType !== expectedType ||
+        Number(quote?.lotSize) !== Number(contract.lotSize) ||
+        String(quote?.expiry || "") !== String(contract.expiry || "")) {
       return { available: false, reason: "CANDIDATE_OR_CONTRACT_IDENTITY_INVALID" };
     }
 
