@@ -3377,7 +3377,7 @@ function switchToLive() {
   restorePaperState();
   if (activePaperTrade && window.MultiIndexPaperTrading) {
     const existingMultiIndexPosition = window.MultiIndexPaperTrading.getPosition("NIFTY");
-    const migrated = existingMultiIndexPosition?.instrumentKey === activePaperTrade.instrumentKey ||
+    const migrated = Boolean(existingMultiIndexPosition) ||
       window.MultiIndexPaperTrading.importLegacy(activePaperTrade);
     if (migrated) {
       activePaperTrade = null;
