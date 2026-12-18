@@ -249,3 +249,22 @@ test("BANKEX raw futures diagnostics are opt-in and separate historical, intrada
   assert.ok(route.includes("...(sessionDiagnostics ? { sessionDiagnostics } : {})"),
     "normal futures response must omit the optional diagnostic payload");
 });
+
+
+test("BANKEX diagnostics compare same-contract candle volume with the V3 full-quote daily volume and last trade time", () => {
+  const start = worker.indexOf('if (url.pathname === "/api/index-futures-candles")');
+  const end = worker.indexOf('if (url.pathname === "/api/index-option-chain")', start);
+  assert.ok(start >= 0 && end > start, "generic futures endpoint must exist");
+  const route = worker.slice(start, end);
+  assert.ok(route.includes('https://api.upstox.com/v3/market-quote/quotes?instrument_key='));
+  assert.ok(route.includes("findQuoteForInstrumentKey(quoteBody.data, future.instrument_key)"),
+    "quote must match the same resolved futures instrument key");
+  for (const field of [
+    "dailyVolume", "candleVolumeTotal", "volumeDifference",
+    "lastTradeAt", "openInterest", "totalBuyQuantity", "totalSellQuantity"
+  ]) {
+    assert.ok(route.includes(field), "market quote diagnostic must include " + field);
+  }
+  assert.ok(route.includes("QUOTE_RATE_LIMITED"),
+    "quote diagnostic failure must be reported without failing candle data");
+});
