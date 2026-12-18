@@ -166,7 +166,7 @@ assert.equal(finalExpirySession.expectedBars, 75,
 assert.equal(finalExpirySession.sessionCandleCount, 75);
 
 const finalBseSession = globalThis.MultiIndexScanner.evaluateFutureVwap(
-  makeFutureBars({ lastIndex: 76 }), finalRegularSessionNow,
+  makeFutureBars({ lastIndex: 76 }), Date.parse("2026-12-16T15:47:00+05:30"),
   { sessionEndMinute: 940 }
 );
 assert.equal(finalBseSession.status, "READY");
