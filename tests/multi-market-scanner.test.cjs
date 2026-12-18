@@ -198,7 +198,7 @@ assert.equal(earlyFutures.positiveBars, 5, "only five 5-minute bars are complete
 assert.equal(earlyFutures.minimumPositiveBars, 3, "early VWAP needs at least three completed current-session bars");
 assert.match(
   globalThis.MultiIndexScanner.formatFutureQualityStatus(earlyFutures),
-  /5\/10 CURRENT 5M VOLUME BARS/
+  /5\/3 CURRENT 5M VOLUME BARS/
 );
 
 
