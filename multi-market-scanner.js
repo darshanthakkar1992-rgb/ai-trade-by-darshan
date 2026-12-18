@@ -273,7 +273,7 @@
 
     const minutesIntoSession = Math.max(0, Math.min(375 * 60000, now - sessionStart));
     const expectedBars = Math.min(75, Math.max(0, Math.floor((minutesIntoSession - 5 * 60000) / (5 * 60000)) + 1));
-    const minimumPositiveBars = Math.max(10, Math.ceil(expectedBars * 0.5));
+    const minimumPositiveBars = Math.max(3, Math.ceil(expectedBars * 0.5));
     if (!completed.length) {
       return {
         status: "FUTURES VOLUME NOT READY",
@@ -635,6 +635,7 @@
 
   function countGatedSetups(results) {
     return results.filter(item =>
+      item.signalStatus === "BUY CE" || item.signalStatus === "BUY PE" ||
       item.signalStatus === "GATED • CE SETUP" || item.signalStatus === "GATED • PE SETUP"
     ).length;
   }
@@ -662,6 +663,76 @@
     return progressRows;
   }
 
+  function applyCandidateAnalysis(item, results, optionMap, futuresMap, breadthMap) {
+    const side = item.status === "BULLISH BIAS" ? "BULLISH" :
+      item.status === "BEARISH BIAS" ? "BEARISH" : null;
+    item.optionAnalysis = null;
+    if (!side) {
+      item.signalStatus = "WAIT • NO CLEAR TECHNICAL DIRECTION";
+      item.selectedContract = "--";
+      return false;
+    }
+
+    const required = requiredConfirmationIntervals(item.interval);
+    if (!required.length) {
+      item.signalStatus = "WAIT • HIGHER TIMEFRAME CONFIRMATION UNAVAILABLE";
+      item.selectedContract = "--";
+      return false;
+    }
+    for (const timeframe of required) {
+      const confirmation = results.find(row => row.index === item.index && row.interval === timeframe);
+      if (!confirmation || !["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(confirmation.status)) {
+        item.signalStatus = "WAIT • " + timeframe + "M CONFIRMATION PENDING";
+        item.selectedContract = "--";
+        return false;
+      }
+    }
+
+    const optionData = optionMap.get(item.index) || { status: "OPTIONS NOT READY", chains: [] };
+    const breadthData = breadthMap.get(item.index) || {
+      valid: false, status: "BREADTH NOT READY", reason: "BREADTH_FEED_UNAVAILABLE"
+    };
+    const futuresEntry = futuresMap.get(item.index);
+    const futuresData = typeof futuresEntry === "string" ? { status: futuresEntry } : (futuresEntry || {});
+    const futuresStatus = futuresData.status || "FUTURES DATA NOT READY";
+    const fiveMinute = results.find(row => row.index === item.index && row.interval === 5);
+    const analysis = root.MultiIndexOptionEngine?.evaluate({
+      technical: item,
+      futuresStatus,
+      breadth: breadthData,
+      chains: optionData.chains,
+      spot: Number.isFinite(fiveMinute?.close) ? fiveMinute.close : item.close,
+      priceAction: root.MultiIndexPriceAction?.analyze(
+        item.candles, side, { interval: item.interval, maxRiskPct: 1, rewardRisk: 1.5 }
+      )
+    }) || { action: "WAIT", reason: "OPTION_ENGINE_NOT_LOADED" };
+
+    if (analysis.action === "PRELIMINARY_CANDIDATE") {
+      const alignment = evaluateMultiTimeframeAlignment(results, item.index, analysis.side, item.interval);
+      if (!alignment.valid) {
+        item.signalStatus = "WAIT • " + alignment.reason;
+        item.selectedContract = "--";
+        item.optionAnalysis = { ...analysis, action: "WAIT", reason: alignment.reason };
+        return false;
+      }
+      item.signalStatus = analysis.optionType === "CE" ? "BUY CE" : "BUY PE";
+      item.selectedContract = analysis.contract
+        ? analysis.contract.strikePrice + " " + analysis.contract.optionType + " • " + analysis.contract.expiry +
+          (analysis.underlyingPlan ? " • Spot E " + analysis.underlyingPlan.entry.toFixed(2) +
+            " / SL " + analysis.underlyingPlan.stopLoss.toFixed(2) +
+            " / T " + analysis.underlyingPlan.target.toFixed(2) +
+            " (" + analysis.underlyingPlan.rewardRisk + "R)" : "")
+        : "--";
+      item.optionAnalysis = analysis;
+      return true;
+    }
+
+    item.signalStatus = "WAIT • " + (analysis.reason || "SETUP_NOT_CONFIRMED");
+    item.selectedContract = "--";
+    item.optionAnalysis = analysis;
+    return false;
+  }
+
   function render(results, scanAt, stage = "LAST SCAN") {
     const historicalMode = String(stage).startsWith("HISTORICAL");
     const lastCompleteSnapshotMode = String(stage).includes("LAST COMPLETE SNAPSHOT");
@@ -673,7 +744,7 @@
     if (scannerNote) {
       scannerNote.textContent = historicalMode
         ? "HISTORICAL REVIEW ONLY: completed Upstox candles are used to show past technical bias. Option-chain, futures confirmation and breadth are not queried; CE/PE signals, paper entries and trade alerts are disabled."
-        : "CE/PE watchlist remains LOCKED until verified weighted constituent breadth, completed 5-minute breakout/breakdown → retest → confirmation candles, liquid option quotes, index-price risk below 1% and minimum 1.5R target all pass. Unweighted advance/decline is monitoring only. Paper signals only; no broker orders.";
+        : "BUY CE / BUY PE appears as soon as the index timeframe's completed-candle breakout/retest confirmation, required higher-timeframe alignment, verified weighted breadth, fresh option-chain and futures VWAP/relative-volume, liquid contract, risk below 1% and minimum 1.5R checks all pass. Short-timeframe signals do not wait for unrelated 60m/120m/240m feeds. Paper signals only; no broker orders.";
     }
     if (status) {
       status.textContent = stage === "LAST SCAN"
@@ -747,7 +818,7 @@
         summary.textContent = (lastCompleteSnapshotMode ? "LAST COMPLETE SNAPSHOT • " : "") +
           ready + "/60 feeds validated • " + bull + " bullish bias • " +
           bear + " bearish bias" + optionSummary + futuresSummary + breadthSummary +
-          " • " + candidates + " gated timeframe CE/PE setups" +
+          " • " + candidates + " confirmed CE/PE signals across timeframes" +
           (lastCompleteSnapshotMode ? " • NEW SIGNALS PAUSED UNTIL REFRESH COMPLETES" : "");
       }
     }
@@ -841,11 +912,8 @@
     const scanStartedAt = new Date();
     const hasLastCompleteSnapshot = lastCompleteLiveResults.length === 60 && Boolean(lastCompleteLiveScanAt);
     const renderProgress = (rows, stage) => {
-      if (hasLastCompleteSnapshot) {
-        const display = makeLastCompleteLiveDisplay("REFRESH IN PROGRESS • PREVIOUS SCAN ONLY • NEW SIGNALS PAUSED");
-        const label = /RATE LIMITED|SCAN ERROR/.test(stage)
-          ? stage : "REFRESH IN PROGRESS • " + stage;
-        render(display, lastCompleteLiveScanAt, label + " • LAST COMPLETE SNAPSHOT");
+      if (hasLastCompleteSnapshot && String(stage).includes("LAST COMPLETE SNAPSHOT")) {
+        render(rows, lastCompleteLiveScanAt, stage);
       } else {
         render(rows, scanStartedAt, stage);
       }
@@ -869,7 +937,8 @@
       if (hasLastCompleteSnapshot) {
         lastResults = lastCompleteLiveResults;
         lastScanAt = lastCompleteLiveScanAt;
-        renderProgress(rows, label);
+        const display = makeLastCompleteLiveDisplay("UPSTOX RATE LIMITED • NEW SIGNALS PAUSED");
+        render(display, lastCompleteLiveScanAt, label + " • LAST COMPLETE SNAPSHOT");
       } else {
         lastResults = rows;
         lastScanAt = new Date();
@@ -880,7 +949,7 @@
 
     try {
       if (status) status.textContent = "SCANNING 6 INDEXES × 10 TIMEFRAMES...";
-      const scanOrder = [5, 1, 2, 3, 10, 15, 30, 60, 120, 240]
+      const scanOrder = [5, 1, 2, 3, 15, 30, 10, 60, 120, 240]
         .flatMap(interval => INDEXES.map(index => ({ index, interval })));
       const tasks = scanOrder.map(({ index, interval }) => async () => {
         if (rateLimitState.detected) return {
@@ -1046,7 +1115,16 @@
       const secondaryResults = await runPool(tasks.slice(INDEXES.length), CONCURRENCY, item => {
         if (!isCurrent()) return;
         recordCandleProgress(item);
-        renderProgress(progressRows, "BACKGROUND CANDLE FEEDS • " + candleCompleted + "/60");
+        const readySignals = [];
+        for (const candidate of progressRows) {
+          if (candidate.index !== item.index) continue;
+          const ready = applyCandidateAnalysis(candidate, progressRows, optionMap, futuresMap, breadthMap);
+          if (ready) readySignals.push(candidate.signalStatus);
+        }
+        const stage = readySignals.length
+          ? "EARLY TIMEFRAME SIGNALS AVAILABLE • " + readySignals.join(" / ") + " • " + candleCompleted + "/60 FEEDS"
+          : "BACKGROUND CANDLE FEEDS • " + candleCompleted + "/60";
+        renderProgress(progressRows, stage);
       });
       if (!isCurrent()) return;
       if (rateLimitState.detected || secondaryResults.some(item => item.rateLimited)) {
@@ -1075,48 +1153,7 @@
       renderProgress(results, "ALL CANDLE FEEDS + VALIDATION SNAPSHOTS READY");
 
       for (const item of results) {
-        const optionData = optionMap.get(item.index) || { status: "OPTIONS NOT READY", chains: [] };
-        const breadthData = breadthMap.get(item.index) || {
-          valid: false, status: "BREADTH NOT READY", reason: "BREADTH_FEED_UNAVAILABLE"
-        };
-        const futuresData = futuresMap.get(item.index) || {};
-        item.optionStatus = optionData.status;
-        item.futuresStatus = futuresData.status || "FUTURES DATA NOT READY";
-        item.futuresDataReceived = futuresData.dataResponseReceived === true;
-        item.breadthStatus = breadthData.valid ? breadthData.status : "BREADTH NOT READY • " + breadthData.reason;
-        if (["BULLISH BIAS", "BEARISH BIAS"].includes(item.status)) {
-          const fiveMinute = results.find(row => row.index === item.index && row.interval === 5);
-          let analysis = root.MultiIndexOptionEngine?.evaluate({
-            technical: item,
-            futuresStatus: item.futuresStatus,
-            breadth: breadthData,
-            chains: optionData.chains,
-            spot: Number.isFinite(fiveMinute?.close) ? fiveMinute.close : item.close,
-            priceAction: root.MultiIndexPriceAction?.analyze(
-              item.candles,
-              item.status === "BULLISH BIAS" ? "BULLISH" : "BEARISH",
-              { interval: item.interval, maxRiskPct: 1, rewardRisk: 1.5 }
-            )
-          }) || { action: "WAIT", reason: "OPTION_ENGINE_NOT_LOADED" };
-          if (analysis.action === "PRELIMINARY_CANDIDATE") {
-            const alignment = evaluateMultiTimeframeAlignment(results, item.index, analysis.side, item.interval);
-            if (!alignment.valid) analysis = { action: "WAIT", reason: alignment.reason };
-          }
-          item.signalStatus = analysis.action === "PRELIMINARY_CANDIDATE"
-            ? "GATED • " + analysis.optionType + " SETUP"
-            : "WAIT • " + analysis.reason;
-          item.selectedContract = analysis.contract
-            ? analysis.contract.strikePrice + " " + analysis.contract.optionType + " • " + analysis.contract.expiry +
-              (analysis.underlyingPlan ? " • Spot E " + analysis.underlyingPlan.entry.toFixed(2) +
-                " / SL " + analysis.underlyingPlan.stopLoss.toFixed(2) +
-                " / T " + analysis.underlyingPlan.target.toFixed(2) +
-                " (" + analysis.underlyingPlan.rewardRisk + "R)" : "")
-            : "--";
-          item.optionAnalysis = analysis;
-        } else {
-          item.signalStatus = "WAIT • NO CLEAR TECHNICAL DIRECTION";
-          item.selectedContract = "--";
-        }
+        applyCandidateAnalysis(item, results, optionMap, futuresMap, breadthMap);
       }
       if (!isCurrent()) return;
       lastResults = results;
@@ -1130,7 +1167,8 @@
         if (hasLastCompleteSnapshot) {
           lastResults = lastCompleteLiveResults;
           lastScanAt = lastCompleteLiveScanAt;
-          renderProgress(progressRows || lastCompleteLiveResults, "SCAN ERROR • " + message);
+          const display = makeLastCompleteLiveDisplay("SCAN ERROR • NEW SIGNALS PAUSED");
+          render(display, lastCompleteLiveScanAt, "SCAN ERROR • " + message + " • LAST COMPLETE SNAPSHOT");
         } else {
           lastResults = makeUnavailableRows("SCAN_REFRESH_FAILED");
           lastScanAt = new Date();
