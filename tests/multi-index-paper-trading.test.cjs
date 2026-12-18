@@ -100,7 +100,7 @@ test("underlying early exit needs two consecutive completed five-minute reversal
     side: "BULLISH", underlyingEntry: 100, underlyingStopLoss: 90,
     underlyingTarget: 115, adverseBars: 0,
     entryTime: new Date(now - 60 * 60000).toISOString(),
-    lastUnderlyingCandleAt: new Date(now - 15 * 60000).toISOString()
+    lastUnderlyingCandleAt: new Date(now - 10 * 60000).toISOString()
   };
   const bars = Array.from({ length: 60 }, (_, i) => {
     const close = 100 - i * 0.08;
