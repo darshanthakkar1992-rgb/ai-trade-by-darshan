@@ -150,3 +150,82 @@ test("delayed scanner refresh replays every unseen completed bar and cannot skip
   assert.equal(position.pendingExitReason, "UNDERLYING_STOP_LOSS");
   assert.equal(position.lastUnderlyingCandleAt, firstUnseen.timestamp);
 });
+
+
+test("an in-flight premium quote cannot close a position after switching to Demo", async () => {
+  const fs = require("node:fs");
+  const vm = require("node:vm");
+  const source = fs.readFileSync(require.resolve("../multi-index-paper-trading.js"), "utf8");
+  const instrumentKey = "NSE_FO|NIFTY_CE";
+  const sessionDate = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit"
+  }).format(new Date());
+  const savedPosition = {
+    index: "NIFTY", side: "BULLISH", optionType: "CE", interval: 5,
+    instrumentKey, symbol: "NIFTY CE", expiry: "2026-12-24", lotSize: 50,
+    entryPremium: 100, targetPremium: 130, stopLossPremium: 80,
+    entryTime: new Date().toISOString(), sessionDate,
+    lastBid: 99, lastAsk: 100, lastLtp: 100, status: "PAPER MONITORING"
+  };
+  const store = new Map([[
+    "ai-trade-by-darshan-multi-index-paper-v1",
+    JSON.stringify({ positions: [savedPosition], history: [], lastEntryByIndex: {} })
+  ]]);
+  let resolveQuote;
+  let quoteRequestStarted = false;
+  const context = {
+    localStorage: {
+      getItem: key => store.get(key) || null,
+      setItem: (key, value) => store.set(key, value)
+    },
+    setInterval: () => 1,
+    clearInterval: () => {},
+    AITradeGetExchangeMarketStatus: exchange => ({
+      exchange, open: true, receivedAt: Date.now()
+    }),
+    AITradeApiUrl: path => "https://worker.example/" + String(path).replace(/^\/+/, ""),
+    MarketMath: {
+      evaluateOptionPremiumExit: () => ({ action: "EXIT", reason: "STOP_LOSS" }),
+      calculateOptionLotPnl: () => ({ available: true, grossPnl: -1500 })
+    },
+    fetch: () => {
+      quoteRequestStarted = true;
+      return new Promise(resolve => { resolveQuote = resolve; });
+    }
+  };
+  vm.createContext(context);
+  vm.runInContext(source, context, { filename: "multi-index-paper-trading.js" });
+  const api = context.MultiIndexPaperTrading;
+  api.start();
+
+  for (let attempt = 0; attempt < 20 && !quoteRequestStarted; attempt++) {
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  assert.equal(quoteRequestStarted, true, "paper monitor should request a live option quote");
+
+  api.stop();
+  const timestamp = new Date().toISOString();
+  resolveQuote({
+    ok: true,
+    status: 200,
+    headers: { get: () => null },
+    json: async () => ({
+      ok: true, provider: "UPSTOX", receivedAt: timestamp,
+      quotes: {
+        [instrumentKey]: {
+          instrumentKey, index: "NIFTY", optionType: "CE",
+          expiry: "2026-12-24", lotSize: 50,
+          timestamp, lastPrice: 70, bidPrice: 70, askPrice: 71,
+          bidQty: 10, askQty: 10, volume: 1000, oi: 5000
+        }
+      }
+    })
+  });
+  for (let attempt = 0; attempt < 20; attempt++) {
+    await new Promise(resolve => setImmediate(resolve));
+  }
+
+  assert.equal(api.getHistory().length, 0, "stale pre-Demo quote must not create an exit");
+  assert.ok(api.getPosition("NIFTY"), "open position must remain saved");
+  assert.match(api.getPosition("NIFTY").status, /PAUSED/);
+});
