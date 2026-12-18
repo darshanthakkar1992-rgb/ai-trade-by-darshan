@@ -29,6 +29,8 @@
   let historicalRefreshPending = false;
   let lastResults = [];
   let lastScanAt = null;
+  let lastCompleteLiveResults = [];
+  let lastCompleteLiveScanAt = null;
   let rateLimitCooldownUntil = 0;
 
   // Schedule the next live scan only after the current full scan completes.
@@ -131,11 +133,14 @@
 
   function isUpstoxRateLimited(payload, response) {
     if (response?.status === 429 || payload?.rateLimited === true ||
+        Number(payload?.upstreamStatus) === 429 ||
         Number(payload?.historicalStatus) === 429 || Number(payload?.intradayStatus) === 429) return true;
-    const detail = [payload?.error, payload?.message, payload?.historicalError, payload?.intradayError]
+    const detail = [payload?.error, payload?.message, payload?.historicalError, payload?.intradayError,
+      typeof payload?.details === "string" ? payload.details : ""]
       .filter(Boolean).join(" ").toUpperCase();
     return detail.includes("UPSTOX_RATE_LIMITED") ||
-      detail.includes("UDAPI10005") || detail.includes("TOO MANY REQUEST");
+      detail.includes("UDAPI10005") || detail.includes("TOO MANY REQUEST") ||
+      detail.includes("HTTP_429") || detail.includes("HTTP 429");
   }
 
   function rateLimitRetrySeconds(result) {
@@ -144,8 +149,8 @@
       ? Math.max(60, Math.min(1800, value)) : 1800;
   }
 
-  function applyRateLimitPause(results, historical = false) {
-    const trigger = results.find(item => item?.rateLimited);
+  function applyRateLimitPause(results, historical = false, retryHint = null) {
+    const trigger = results.find(item => item?.rateLimited) || retryHint;
     const seconds = rateLimitRetrySeconds(trigger);
     rateLimitCooldownUntil = Math.max(rateLimitCooldownUntil, Date.now() + seconds * 1000);
     for (const item of results) {
@@ -189,7 +194,7 @@
         status: rateLimited ? "RATE LIMITED • PAUSED" : "DATA NOT READY",
         reason: formatCandleFailure(payload, response),
         rateLimited,
-        retryAfterSeconds: Number(payload?.retryAfterSeconds) || null
+        retryAfterSeconds: Number(payload?.retryAfterSeconds) || Number(response.headers.get("Retry-After")) || null
       };
     }
     const validation = root.MultiMarketConfig?.validateCandleSnapshot(payload, payload.instrumentKey, interval);
@@ -323,10 +328,9 @@
   }
 
   async function fetchFutureConfirmation(index, expectedSpot, spotBias) {
-    if (!Number.isFinite(expectedSpot) || expectedSpot <= 0 || !spotBias) return "SPOT DATA NOT READY";
-    // Use the same exact index/exchange resolver for all six scanner feeds,
-    // including NIFTY. This keeps contract identity, expiry and lot metadata
-    // consistent between dashboard and background scanner.
+    if (!Number.isFinite(expectedSpot) || expectedSpot <= 0 || !spotBias) {
+      return { status: "SPOT DATA NOT READY" };
+    }
     const query = new URLSearchParams({ index, interval: "5" });
     const endpoint = API + "/api/index-futures-candles?" + query.toString();
     const response = await fetchWithTimeout(endpoint, { cache: "no-store" });
@@ -335,20 +339,33 @@
     if (!response.ok || payload?.ok !== true || payload.provider !== "UPSTOX" ||
         !identityMatches || Number(payload.interval) !== 5 ||
         !Array.isArray(payload.data?.data?.candles)) {
+      const rateLimited = isUpstoxRateLimited(payload, response);
       const detail = payload?.error || (!identityMatches ? "FUTURES_INDEX_IDENTITY_MISMATCH" : "FUTURES_RESPONSE_INVALID");
-      return "FUTURES DATA NOT READY • " + detail + (response.status ? " • HTTP " + response.status : "");
+      return {
+        status: rateLimited
+          ? "FUTURES RATE LIMITED • SIGNAL LOCKED"
+          : "FUTURES DATA NOT READY • " + detail + (response.status ? " • HTTP " + response.status : ""),
+        rateLimited,
+        retryAfterSeconds: rateLimited
+          ? Number(payload?.retryAfterSeconds) || Number(response.headers.get("Retry-After")) || null
+          : null
+      };
     }
     const receivedAt = Date.parse(payload.receivedAt || "");
-    if (!Number.isFinite(receivedAt)) return "FUTURES DATA STALE • RECEIVED_AT_INVALID";
+    if (!Number.isFinite(receivedAt)) return { status: "FUTURES DATA STALE • RECEIVED_AT_INVALID" };
     const responseAgeMs = Date.now() - receivedAt;
     if (responseAgeMs > 120000 || responseAgeMs < -30000) {
-      return "FUTURES DATA STALE • RESPONSE AGE " + Math.round(responseAgeMs / 1000) + "S";
+      return { status: "FUTURES DATA STALE • RESPONSE AGE " + Math.round(responseAgeMs / 1000) + "S" };
     }
     const quality = evaluateFutureVwap(payload.data.data.candles, Date.now());
-    if (quality.status !== "READY") return formatFutureQualityStatus(quality);
-    if (spotBias === "BULLISH BIAS") return quality.futureClose > quality.vwap ? "BULLISH VWAP CONFIRM" : "FUTURES DIRECTION CONFLICT";
-    if (spotBias === "BEARISH BIAS") return quality.futureClose < quality.vwap ? "BEARISH VWAP CONFIRM" : "FUTURES DIRECTION CONFLICT";
-    return "FUTURES VWAP READY • NO CLEAR SPOT TREND";
+    if (quality.status !== "READY") return { status: formatFutureQualityStatus(quality) };
+    if (spotBias === "BULLISH BIAS") {
+      return { status: quality.futureClose > quality.vwap ? "BULLISH VWAP CONFIRM" : "FUTURES DIRECTION CONFLICT" };
+    }
+    if (spotBias === "BEARISH BIAS") {
+      return { status: quality.futureClose < quality.vwap ? "BEARISH VWAP CONFIRM" : "FUTURES DIRECTION CONFLICT" };
+    }
+    return { status: "FUTURES VWAP READY • NO CLEAR SPOT TREND" };
   }
 
   async function fetchBreadth(index) {
@@ -359,7 +376,16 @@
           payload.index !== index ||
           !["WEIGHTED_CONSTITUENT", "UNWEIGHTED_ADVANCE_DECLINE"].includes(payload.mode) ||
           !Array.isArray(payload.constituents) || !Array.isArray(payload.quotes)) {
-        return { valid: false, status: "BREADTH NOT READY", reason: payload.details || payload.error || "BREADTH_FEED_UNAVAILABLE" };
+        const rateLimited = isUpstoxRateLimited(payload, response);
+        return {
+          valid: false,
+          status: rateLimited ? "BREADTH RATE LIMITED • SIGNAL LOCKED" : "BREADTH NOT READY",
+          reason: payload.details || payload.error || "BREADTH_FEED_UNAVAILABLE",
+          rateLimited,
+          retryAfterSeconds: rateLimited
+            ? Number(payload?.retryAfterSeconds) || Number(response.headers.get("Retry-After")) || null
+            : null
+        };
       }
       const snapshot = {
         index, exchange: payload.exchange, source: payload.source,
@@ -390,7 +416,15 @@
     const identityMatches = payload.index === index;
     if (!response.ok || payload?.ok !== true || payload.provider !== "UPSTOX" ||
         !identityMatches || !Array.isArray(payload.data) || payload.data.length < 5) {
-      return { requestedExpiry: expiry, ready: false, reason: payload.error || "OPTION_CHAIN_UNAVAILABLE" };
+      const rateLimited = isUpstoxRateLimited(payload, response);
+      return {
+        requestedExpiry: expiry, ready: false,
+        reason: payload.error || "OPTION_CHAIN_UNAVAILABLE",
+        rateLimited,
+        retryAfterSeconds: rateLimited
+          ? Number(payload?.retryAfterSeconds) || Number(response.headers.get("Retry-After")) || null
+          : null
+      };
     }
     const spot = Number(payload.underlyingSpotPrice ?? payload.data?.[0]?.underlyingSpotPrice);
     const receivedAt = Date.parse(payload.receivedAt || "");
@@ -424,17 +458,32 @@
       }
       return [...byExpiry.values()].sort((a, b) => a.expiry.localeCompare(b.expiry));
     };
-    const fetchPair = async selectors => uniqueExpiries(await Promise.all(
-      selectors.map(expiry => fetchOptionExpiry(index, expiry, expectedSpot).catch(error => ({
-        requestedExpiry: expiry, ready: false,
-        reason: "OPTION_CHAIN_REQUEST_FAILED • " + String(error?.message || error).slice(0, 90)
-      })))
-    ));
-    const weekly = await fetchPair(["current_week", "next_week"]);
+    const fetchPair = async selectors => {
+      const snapshots = await Promise.all(selectors.map(expiry =>
+        fetchOptionExpiry(index, expiry, expectedSpot).catch(error => ({
+          requestedExpiry: expiry, ready: false,
+          reason: "OPTION_CHAIN_REQUEST_FAILED • " + String(error?.message || error).slice(0, 90)
+        }))
+      ));
+      const rateLimit = snapshots.find(row => row?.rateLimited);
+      return { available: uniqueExpiries(snapshots), rateLimit: rateLimit || null };
+    };
+    const paused = trigger => ({
+      status: "OPTIONS RATE LIMITED • SIGNAL LOCKED",
+      chains: [],
+      rateLimited: true,
+      retryAfterSeconds: Number(trigger?.retryAfterSeconds) || null
+    });
+
+    const weeklyResult = await fetchPair(["current_week", "next_week"]);
+    if (weeklyResult.rateLimit) return paused(weeklyResult.rateLimit);
+    const weekly = weeklyResult.available;
     let available = weekly;
     let coverage = "WEEKLY";
     if (weekly.length < 2) {
-      const monthly = await fetchPair(["current_month", "next_month"]);
+      const monthlyResult = await fetchPair(["current_month", "next_month"]);
+      if (monthlyResult.rateLimit) return paused(monthlyResult.rateLimit);
+      const monthly = monthlyResult.available;
       if (monthly.length >= 2) {
         available = monthly;
         coverage = "MONTHLY FALLBACK";
@@ -444,8 +493,9 @@
       }
     }
     if (available.length < 2) {
-      const far = await fetchPair(["far_week", "far_month"]);
-      available = uniqueExpiries([...available, ...far]);
+      const farResult = await fetchPair(["far_week", "far_month"]);
+      if (farResult.rateLimit) return paused(farResult.rateLimit);
+      available = uniqueExpiries([...available, ...farResult.available]);
       coverage = "FAR-EXPIRY FALLBACK";
     }
     if (available.length < 2) {
@@ -557,6 +607,7 @@
 
   function render(results, scanAt, stage = "LAST SCAN") {
     const historicalMode = String(stage).startsWith("HISTORICAL");
+    const lastCompleteSnapshotMode = String(stage).includes("LAST COMPLETE SNAPSHOT");
     const body = document.getElementById("multiIndexScanRows");
     const status = document.getElementById("multiIndexScanStatus");
     const summary = document.getElementById("multiIndexScanSummary");
@@ -631,9 +682,11 @@
         const breadthSummary = breadthChecksCompleted < 6
           ? " • BREADTH CHECKING " + breadthChecksCompleted + "/6"
           : " • " + breadthReady + "/6 breadth feeds ready";
-        summary.textContent = ready + "/60 feeds validated • " + bull + " bullish bias • " +
+        summary.textContent = (lastCompleteSnapshotMode ? "LAST COMPLETE SNAPSHOT • " : "") +
+          ready + "/60 feeds validated • " + bull + " bullish bias • " +
           bear + " bearish bias" + optionSummary + futuresSummary + breadthSummary +
-          " • " + candidates + " gated timeframe CE/PE setups";
+          " • " + candidates + " gated timeframe CE/PE setups" +
+          (lastCompleteSnapshotMode ? " • NEW SIGNALS PAUSED UNTIL REFRESH COMPLETES" : "");
       }
     }
     const coverageFields = {
@@ -689,14 +742,32 @@
     }
   }
 
+  function makeLastCompleteLiveDisplay(reason) {
+    return lastCompleteLiveResults.map(item => ({
+      ...item,
+      optionStatus: "LAST COMPLETE • " + (item.optionStatus || "--"),
+      futuresStatus: "LAST COMPLETE • " + (item.futuresStatus || "--"),
+      breadthStatus: "LAST COMPLETE • " + (item.breadthStatus || "--"),
+      signalStatus: "WAIT • " + reason,
+      selectedContract: "--"
+    }));
+  }
+
   async function refresh() {
     if (scannerMode !== "live") return;
     if (Date.now() < rateLimitCooldownUntil) {
       const until = new Date(rateLimitCooldownUntil).toLocaleTimeString();
+      if (lastCompleteLiveResults.length === 60 && lastCompleteLiveScanAt) {
+        const display = makeLastCompleteLiveDisplay("UPSTOX RATE LIMIT COOLDOWN • NEW SIGNALS PAUSED");
+        render(display, lastCompleteLiveScanAt,
+          "UPSTOX RATE LIMIT • WAIT UNTIL " + until + " • LAST COMPLETE SNAPSHOT");
+        lastResults = lastCompleteLiveResults;
+        lastScanAt = lastCompleteLiveScanAt;
+      } else if (lastResults.length) {
+        render(lastResults, lastScanAt || new Date(), "UPSTOX RATE LIMIT • WAIT UNTIL " + until);
+      }
       const statusNode = document.getElementById("multiIndexScanStatus");
       if (statusNode) statusNode.textContent = "UPSTOX RATE LIMIT • WAIT UNTIL " + until;
-      if (lastResults.length) render(lastResults, lastScanAt || new Date(),
-        "UPSTOX RATE LIMIT • WAIT UNTIL " + until);
       scheduleLiveRefresh(modeGeneration, Math.max(REFRESH_MS, rateLimitCooldownUntil - Date.now()));
       return;
     }
@@ -705,46 +776,70 @@
     const generation = modeGeneration;
     const isCurrent = () => scannerMode === "live" && modeGeneration === generation;
     const status = document.getElementById("multiIndexScanStatus");
-    try {
-      if (lastResults.length) {
-        lastResults = lastResults.map(item => ({
-          ...item,
-          optionStatus: "REFRESHING",
-          futuresStatus: "REFRESHING",
-          breadthStatus: "REFRESHING",
-          signalStatus: "WAIT • REFRESHING LIVE DATA",
-          selectedContract: "--"
-        }));
-        render(lastResults, lastScanAt || new Date());
+    const scanStartedAt = new Date();
+    const hasLastCompleteSnapshot = lastCompleteLiveResults.length === 60 && Boolean(lastCompleteLiveScanAt);
+    const renderProgress = (rows, stage) => {
+      if (hasLastCompleteSnapshot) {
+        const display = makeLastCompleteLiveDisplay("REFRESH IN PROGRESS • PREVIOUS SCAN ONLY • NEW SIGNALS PAUSED");
+        const label = /RATE LIMITED|SCAN ERROR/.test(stage)
+          ? stage : "REFRESH IN PROGRESS • " + stage;
+        render(display, lastCompleteLiveScanAt, label + " • LAST COMPLETE SNAPSHOT");
+      } else {
+        render(rows, scanStartedAt, stage);
       }
+    };
+    let progressRows = null;
+    const rateLimitState = { detected: false, retryAfterSeconds: null };
+    const markRateLimit = item => {
+      if (!item?.rateLimited) return;
+      rateLimitState.detected = true;
+      const seconds = Number(item.retryAfterSeconds);
+      if (Number.isFinite(seconds) && seconds > 0) {
+        rateLimitState.retryAfterSeconds = Math.max(rateLimitState.retryAfterSeconds || 0, seconds);
+      }
+    };
+    const stopForRateLimit = rows => {
+      const retryAt = applyRateLimitPause(rows, false, {
+        rateLimited: true,
+        retryAfterSeconds: rateLimitState.retryAfterSeconds
+      });
+      const label = "UPSTOX RATE LIMITED • PAUSED UNTIL " + retryAt.toLocaleTimeString();
+      if (hasLastCompleteSnapshot) {
+        lastResults = lastCompleteLiveResults;
+        lastScanAt = lastCompleteLiveScanAt;
+        renderProgress(rows, label);
+      } else {
+        lastResults = rows;
+        lastScanAt = new Date();
+        render(rows, lastScanAt, label);
+      }
+      if (status) status.textContent = "UPSTOX RATE LIMITED • NO FURTHER FEEDS REQUESTED";
+    };
+
+    try {
       if (status) status.textContent = "SCANNING 6 INDEXES × 10 TIMEFRAMES...";
-      const rateLimitState = { detected: false };
-      // Prioritise the six primary 5-minute feeds so every index gets its
-      // baseline first; review the other intervals only after that batch.
       const scanOrder = [5, 1, 2, 3, 10, 15, 30, 60, 120, 240]
         .flatMap(interval => INDEXES.map(index => ({ index, interval })));
       const tasks = scanOrder.map(({ index, interval }) => async () => {
         if (rateLimitState.detected) return {
           index, interval, status: "PAUSED • RATE LIMITED",
-          reason: "UPSTOX_RATE_LIMIT_CIRCUIT_BREAKER"
+          reason: "UPSTOX_RATE_LIMIT_CIRCUIT_BREAKER", skipped: true
         };
         const item = await fetchOne(index, interval).catch(error => ({
           index, interval, status: "DATA NOT READY",
           reason: String(error?.message || error).slice(0, 100)
         }));
-        if (item.rateLimited) rateLimitState.detected = true;
+        markRateLimit(item);
         return item;
       });
       let candleCompleted = 0;
-      const progressRows = INDEXES.flatMap(index => TIMEFRAMES.map(interval => ({
+      progressRows = INDEXES.flatMap(index => TIMEFRAMES.map(interval => ({
         index, interval, status: "FETCHING CANDLES",
         optionStatus: "CHECKING", futuresStatus: "CHECKING",
         breadthStatus: "CHECKING", signalStatus: "WAIT • VALIDATION PENDING",
         selectedContract: "--"
       })));
-      lastResults = progressRows;
-      lastScanAt = new Date();
-      render(progressRows, lastScanAt, "LOADING SIX PRIMARY 5-MINUTE INDEX FEEDS TOGETHER");
+      renderProgress(progressRows, "LOADING SIX PRIMARY 5-MINUTE INDEX FEEDS TOGETHER");
 
       const recordCandleProgress = item => {
         const rowIndex = INDEXES.indexOf(item.index) * TIMEFRAMES.length + TIMEFRAMES.indexOf(item.interval);
@@ -760,27 +855,17 @@
             selectedContract: "--"
           };
         }
-        candleCompleted++;
+        if (!item.skipped) candleCompleted++;
       };
 
-      // The six 5-minute spot feeds are the dashboard's primary data set.
-      // Fetch those six first with bounded concurrency and publish the complete
-      // six-index snapshot together, instead of revealing one index at a time.
-      // The Worker paces individual Upstox REST calls and applies its 429
-      // circuit breaker; no client-side delay is added to this priority batch.
       const primaryResults = await runPool(tasks.slice(0, INDEXES.length), PRIMARY_CONCURRENCY);
       if (!isCurrent()) return;
       for (const item of primaryResults) recordCandleProgress(item);
-      lastResults = progressRows;
       const primaryReady = primaryResults.filter(item =>
         ["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(item.status)
       ).length;
-      render(progressRows, lastScanAt, "PRIMARY 5-MINUTE INDEX BATCH • " + primaryReady + "/6 READY");
+      renderProgress(progressRows, "PRIMARY 5-MINUTE INDEX BATCH • " + primaryReady + "/6 READY");
 
-      // Start validation as soon as the six primary 5-minute spot feeds are ready.
-      // Secondary timeframes are deliberately deferred until option/futures/breadth
-      // snapshots have been collected. This avoids making signal validation wait
-      // behind 54 non-primary candle requests while keeping the same bounded pools.
       let results = INDEXES.flatMap(index => TIMEFRAMES.map(interval => {
         const primary = interval === 5
           ? primaryResults.find(item => item.index === index)
@@ -793,11 +878,7 @@
         };
       }));
       if (rateLimitState.detected || primaryResults.some(item => item.rateLimited)) {
-        const retryAt = applyRateLimitPause(results, false);
-        lastResults = results;
-        lastScanAt = new Date();
-        render(results, lastScanAt, "UPSTOX RATE LIMITED • PAUSED UNTIL " + retryAt.toLocaleTimeString());
-        if (status) status.textContent = "UPSTOX RATE LIMITED • NO FURTHER FEEDS REQUESTED";
+        stopForRateLimit(results);
         return;
       }
       for (const item of results) {
@@ -807,93 +888,112 @@
         item.signalStatus = "WAIT • VALIDATION PENDING";
         item.selectedContract = "--";
       }
-      lastResults = results;
-      lastScanAt = new Date();
-      render(results, lastScanAt, "PRIMARY 5-MINUTE FEEDS READY • STARTING VALIDATION");
+      renderProgress(results, "PRIMARY 5-MINUTE FEEDS READY • STARTING VALIDATION");
+
       let optionsCompleted = 0;
       const optionStatuses = await runPool(INDEXES.map(index => async () => {
+        if (rateLimitState.detected) return {
+          index, status: "PAUSED • UPSTOX RATE LIMIT", chains: [], skipped: true
+        };
         const fiveMinute = results.find(item => item.index === index && item.interval === 5);
         const validSpot = fiveMinute && ["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(fiveMinute.status)
           ? fiveMinute.close : null;
-        try { return { index, ...(await fetchOptionStatus(index, validSpot)) }; }
-        catch (error) {
+        try {
+          const optionResult = await fetchOptionStatus(index, validSpot);
+          markRateLimit(optionResult);
+          return { index, ...optionResult };
+        } catch (error) {
           return { index, status: "OPTIONS NOT READY • " + String(error?.message || error).slice(0, 80), chains: [] };
         }
       }), 3, result => {
         if (!isCurrent()) return;
-        optionsCompleted++;
+        if (!result.skipped) optionsCompleted++;
         for (const item of results) {
           if (item.index === result.index) item.optionStatus = result.status;
         }
-        lastResults = results;
-        render(results, lastScanAt, "OPTION CHAINS • " + optionsCompleted + "/6");
+        renderProgress(results, "OPTION CHAINS • " + optionsCompleted + "/6");
       });
       if (!isCurrent()) return;
+      if (rateLimitState.detected || optionStatuses.some(item => item.rateLimited)) {
+        stopForRateLimit(results);
+        return;
+      }
       const optionMap = new Map(optionStatuses.map(item => [item.index, item]));
 
       let futuresCompleted = 0;
       const futuresStatuses = await runPool(INDEXES.map(index => async () => {
+        if (rateLimitState.detected) return {
+          index, status: "PAUSED • UPSTOX RATE LIMIT", skipped: true
+        };
         const fiveMinute = results.find(item => item.index === index && item.interval === 5);
         const spotBias = fiveMinute && ["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(fiveMinute.status)
           ? fiveMinute.status : null;
-        try { return { index, status: await fetchFutureConfirmation(index, fiveMinute?.close, spotBias) }; }
-        catch (error) {
+        try {
+          const futureResult = await fetchFutureConfirmation(index, fiveMinute?.close, spotBias);
+          markRateLimit(futureResult);
+          return { index, ...futureResult };
+        } catch (error) {
           return { index, status: "FUTURES DATA NOT READY • " + String(error?.message || error).slice(0, 80) };
         }
       }), 3, result => {
         if (!isCurrent()) return;
-        futuresCompleted++;
+        if (!result.skipped) futuresCompleted++;
         for (const item of results) {
           if (item.index === result.index) item.futuresStatus = result.status;
         }
-        lastResults = results;
-        render(results, lastScanAt, "FUTURES VWAP • " + futuresCompleted + "/6");
+        renderProgress(results, "FUTURES VWAP • " + futuresCompleted + "/6");
       });
       if (!isCurrent()) return;
+      if (rateLimitState.detected || futuresStatuses.some(item => item.rateLimited)) {
+        stopForRateLimit(results);
+        return;
+      }
       const futuresMap = new Map(futuresStatuses.map(item => [item.index, item.status]));
 
       let breadthCompleted = 0;
-      const breadthStatuses = await runPool(INDEXES.map(index => async () => ({
-        index, ...(await fetchBreadth(index))
-      })), 3, result => {
+      const breadthStatuses = await runPool(INDEXES.map(index => async () => {
+        if (rateLimitState.detected) return {
+          index, valid: false, status: "BREADTH RATE LIMITED • SIGNAL LOCKED",
+          reason: "UPSTOX_RATE_LIMIT_CIRCUIT_BREAKER", skipped: true
+        };
+        const breadthResult = await fetchBreadth(index);
+        markRateLimit(breadthResult);
+        return { index, ...breadthResult };
+      }), 3, result => {
         if (!isCurrent()) return;
-        breadthCompleted++;
+        if (!result.skipped) breadthCompleted++;
         const breadthLabel = result.valid ? result.status :
           "BREADTH NOT READY • " + result.reason;
         for (const item of results) {
           if (item.index === result.index) item.breadthStatus = breadthLabel;
         }
-        lastResults = results;
-        render(results, lastScanAt, "MARKET BREADTH • " + breadthCompleted + "/6");
+        renderProgress(results, "MARKET BREADTH • " + breadthCompleted + "/6");
       });
       if (!isCurrent()) return;
+      if (rateLimitState.detected || breadthStatuses.some(item => item.rateLimited)) {
+        stopForRateLimit(results);
+        return;
+      }
       const breadthMap = new Map(breadthStatuses.map(item => [item.index, item]));
       applyValidationToProgressRows(progressRows, optionMap, futuresMap, breadthMap);
-      lastResults = progressRows;
-      render(progressRows, lastScanAt, "VALIDATION COMPLETE • BACKGROUND CANDLE FEEDS 6/60");
+      renderProgress(progressRows, "VALIDATION COMPLETE • BACKGROUND CANDLE FEEDS 6/60");
 
-      // With primary validation snapshots collected, finish the 54 secondary
-      // candle feeds. They cannot delay the start of Options/Futures/Breadth.
       const secondaryResults = await runPool(tasks.slice(INDEXES.length), CONCURRENCY, item => {
         if (!isCurrent()) return;
         recordCandleProgress(item);
-        lastResults = progressRows;
-        render(progressRows, lastScanAt, "BACKGROUND CANDLE FEEDS • " + candleCompleted + "/60");
+        renderProgress(progressRows, "BACKGROUND CANDLE FEEDS • " + candleCompleted + "/60");
       });
       if (!isCurrent()) return;
+      if (rateLimitState.detected || secondaryResults.some(item => item.rateLimited)) {
+        stopForRateLimit(progressRows);
+        return;
+      }
+
       const orderedResults = [...primaryResults, ...secondaryResults];
       results = INDEXES.flatMap(index => TIMEFRAMES.map(interval =>
         orderedResults.find(item => item.index === index && item.interval === interval) ||
         { index, interval, status: "DATA NOT READY", reason: "FEED_NOT_RETURNED" }
       ));
-      if (rateLimitState.detected || results.some(item => item.rateLimited)) {
-        const retryAt = applyRateLimitPause(results, false);
-        lastResults = results;
-        lastScanAt = new Date();
-        render(results, lastScanAt, "UPSTOX RATE LIMITED • PAUSED UNTIL " + retryAt.toLocaleTimeString());
-        if (status) status.textContent = "UPSTOX RATE LIMITED • NO FURTHER FEEDS REQUESTED";
-        return;
-      }
       for (const item of results) {
         const optionData = optionMap.get(item.index) || { status: "OPTIONS NOT READY" };
         const breadthData = breadthMap.get(item.index) || {
@@ -905,8 +1005,7 @@
         item.signalStatus = "WAIT • VALIDATION PENDING";
         item.selectedContract = "--";
       }
-      lastResults = results;
-      render(results, lastScanAt, "ALL CANDLE FEEDS + VALIDATION SNAPSHOTS READY");
+      renderProgress(results, "ALL CANDLE FEEDS + VALIDATION SNAPSHOTS READY");
 
       for (const item of results) {
         const optionData = optionMap.get(item.index) || { status: "OPTIONS NOT READY", chains: [] };
@@ -953,13 +1052,22 @@
       if (!isCurrent()) return;
       lastResults = results;
       lastScanAt = new Date();
+      lastCompleteLiveResults = results;
+      lastCompleteLiveScanAt = lastScanAt;
       render(results, lastScanAt, "LAST SCAN");
     } catch (error) {
       if (isCurrent()) {
-        lastResults = makeUnavailableRows("SCAN_REFRESH_FAILED");
-        lastScanAt = new Date();
-        render(lastResults, lastScanAt);
-        if (status) status.textContent = "SCAN ERROR • " + String(error?.message || error).slice(0, 90);
+        const message = String(error?.message || error).slice(0, 90);
+        if (hasLastCompleteSnapshot) {
+          lastResults = lastCompleteLiveResults;
+          lastScanAt = lastCompleteLiveScanAt;
+          renderProgress(progressRows || lastCompleteLiveResults, "SCAN ERROR • " + message);
+        } else {
+          lastResults = makeUnavailableRows("SCAN_REFRESH_FAILED");
+          lastScanAt = new Date();
+          render(lastResults, lastScanAt, "SCAN ERROR • " + message);
+        }
+        if (status) status.textContent = "SCAN ERROR • " + message;
       }
     } finally {
       running = false;
