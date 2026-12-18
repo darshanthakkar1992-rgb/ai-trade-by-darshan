@@ -170,6 +170,38 @@ assert.match(
 );
 
 
+
+test("completed option, futures and breadth validations remain visible during secondary candle scanning", () => {
+  const scanner = globalThis.MultiIndexScanner;
+  const rows = [
+    { index: "NIFTY", interval: 5, optionStatus: "CHECKING", futuresStatus: "CHECKING", breadthStatus: "CHECKING" },
+    { index: "BANKNIFTY", interval: 5, optionStatus: "CHECKING", futuresStatus: "CHECKING", breadthStatus: "CHECKING" },
+    { index: "FINNIFTY", interval: 5, optionStatus: "CHECKING", futuresStatus: "CHECKING", breadthStatus: "CHECKING" }
+  ];
+  const options = new Map([
+    ["NIFTY", { status: "TWO EXPIRIES READY" }],
+    ["BANKNIFTY", { status: "TWO EXPIRIES READY" }],
+    ["FINNIFTY", { status: "TWO EXPIRIES READY" }]
+  ]);
+  const futures = new Map([
+    ["NIFTY", "FUTURES VOLUME NOT READY • 6/10 CURRENT 5M VOLUME BARS"],
+    ["BANKNIFTY", "BEARISH VWAP CONFIRM"],
+    ["FINNIFTY", "FUTURES DATA STALE"]
+  ]);
+  const breadth = new Map([
+    ["NIFTY", { valid: true, status: "BEARISH BREADTH CONFIRM" }],
+    ["BANKNIFTY", { valid: true, status: "BEARISH BREADTH CONFIRM" }],
+    ["FINNIFTY", { valid: false, reason: "WEIGHT_SOURCE_STALE_OR_INVALID" }]
+  ]);
+  scanner.applyValidationToProgressRows(rows, options, futures, breadth);
+  assert.equal(rows[0].optionStatus, "TWO EXPIRIES READY");
+  assert.match(rows[0].futuresStatus, /6\/10 CURRENT 5M VOLUME BARS/);
+  assert.equal(rows[1].futuresStatus, "BEARISH VWAP CONFIRM");
+  assert.equal(rows[2].futuresStatus, "FUTURES DATA STALE");
+  assert.equal(rows[2].breadthStatus, "BREADTH NOT READY • WEIGHT_SOURCE_STALE_OR_INVALID");
+  assert.ok(rows.every(row => row.signalStatus === "WAIT • SCANNER COMPLETING TIMEFRAME FEEDS"));
+});
+
 test("breadth request failure is isolated and fails closed", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => { throw new Error("simulated network outage"); };
