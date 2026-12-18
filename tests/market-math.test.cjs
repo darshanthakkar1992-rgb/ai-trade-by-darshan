@@ -71,7 +71,7 @@ test("relative futures volume ignores in-progress and out-of-session bars", () =
   assert.equal(result.latestVolume, 1300);
 });
 
-test("relative futures volume respects NSE 15:45, BSE 15:40 and NSE index-expiry 15:30 cutoffs", () => {
+test("relative futures volume respects 15:45 regular and 15:30 expiry cutoffs for NSE and BSE index futures", () => {
   const now = Date.parse("2026-12-17T15:47:00+05:30");
   const nseRows = [
     futureVolumeBar("2026-12-11", "15:40", 900),
@@ -84,22 +84,15 @@ test("relative futures volume respects NSE 15:45, BSE 15:40 and NSE index-expiry
   assert.equal(nseRegular.available, true);
   assert.equal(nseRegular.latestVolume, 1400);
 
-  const bseRows = [
-    futureVolumeBar("2026-12-11", "15:35", 900),
-    futureVolumeBar("2026-12-14", "15:35", 1000),
-    futureVolumeBar("2026-12-15", "15:35", 1100),
-    futureVolumeBar("2026-12-16", "15:35", 1000),
-    futureVolumeBar("2026-12-17", "15:35", 1400),
-    futureVolumeBar("2026-12-17", "15:40", 9000)
-  ];
-  const bseClose = evaluateIntradayRelativeVolume(bseRows, now, { sessionEndMinute: 940 });
+  const bseClose = evaluateIntradayRelativeVolume(nseRows, now, { sessionEndMinute: 945 });
   assert.equal(bseClose.available, true);
   assert.equal(bseClose.latestVolume, 1400,
-    "BSE's 15:40 cutoff must exclude the 15:40-starting 5-minute bar");
+    "BSE index futures also include the completed 15:40-starting 5-minute candle after 7 Dec 2026");
 
   const expiryClose = evaluateIntradayRelativeVolume(nseRows, now, { sessionEndMinute: 930 });
   assert.equal(expiryClose.available, false);
-  assert.equal(expiryClose.reason, "NO_COMPLETED_CURRENT_SESSION_VOLUME_CANDLE");
+  assert.equal(expiryClose.reason, "NO_COMPLETED_CURRENT_SESSION_VOLUME_CANDLE",
+    "expiring index contracts stop trading at 15:30 on expiry day on both exchanges");
 });
 
 test("EMA uses SMA seed and exponential smoothing", () => {
