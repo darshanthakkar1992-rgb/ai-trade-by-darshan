@@ -104,6 +104,9 @@ test("generic futures response exposes source-level candle diagnostics", () => {
   ]) assert.ok(route.includes(field), "missing futures candle diagnostic: " + field);
   assert.ok(route.includes('intervalMs = Number(interval) * 60000'));
   assert.ok(route.includes('sessionStart = Date.parse(today + "T09:15:00+05:30")'));
+  assert.ok(route.includes('istDateString(new Date(Number(future.expiry))) === today ? "15:30" : "15:45"'),
+    "index futures must use 15:45 normally and 15:30 on the contract expiry day");
+  assert.ok(route.includes("sessionEndMinute"), "response must expose the expiry-aware futures cutoff");
 });
 
 

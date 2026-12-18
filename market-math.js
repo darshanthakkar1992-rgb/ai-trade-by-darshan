@@ -112,6 +112,8 @@
       ? Math.max(minimumHistory, options.maximumHistoricalSessions) : 5;
     const maximumAgeMs = Number.isFinite(options.maximumAgeMs)
       ? Math.max(5 * 60000, options.maximumAgeMs) : 10 * 60000;
+    const sessionEndMinute = [930, 945].includes(Number(options.sessionEndMinute))
+      ? Number(options.sessionEndMinute) : 945;
     const formatter = new Intl.DateTimeFormat("en-GB", {
       timeZone: "Asia/Kolkata", weekday: "short", year: "numeric",
       month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
@@ -140,7 +142,7 @@
       const parts = getParts(time);
       const minuteOfDay = Number(parts.hour) * 60 + Number(parts.minute);
       if (!["Mon", "Tue", "Wed", "Thu", "Fri"].includes(parts.weekday) ||
-          minuteOfDay < 555 || minuteOfDay + 5 > 930 ||
+          minuteOfDay < 555 || minuteOfDay + 5 > sessionEndMinute ||
           (minuteOfDay - 555) % 5 !== 0) continue;
 
       validBars.push({
