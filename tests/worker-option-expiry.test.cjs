@@ -74,7 +74,7 @@ test("generic futures resolver maps all six indices to their official NSE/BSE se
 
 
 test("generic futures resolver is unique and permits optional underlying_type while preserving exact-key safety", () => {
-  const matches = worker.match(/url\\.pathname === "\/api\/index-futures-candles"/g) || [];
+  const matches = worker.match(/url\.pathname === "\/api\/index-futures-candles"/g) || [];
   assert.equal(matches.length, 1, "only one generic futures route may handle this path");
   const start = worker.indexOf('if (url.pathname === "/api/index-futures-candles")');
   const end = worker.indexOf('if (url.pathname === "/api/index-option-chain")', start);
