@@ -165,6 +165,15 @@ assert.equal(finalExpirySession.expectedBars, 75,
   "an index-futures contract stops at 15:30 on its expiry date");
 assert.equal(finalExpirySession.sessionCandleCount, 75);
 
+const finalBseSession = globalThis.MultiIndexScanner.evaluateFutureVwap(
+  makeFutureBars({ lastIndex: 76 }), finalRegularSessionNow,
+  { sessionEndMinute: 940 }
+);
+assert.equal(finalBseSession.status, "READY");
+assert.equal(finalBseSession.expectedBars, 77,
+  "BSE index futures continuous trading ends at 15:40, giving 77 completed 5-minute slots");
+assert.equal(finalBseSession.sessionCandleCount, 77);
+
 const originalRelativeVolumeFixture = relativeVolumeFixture;
 relativeVolumeFixture = {
   available: true, volumeOK: false,
