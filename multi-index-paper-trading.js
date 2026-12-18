@@ -7,6 +7,14 @@
   const SPOT_MAX_AGE_MS = 15000;
   const REFRESH_MS = 12000;
   const apiUrl = path => typeof root.AITradeApiUrl === "function" ? root.AITradeApiUrl(path) : null;
+  function liveFetchOptions(timeoutMs) {
+    const abortSignal = root.AbortSignal;
+    const signal = abortSignal && typeof abortSignal.timeout === "function"
+      ? abortSignal.timeout(timeoutMs) : undefined;
+    return signal
+      ? { method: "GET", cache: "no-store", credentials: "same-origin", signal }
+      : { method: "GET", cache: "no-store", credentials: "same-origin" };
+  }
   const MAX_PENDING_AGE_MS = 45000;
   const PREMIUM_STOP_PCT = 20;
   const TARGET_R = 1.5;
@@ -406,9 +414,7 @@
     try {
       const endpoint = apiUrl("/api/market-status?exchange=" + encodeURIComponent(exchange));
       if (!endpoint) throw new Error("CLOUDFLARE_WORKER_API_URL_UNAVAILABLE");
-      const response = await root.fetch(endpoint, {
-        method: "GET", cache: "no-store", credentials: "same-origin"
-      });
+      const response = await root.fetch(endpoint, liveFetchOptions(12000));
       const payload = await response.json().catch(() => ({}));
       if (!started || requestLifecycle !== lifecycleVersion) return;
       if (!response.ok || payload?.ok !== true || payload.provider !== "UPSTOX" ||
@@ -497,9 +503,7 @@
       const query = new URLSearchParams({ instrument_keys: keys.join(",") });
       const endpoint = apiUrl("/api/index-option-quotes?" + query.toString());
       if (!endpoint) throw new Error("CLOUDFLARE_WORKER_API_URL_UNAVAILABLE");
-      const response = await root.fetch(endpoint, {
-        method: "GET", cache: "no-store", credentials: "same-origin"
-      });
+      const response = await root.fetch(endpoint, liveFetchOptions(15000));
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || payload?.ok !== true || payload.provider !== "UPSTOX" ||
           !payload.quotes || typeof payload.quotes !== "object") {
