@@ -647,7 +647,9 @@
       const breadthData = breadthMap.get(item.index) || {
         valid: false, status: "BREADTH NOT READY", reason: "BREADTH_FEED_UNAVAILABLE"
       };
-      const futuresData = futuresMap.get(item.index) || {};
+      const futuresEntry = futuresMap.get(item.index);
+      const futuresData = typeof futuresEntry === "string"
+        ? { status: futuresEntry } : (futuresEntry || {});
       item.optionStatus = optionData.status;
       item.futuresStatus = futuresData.status || "FUTURES DATA NOT READY";
       item.futuresDataReceived = futuresData.dataResponseReceived === true;
