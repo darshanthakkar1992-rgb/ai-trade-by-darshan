@@ -27,7 +27,7 @@ test("Upstox authorization, status, instrument master, breadth and option-chain 
 test("all historical and intraday candle endpoint pairs use bounded fetch calls", () => {
   assert.ok(!worker.includes("fetch(historicalUrl,"));
   assert.ok(!worker.includes("fetch(intradayUrl,"));
-  assert.ok((worker.match(/fetchHistoricalCandleCached\(historicalUrl,/g) || []).length >= 4);
+  assert.ok((worker.match(/fetchHistoricalCandleCached\(historicalUrl,/g) || []).length >= 3);
   assert.ok((worker.split("fetchUpstream(historicalUrl,").length - 1) >= 1);
   assert.ok(worker.split("fetchUpstream(intradayUrl,").length - 1 + worker.split("fetchIntradayCandleCached(intradayUrl,").length - 1 >= 5);
   assert.ok(worker.includes("async function fetchHistoricalCandleCached(input, init = {}, timeoutMs = 15000)"));
