@@ -389,6 +389,21 @@ test("live scanner schedules the next full scan after the current scan completes
   assert.match(startBody, /refresh\(\)/);
   assert.doesNotMatch(startBody, /setInterval\(refresh, REFRESH_MS\)/);
   assert.match(startBody, /clearTimeout\(timer\)/);
+  assert.match(startBody, /if \(scannerMode === "live" && \(running \|\| timer\)\) return;/,
+    "visibility/focus recovery must not invalidate an in-progress live scan");
+  assert.match(scannerSource, /persistLastCompleteLiveSnapshot\(results, lastScanAt\)/);
+  assert.match(scannerSource, /restoreLastCompleteLiveSnapshot\(\)/);
+  assert.match(scannerSource, /restoredSnapshotPending \|\| String\(stage\)\.includes\("LAST COMPLETE SNAPSHOT"\)/);
+});
+
+test("a live scan invalidated by a mode-generation transition is rescheduled", () => {
+  const refreshStart = scannerSource.indexOf("async function refresh()");
+  const refreshEnd = scannerSource.indexOf("async function refreshHistorical()", refreshStart);
+  const refreshBody = scannerSource.slice(refreshStart, refreshEnd);
+  assert.match(refreshBody, /if \(scannerMode === "live" && !timer\)/,
+    "a live scanner must schedule again after an in-flight generation is invalidated");
+  assert.match(refreshBody, /const activeGeneration = modeGeneration/);
+  assert.match(refreshBody, /scheduleLiveRefresh\(activeGeneration/);
 });
 
 test("cash-session filter includes the final complete candle and rejects after-close candles", () => {
