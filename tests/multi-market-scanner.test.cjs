@@ -362,6 +362,22 @@ test("scanner futures VWAP requires same-time volume history and above-average v
 });
 
 
+
+test("selected-index Futures panel title follows the selected chart index and identity is checked", () => {
+  const fs = require("node:fs");
+  const html = fs.readFileSync("index.html", "utf8");
+  const app = fs.readFileSync("script.js", "utf8");
+  assert.match(html, /id="futureFeedHeading"/);
+  assert.match(html, /selected index[’']s nearest Futures 5-minute candles/i);
+  assert.match(app, /setIndicatorText\("futureFeedHeading", String\(indexName \|\| "SELECTED INDEX"\)\.toUpperCase\(\) \+ " FUTURES • VOLUME \/ VWAP SOURCE"\)/);
+  const start = app.indexOf("async function refreshSelectedIndexFutureCandles()");
+  const end = app.indexOf("async function refreshHeavyweights()", start);
+  const body = app.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.match(body, /encodeURIComponent\(selectedIndex\)/);
+  assert.match(body, /payload\?\.index !== selectedIndex/);
+});
+
 test("scanner uses the same official index-option-chain endpoint for NIFTY and all other indices", () => {
   const start = scannerSource.indexOf("async function fetchOptionExpiry(index, expiry, expectedSpot)");
   const end = scannerSource.indexOf("async function fetchOptionStatus(index, expectedSpot)", start);
