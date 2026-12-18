@@ -514,11 +514,44 @@
     return [status, ...details].join(" • ");
   }
 
+  function formatRawSessionDiagnostics(diagnostics) {
+    if (!diagnostics || Number(diagnostics.interval) !== 5) return null;
+    const formatTime = value => {
+      const timestamp = Date.parse(value);
+      return Number.isFinite(timestamp)
+        ? new Date(timestamp).toLocaleTimeString("en-IN", {
+            timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+          })
+        : String(value || "--");
+    };
+    const formatRows = (rows, includeSource = false) =>
+      (Array.isArray(rows) ? rows : []).map(row => {
+        const volume = Number(row?.volume);
+        const value = Number.isFinite(volume) ? Math.round(volume).toLocaleString("en-IN") : "?";
+        const source = includeSource && row?.source
+          ? (row.source === "INTRADAY" ? "/I" : row.source === "HISTORICAL" ? "/H" : "/?");
+          : "";
+        return formatTime(row?.timestamp) + "=" + value + source;
+      }).join(",");
+    const historical = formatRows(diagnostics.historicalSession);
+    const intraday = formatRows(diagnostics.intradaySession);
+    const merged = formatRows(diagnostics.mergedSession, true);
+    const missing = Array.isArray(diagnostics.missingTimestamps) ? diagnostics.missingTimestamps : [];
+    const zero = Array.isArray(diagnostics.zeroVolumeTimestamps) ? diagnostics.zeroVolumeTimestamps : [];
+    const gapRange = missing.length
+      ? " • GAPS " + missing.length + " [" + formatTime(missing[0]) + "-" + formatTime(missing[missing.length - 1]) + "]"
+      : " • GAPS 0";
+    return "BANKEX RAW 5M • H[" + (historical || "--") + "] • I[" + (intraday || "--") +
+      "] • M[" + (merged || "--") + "] • ZERO " + zero.length + "/" +
+      (Array.isArray(diagnostics.mergedSession) ? diagnostics.mergedSession.length : 0) + gapRange;
+  }
+
   async function fetchFutureConfirmation(index, expectedSpot, spotBias) {
     if (!Number.isFinite(expectedSpot) || expectedSpot <= 0 || !spotBias) {
       return { status: "SPOT DATA NOT READY" };
     }
     const query = new URLSearchParams({ index, interval: "5" });
+    if (index === "BANKEX") query.set("diagnostics", "1");
     const endpoint = API + "/api/index-futures-candles?" + query.toString();
     const response = await fetchWithTimeout(endpoint, { cache: "no-store" });
     const payload = await response.json().catch(() => ({}));
@@ -553,22 +586,35 @@
       expiry: payload.expiry,
       sessionEndMinute: payload.sessionEndMinute
     });
+    const diagnosticsText = index === "BANKEX"
+      ? formatRawSessionDiagnostics(payload.sessionDiagnostics)
+      : null;
     if (quality.status !== "READY") {
-      return { status: formatFutureQualityStatus(quality, payload), dataResponseReceived: true };
+      return {
+        status: formatFutureQualityStatus(quality, payload),
+        dataResponseReceived: true,
+        diagnosticsText
+      };
     }
     if (spotBias === "BULLISH BIAS") {
       return {
         status: quality.futureClose > quality.vwap ? "BULLISH VWAP CONFIRM" : "FUTURES DIRECTION CONFLICT",
-        dataResponseReceived: true
+        dataResponseReceived: true,
+        diagnosticsText
       };
     }
     if (spotBias === "BEARISH BIAS") {
       return {
         status: quality.futureClose < quality.vwap ? "BEARISH VWAP CONFIRM" : "FUTURES DIRECTION CONFLICT",
-        dataResponseReceived: true
+        dataResponseReceived: true,
+        diagnosticsText
       };
     }
-    return { status: "FUTURES VWAP READY • NO CLEAR SPOT TREND", dataResponseReceived: true };
+    return {
+      status: "FUTURES VWAP READY • NO CLEAR SPOT TREND",
+      dataResponseReceived: true,
+      diagnosticsText
+    };
   }
 
   async function fetchBreadth(index) {
@@ -804,6 +850,8 @@
       item.optionStatus = optionData.status;
       item.futuresStatus = futuresData.status || "FUTURES DATA NOT READY";
       item.futuresDataReceived = futuresData.dataResponseReceived === true;
+      item.futuresDiagnostics = typeof futuresData.diagnosticsText === "string"
+        ? futuresData.diagnosticsText : null;
       item.breadthStatus = breadthData.valid
         ? breadthData.status
         : "BREADTH NOT READY • " + breadthData.reason;
@@ -965,9 +1013,13 @@
         const breadthSummary = breadthChecksCompleted < 6
           ? " • BREADTH CHECKING " + breadthChecksCompleted + "/6"
           : " • " + breadthReady + "/6 breadth feeds ready";
+        const bankexDiagnostic = results.find(item =>
+          item.index === "BANKEX" && item.interval === 5
+        )?.futuresDiagnostics;
         summary.textContent = (lastCompleteSnapshotMode ? "LAST COMPLETE SNAPSHOT • " : "") +
           ready + "/60 feeds validated • " + bull + " bullish bias • " +
           bear + " bearish bias" + optionSummary + futuresSummary + breadthSummary +
+          (bankexDiagnostic ? " • " + bankexDiagnostic : "") +
           " • " + candidates + " confirmed CE/PE signals across timeframes" +
           (lastCompleteSnapshotMode ? " • NEW SIGNALS PAUSED UNTIL REFRESH COMPLETES" : "");
       }
@@ -1240,6 +1292,8 @@
           if (item.index === result.index) {
             item.futuresStatus = result.status;
             item.futuresDataReceived = result.dataResponseReceived === true;
+            item.futuresDiagnostics = typeof result.diagnosticsText === "string"
+              ? result.diagnosticsText : null;
           }
         }
         renderProgress(results, "FUTURES VWAP • " + futuresCompleted + "/6");
