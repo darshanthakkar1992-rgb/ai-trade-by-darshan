@@ -228,3 +228,24 @@ test("six-index paper option quote route validates official option keys and read
   assert.ok(route.includes("askQty: Number(ask?.quantity)"));
   assert.ok(route.includes("UPSTOX_RATE_LIMITED"));
 });
+
+
+test("BANKEX raw futures diagnostics are opt-in and separate historical, intraday, merged and missing 5-minute bars", () => {
+  const start = worker.indexOf('if (url.pathname === "/api/index-futures-candles")');
+  const end = worker.indexOf('if (url.pathname === "/api/index-option-chain")', start);
+  assert.ok(start >= 0 && end > start, "generic futures route must exist");
+  const route = worker.slice(start, end);
+  assert.ok(route.includes('indexId === "BANKEX" && Number(interval) === 5'));
+  assert.ok(route.includes('url.searchParams.get("diagnostics") === "1"'),
+    "raw session diagnostics must be opt-in");
+  for (const field of [
+    "historicalSession", "intradaySession", "mergedSession",
+    "missingTimestamps", "zeroVolumeTimestamps", "expectedCount"
+  ]) {
+    assert.ok(route.includes(field), "diagnostic response must include " + field);
+  }
+  assert.ok(route.includes("sourceByTimestamp"),
+    "merged candles must identify whether the intraday or historical response supplied each timestamp");
+  assert.ok(route.includes("...(sessionDiagnostics ? { sessionDiagnostics } : {})"),
+    "normal futures response must omit the optional diagnostic payload");
+});
