@@ -338,14 +338,24 @@
     };
   }
 
-  function evaluateFutureVwap(rawCandles, now = Date.now()) {
+  function evaluateFutureVwap(rawCandles, now = Date.now(), options = {}) {
     if (!Array.isArray(rawCandles)) return { status: "FUTURES DATA NOT READY" };
     const dateFormatter = new Intl.DateTimeFormat("en-CA", {
       timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit"
     });
     const today = dateFormatter.format(new Date(now));
     const sessionStart = Date.parse(today + "T09:15:00+05:30");
-    const sessionEnd = Date.parse(today + "T15:30:00+05:30");
+    const expiryTime = Number(options.expiry);
+    const isExpiryDay = Number.isFinite(expiryTime) && expiryTime > 0 &&
+      dateFormatter.format(new Date(expiryTime)) === today;
+    const suppliedSessionEndMinute = Number(options.sessionEndMinute);
+    const sessionEndMinute = [930, 945].includes(suppliedSessionEndMinute)
+      ? suppliedSessionEndMinute : (isExpiryDay ? 930 : 945);
+    const sessionEndHour = String(Math.floor(sessionEndMinute / 60)).padStart(2, "0");
+    const sessionEndClockMinute = String(sessionEndMinute % 60).padStart(2, "0");
+    const sessionEnd = Date.parse(today + "T" + sessionEndHour + ":" + sessionEndClockMinute + ":00+05:30");
+    const sessionDurationMs = sessionEnd - sessionStart;
+    const maximumSessionBars = Math.floor(sessionDurationMs / (5 * 60000));
     const completed = rawCandles.map(row => {
       const time = Date.parse(row?.[0]);
       const open = Number(row?.[1]), high = Number(row?.[2]);
@@ -361,8 +371,9 @@
       bar.high >= bar.low && Number.isFinite(bar.volume) && bar.volume >= 0
     ).sort((a, b) => a.time - b.time);
 
-    const minutesIntoSession = Math.max(0, Math.min(375 * 60000, now - sessionStart));
-    const expectedBars = Math.min(75, Math.max(0, Math.floor((minutesIntoSession - 5 * 60000) / (5 * 60000)) + 1));
+    const minutesIntoSession = Math.max(0, Math.min(sessionDurationMs, now - sessionStart));
+    const expectedBars = Math.min(maximumSessionBars,
+      Math.max(0, Math.floor((minutesIntoSession - 5 * 60000) / (5 * 60000)) + 1));
     const minimumPositiveBars = Math.max(3, Math.ceil(expectedBars * 0.5));
     if (!completed.length) {
       return {
@@ -396,7 +407,9 @@
     // A dense current-session feed alone is not enough: require same-time
     // volume to exceed the average of at least three prior sessions, matching
     // the main NIFTY 5-minute engine's confirmation standard.
-    const relativeVolume = root.MarketMath?.evaluateIntradayRelativeVolume(rawCandles, now);
+    const relativeVolume = root.MarketMath?.evaluateIntradayRelativeVolume(rawCandles, now, {
+      sessionEndMinute
+    });
     if (!relativeVolume?.available) {
       return {
         status: "FUTURES VOLUME NOT READY",
@@ -536,7 +549,10 @@
         dataResponseReceived: true
       };
     }
-    const quality = evaluateFutureVwap(payload.data.data.candles, Date.now());
+    const quality = evaluateFutureVwap(payload.data.data.candles, Date.now(), {
+      expiry: payload.expiry,
+      sessionEndMinute: payload.sessionEndMinute
+    });
     if (quality.status !== "READY") {
       return { status: formatFutureQualityStatus(quality, payload), dataResponseReceived: true };
     }
