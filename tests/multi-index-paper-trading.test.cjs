@@ -1,0 +1,121 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { buildPosition, isFreshQuote, updateUnderlyingState } = require("../multi-index-paper-trading.js");
+const { ema, rsi, macd } = require("../market-math.js");
+
+const now = Date.parse("2026-12-18T13:15:00+05:30");
+
+function candidate(index, optionType = "CE", interval = 5) {
+  const side = optionType === "CE" ? "BULLISH" : "BEARISH";
+  return {
+    index, interval, signalStatus: "BUY " + optionType,
+    lastCandleAt: new Date(now - interval * 60000).toISOString(),
+    fiveMinuteCandleAt: new Date(now - 10 * 60000).toISOString(),
+    optionAnalysis: {
+      action: "PRELIMINARY_CANDIDATE", side, optionType,
+      contract: {
+        instrumentKey: "NSE_FO|" + index + "_" + optionType,
+        optionType, strikePrice: 25800, expiry: "2026-12-24",
+        lotSize: 65, volume: 5000, oi: 100000
+      },
+      underlyingPlan: side === "BULLISH"
+        ? { entry: 25750, stopLoss: 25680, target: 25855, riskPct: 0.27, rewardRisk: 1.5 }
+        : { entry: 25750, stopLoss: 25820, target: 25645, riskPct: 0.27, rewardRisk: 1.5 }
+    }
+  };
+}
+
+function quote(index, type = "CE", overrides = {}) {
+  const instrumentKey = "NSE_FO|" + index + "_" + type;
+  return {
+    instrumentKey, index, symbol: index + " 25800 " + type,
+    timestamp: new Date(now).toISOString(),
+    lastPrice: 100, bidPrice: 99, askPrice: 100,
+    bidQty: 50, askQty: 60, volume: 5000, oi: 100000,
+    ...overrides
+  };
+}
+
+test("fresh quote validation rejects stale and future snapshots", () => {
+  assert.equal(isFreshQuote(quote("NIFTY"), now), true);
+  assert.equal(isFreshQuote(quote("NIFTY", "CE", {
+    timestamp: new Date(now - 16000).toISOString()
+  }), now), false);
+  assert.equal(isFreshQuote(quote("NIFTY", "CE", {
+    timestamp: new Date(now + 60000).toISOString()
+  }), now), false);
+});
+
+test("six indices can each create their own independent CE or PE paper position", () => {
+  for (const [index, type] of [
+    ["NIFTY", "CE"], ["BANKNIFTY", "PE"], ["FINNIFTY", "CE"],
+    ["MIDCPNIFTY", "PE"], ["SENSEX", "CE"], ["BANKEX", "PE"]
+  ]) {
+    const result = buildPosition(candidate(index, type), quote(index, type),
+      { price: 25755, receivedAt: now }, now);
+    assert.equal(result.available, true, index + ": " + result.reason);
+    assert.equal(result.position.index, index);
+    assert.equal(result.position.optionType, type);
+    assert.equal(result.position.entryPremium, 100);
+    assert.equal(result.position.stopLossPremium, 80);
+    assert.equal(result.position.targetPremium, 130);
+    assert.equal(result.position.lotSize, 65);
+  }
+});
+
+test("entry is fail-closed when index, side, selected contract, live bid/ask, lot size or price risk do not agree", () => {
+  const base = candidate("NIFTY");
+  assert.equal(buildPosition({ ...base, signalStatus: "WAIT" }, quote("NIFTY"),
+    { price: 25755, receivedAt: now }, now).available, false);
+  assert.equal(buildPosition(base, quote("BANKNIFTY"),
+    { price: 25755, receivedAt: now }, now).available, false);
+  assert.equal(buildPosition(base, quote("NIFTY", "CE", { bidQty: 0 }),
+    { price: 25755, receivedAt: now }, now).available, false);
+  assert.equal(buildPosition(base, quote("NIFTY", "CE", { askPrice: 110, bidPrice: 100 }),
+    { price: 25755, receivedAt: now }, now).available, false);
+  const noLot = candidate("NIFTY"); noLot.optionAnalysis.contract.lotSize = 0;
+  assert.equal(buildPosition(noLot, quote("NIFTY"),
+    { price: 25755, receivedAt: now }, now).available, false);
+  assert.equal(buildPosition(base, quote("NIFTY"),
+    { price: 26000, receivedAt: now }, now).available, false);
+  assert.equal(buildPosition(base, quote("NIFTY"),
+    { price: 25755, receivedAt: now - 20000 }, now).transient, true);
+});
+
+test("candidate must have complete-candle risk plan within one-percent risk and at least 1.5R", () => {
+  const tooRisky = candidate("NIFTY");
+  tooRisky.optionAnalysis.underlyingPlan.riskPct = 1.01;
+  assert.equal(buildPosition(tooRisky, quote("NIFTY"),
+    { price: 25755, receivedAt: now }, now).available, false);
+  const poorReward = candidate("NIFTY");
+  poorReward.optionAnalysis.underlyingPlan.rewardRisk = 1.49;
+  assert.equal(buildPosition(poorReward, quote("NIFTY"),
+    { price: 25755, receivedAt: now }, now).available, false);
+});
+
+test("underlying early exit needs two consecutive completed five-minute reversal candles", () => {
+  const position = {
+    side: "BULLISH", underlyingEntry: 100, underlyingStopLoss: 90,
+    underlyingTarget: 115, adverseBars: 0,
+    entryTime: new Date(now - 60 * 60000).toISOString(),
+    lastUnderlyingCandleAt: new Date(now - 15 * 60000).toISOString()
+  };
+  const bars = Array.from({ length: 60 }, (_, i) => ({
+    timestamp: new Date(now - (70 - i) * 5 * 60000).toISOString(),
+    open: 102, high: 103, low: 99, close: 100
+  }));
+  const row = { candles: bars };
+  const first = updateUnderlyingState(position, row, now);
+  assert.equal(first, false);
+  assert.equal(position.adverseBars, 1);
+  const next = {
+    ...bars.at(-1),
+    timestamp: new Date(now - 5 * 60000).toISOString()
+  };
+  row.candles = [...bars, next];
+  const second = updateUnderlyingState(position, row, now);
+  assert.equal(second, false);
+  assert.equal(position.adverseBars, 1);
+});
