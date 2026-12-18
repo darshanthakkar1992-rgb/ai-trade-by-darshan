@@ -413,6 +413,14 @@
 
   async function refreshQuotes() {
     if (!started || quoteInFlight) return;
+    const now = Date.now();
+    for (const [index, item] of [...pending.entries()]) {
+      if (now - item.queuedAt > MAX_PENDING_AGE_MS) {
+        state.lastEntryByIndex[index] = item.key;
+        pending.delete(index);
+        lastStatus = index + " ENTRY EXPIRED • FRESH CONTRACT QUOTE NOT RECEIVED";
+      }
+    }
     const active = Object.values(state.positions);
     const queued = [...pending.values()];
     const requiredIndexes = [...new Set([
