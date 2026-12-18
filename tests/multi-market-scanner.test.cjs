@@ -184,7 +184,10 @@ test("completed option, futures and breadth validations remain visible during se
     ["FINNIFTY", { status: "TWO EXPIRIES READY" }]
   ]);
   const futures = new Map([
-    ["NIFTY", "FUTURES VOLUME NOT READY • 6/10 CURRENT 5M VOLUME BARS"],
+    ["NIFTY", {
+      status: "FUTURES VOLUME NOT READY • 6/10 CURRENT 5M VOLUME BARS",
+      dataResponseReceived: true
+    }],
     ["BANKNIFTY", "BEARISH VWAP CONFIRM"],
     ["FINNIFTY", "FUTURES DATA STALE"]
   ]);
@@ -196,7 +199,9 @@ test("completed option, futures and breadth validations remain visible during se
   scanner.applyValidationToProgressRows(rows, options, futures, breadth);
   assert.equal(rows[0].optionStatus, "TWO EXPIRIES READY");
   assert.match(rows[0].futuresStatus, /6\/10 CURRENT 5M VOLUME BARS/);
+  assert.equal(rows[0].futuresDataReceived, true);
   assert.equal(rows[1].futuresStatus, "BEARISH VWAP CONFIRM");
+  assert.equal(rows[1].futuresDataReceived, false);
   assert.equal(rows[2].futuresStatus, "FUTURES DATA STALE");
   assert.equal(rows[2].breadthStatus, "BREADTH NOT READY • WEIGHT_SOURCE_STALE_OR_INVALID");
   assert.ok(rows.every(row => row.signalStatus === "WAIT • SCANNER COMPLETING TIMEFRAME FEEDS"));
