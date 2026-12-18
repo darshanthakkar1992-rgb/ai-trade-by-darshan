@@ -72,6 +72,22 @@ test("generic futures resolver maps all six indices to their official NSE/BSE se
   assert.ok(route.includes('index: indexId, indexInstrumentKey: indexKey'), "response must identify selected index and spot instrument");
 });
 
+
+test("generic futures resolver is unique and permits optional underlying_type while preserving exact-key safety", () => {
+  const matches = worker.match(/url\\.pathname === "\/api\/index-futures-candles"/g) || [];
+  assert.equal(matches.length, 1, "only one generic futures route may handle this path");
+  const start = worker.indexOf('if (url.pathname === "/api/index-futures-candles")');
+  const end = worker.indexOf('if (url.pathname === "/api/index-option-chain")', start);
+  const route = worker.slice(start, end);
+  assert.ok(route.includes('row?.underlying_key !== indexKey'), "contract must link to the exact resolved index key");
+  assert.ok(route.includes('row?.underlying_type != null && String(row.underlying_type).toUpperCase() !== "INDEX"'),
+    "a present conflicting underlying type is rejected");
+  assert.ok(!route.includes('String(row?.underlying_type || "").toUpperCase() !== "INDEX"'),
+    "missing optional underlying_type must not exclude a correctly keyed index future");
+  assert.ok(route.includes("resolved-index-future-v2-"), "future-resolution cache must be invalidated after resolver change");
+});
+
+
 test("generic option-chain resolver uses exact index instrument keys and exchange-specific derivative segments", () => {
   const start = worker.indexOf('if (url.pathname === "/api/index-option-chain")');
   const end = worker.indexOf('if (url.pathname === "/api/option-chain")', start);
