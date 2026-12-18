@@ -6,6 +6,7 @@
   const QUOTE_MAX_AGE_MS = 15000;
   const SPOT_MAX_AGE_MS = 15000;
   const REFRESH_MS = 12000;
+  const apiUrl = path => typeof root.AITradeApiUrl === "function" ? root.AITradeApiUrl(path) : null;
   const MAX_PENDING_AGE_MS = 45000;
   const PREMIUM_STOP_PCT = 20;
   const TARGET_R = 1.5;
@@ -402,7 +403,7 @@
         now - Number(cached.receivedAt) <= 90000) return cached;
 
     try {
-      const response = await root.fetch("/api/market-status?exchange=" + exchange, {
+      const response = await root.fetch(apiUrl("/api/market-status?exchange=" + encodeURIComponent(exchange)) || "", {
         method: "GET", cache: "no-store", credentials: "same-origin"
       });
       const payload = await response.json().catch(() => ({}));
@@ -488,7 +489,7 @@
       }
 
       const query = new URLSearchParams({ instrument_keys: keys.join(",") });
-      const response = await root.fetch("/api/index-option-quotes?" + query.toString(), {
+      const response = await root.fetch(apiUrl("/api/index-option-quotes?" + query.toString()) || "", {
         method: "GET", cache: "no-store", credentials: "same-origin"
       });
       const payload = await response.json().catch(() => ({}));
