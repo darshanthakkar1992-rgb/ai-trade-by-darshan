@@ -157,7 +157,7 @@
     const todayBars = validBars.filter(bar => bar.day === today);
     const latest = todayBars[todayBars.length - 1];
     if (!latest) return unavailable("NO_COMPLETED_CURRENT_SESSION_VOLUME_CANDLE");
-    if (now - latest.time > maximumAgeMs) {
+    if (now - (latest.time + 5 * 60000) > maximumAgeMs) {
       return unavailable("LATEST_COMPLETED_VOLUME_CANDLE_STALE", { latestTime: latest.time });
     }
     if (latest.volume <= 0) {
