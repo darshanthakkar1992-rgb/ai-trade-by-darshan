@@ -193,9 +193,9 @@ const earlyFuturesBars = Array.from({ length: 6 }, (_, index) => {
   return [timestamp, close - 0.05, close + 0.1, close - 0.1, close, 1000, 0];
 });
 const earlyFutures = globalThis.MultiIndexScanner.evaluateFutureVwap(earlyFuturesBars, earlyFuturesNow);
-assert.equal(earlyFutures.status, "FUTURES VOLUME NOT READY");
+assert.equal(earlyFutures.status, "READY", "three completed 5-minute bars plus same-time relative-volume confirmation can validate early");
 assert.equal(earlyFutures.positiveBars, 5, "only five 5-minute bars are complete by 09:43");
-assert.equal(earlyFutures.minimumPositiveBars, 10, "the existing 10-bar safety gate remains unchanged");
+assert.equal(earlyFutures.minimumPositiveBars, 3, "early VWAP needs at least three completed current-session bars");
 assert.match(
   globalThis.MultiIndexScanner.formatFutureQualityStatus(earlyFutures),
   /5\/10 CURRENT 5M VOLUME BARS/
@@ -487,6 +487,20 @@ test("live scanner fetches the six primary 5-minute index feeds as one bounded b
   assert.doesNotMatch(refreshBody, /runPool\(tasks, 1,/);
 });
 
+
+
+test("live scanner evaluates short-timeframe signals before requesting the remaining 10m-to-240m feeds", () => {
+  const refreshStart = scannerSource.indexOf("async function refresh()");
+  const refreshEnd = scannerSource.indexOf("async function refreshHistorical()", refreshStart);
+  const refreshBody = scannerSource.slice(refreshStart, refreshEnd);
+  assert.match(refreshBody, /const scanOrder = \\[5, 1, 2, 3, 15, 30, 10, 60, 120, 240\\]/);
+  const progressEval = refreshBody.indexOf("applyCandidateAnalysis(candidate, progressRows, optionMap, futuresMap, breadthMap)");
+  const allFeedsDone = refreshBody.indexOf("const orderedResults = [...primaryResults, ...secondaryResults]");
+  assert.ok(progressEval > 0 && allFeedsDone > progressEval,
+    "candidate evaluation must happen in the secondary-feed progress callback, before all 60 feeds finish");
+  assert.match(refreshBody, /EARLY TIMEFRAME SIGNALS AVAILABLE/);
+  assert.match(scannerSource, /item\.signalStatus = analysis\.optionType === "CE" \? "BUY CE" : "BUY PE"/);
+});
 
 test("historical scanner also batches all six primary 5-minute index feeds", () => {
   const refreshStart = scannerSource.indexOf("async function refreshHistorical()");
