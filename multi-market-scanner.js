@@ -278,25 +278,28 @@
       return {
         status: "FUTURES VOLUME NOT READY",
         reason: "NO_COMPLETED_CURRENT_SESSION_FUTURES_CANDLE",
-        positiveBars: 0, expectedBars, minimumPositiveBars
+        sessionCandleCount: 0, positiveBars: 0, expectedBars, minimumPositiveBars,
+        latestTime: null
       };
     }
     const latest = completed[completed.length - 1];
+    const positive = completed.filter(bar => bar.volume > 0);
     if (now - latest.time > 10 * 60000 || latest.time > now + 30000) {
       return {
         status: "FUTURES DATA STALE",
         reason: "LATEST_COMPLETED_FUTURES_CANDLE_STALE",
-        latestTime: latest.time
+        sessionCandleCount: completed.length, positiveBars: positive.length,
+        expectedBars, minimumPositiveBars, latestTime: latest.time
       };
     }
 
-    const positive = completed.filter(bar => bar.volume > 0);
     const density = expectedBars > 0 ? positive.length / expectedBars : 0;
     if (positive.length < minimumPositiveBars || density < 0.5) {
       return {
         status: "FUTURES VOLUME NOT READY",
         reason: "INSUFFICIENT_CURRENT_SESSION_VOLUME_BARS",
-        positiveBars: positive.length, expectedBars, minimumPositiveBars, density
+        sessionCandleCount: completed.length, positiveBars: positive.length,
+        expectedBars, minimumPositiveBars, density, latestTime: latest.time
       };
     }
 
@@ -308,7 +311,8 @@
       return {
         status: "FUTURES VOLUME NOT READY",
         reason: relativeVolume?.reason || "RELATIVE_VOLUME_BASELINE_NOT_AVAILABLE",
-        positiveBars: positive.length, expectedBars, minimumPositiveBars,
+        sessionCandleCount: completed.length, positiveBars: positive.length,
+        expectedBars, minimumPositiveBars, latestTime: latest.time,
         historicalSamples: relativeVolume?.historicalSamples || 0,
         requiredHistoricalSamples: 3
       };
@@ -316,6 +320,8 @@
     if (relativeVolume.volumeOK !== true) {
       return {
         status: "FUTURES VOLUME BELOW AVERAGE",
+        sessionCandleCount: completed.length, positiveBars: positive.length,
+        expectedBars, minimumPositiveBars, latestTime: latest.time,
         latestVolume: relativeVolume.latestVolume,
         averageVolume: relativeVolume.averageVolume,
         historicalSamples: relativeVolume.historicalSamples,
@@ -337,9 +343,11 @@
       vwap: totalPriceVolume / totalVolume,
       futureClose: latest.close,
       latestTime: latest.time,
+      sessionCandleCount: completed.length,
       positiveBars: positive.length,
       expectedBars,
       minimumPositiveBars,
+      latestTime: latest.time,
       density,
       volumeOK: true,
       volumeBaseline: relativeVolume.averageVolume,
@@ -348,11 +356,20 @@
   }
 
 
-  function formatFutureQualityStatus(quality) {
+  function formatFutureQualityStatus(quality, contract = {}) {
     const status = String(quality?.status || "FUTURES DATA NOT READY");
     const details = [];
+    if (Number.isFinite(quality?.sessionCandleCount) && Number.isFinite(quality?.expectedBars)) {
+      details.push("SESSION BARS " + quality.sessionCandleCount + "/" + quality.expectedBars);
+    }
     if (Number.isFinite(quality?.positiveBars) && Number.isFinite(quality?.minimumPositiveBars)) {
-      details.push(quality.positiveBars + "/" + quality.minimumPositiveBars + " CURRENT 5M VOLUME BARS");
+      details.push("POSITIVE VOLUME BARS " + quality.positiveBars +
+        " (MIN " + quality.minimumPositiveBars + ")");
+    }
+    if (Number.isFinite(quality?.latestTime)) {
+      details.push("LAST 5M " + new Date(quality.latestTime).toLocaleTimeString("en-IN", {
+        timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit"
+      }));
     }
     if (Number.isFinite(quality?.historicalSamples)) {
       details.push(quality.historicalSamples + "/" +
@@ -363,6 +380,17 @@
       const formatVolume = value => Math.round(value).toLocaleString("en-IN");
       details.push("LAST 5M VOL " + formatVolume(quality.latestVolume) +
         " VS AVG " + formatVolume(quality.averageVolume));
+    }
+    const contractName = String(contract?.tradingSymbol || contract?.instrumentKey || "").trim();
+    if (contractName) details.push("CONTRACT " + contractName);
+    const rawExpiry = contract?.expiry;
+    const numericExpiry = Number(rawExpiry);
+    const expiryTime = Number.isFinite(numericExpiry) && numericExpiry > 0
+      ? numericExpiry : Date.parse(String(rawExpiry || ""));
+    if (Number.isFinite(expiryTime)) {
+      details.push("EXP " + new Date(expiryTime).toLocaleDateString("en-IN", {
+        timeZone: "Asia/Kolkata", day: "2-digit", month: "short", year: "numeric"
+      }));
     }
     if (quality?.reason) details.push(String(quality.reason).replace(/_/g, " "));
     return [status, ...details].join(" • ");
@@ -405,7 +433,7 @@
     }
     const quality = evaluateFutureVwap(payload.data.data.candles, Date.now());
     if (quality.status !== "READY") {
-      return { status: formatFutureQualityStatus(quality), dataResponseReceived: true };
+      return { status: formatFutureQualityStatus(quality, payload), dataResponseReceived: true };
     }
     if (spotBias === "BULLISH BIAS") {
       return {
