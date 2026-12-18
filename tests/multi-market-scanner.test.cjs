@@ -493,7 +493,7 @@ test("live scanner evaluates short-timeframe signals before requesting the remai
   const refreshStart = scannerSource.indexOf("async function refresh()");
   const refreshEnd = scannerSource.indexOf("async function refreshHistorical()", refreshStart);
   const refreshBody = scannerSource.slice(refreshStart, refreshEnd);
-  assert.match(refreshBody, /const scanOrder = \\[5, 1, 2, 3, 15, 30, 10, 60, 120, 240\\]/);
+  assert.ok(refreshBody.includes("const scanOrder = [5, 1, 2, 3, 15, 30, 10, 60, 120, 240]"));
   const progressEval = refreshBody.indexOf("applyCandidateAnalysis(candidate, progressRows, optionMap, futuresMap, breadthMap)");
   const allFeedsDone = refreshBody.indexOf("const orderedResults = [...primaryResults, ...secondaryResults]");
   assert.ok(progressEval > 0 && allFeedsDone > progressEval,
