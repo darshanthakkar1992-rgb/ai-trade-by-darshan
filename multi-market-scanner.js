@@ -533,17 +533,34 @@
           : "";
         return formatTime(row?.timestamp) + "=" + value + source;
       }).join(",");
-    const historical = formatRows(diagnostics.historicalSession);
-    const intraday = formatRows(diagnostics.intradaySession);
-    const merged = formatRows(diagnostics.mergedSession, true);
+    const historicalRows = Array.isArray(diagnostics.historicalSession) ? diagnostics.historicalSession : [];
+    const intradayRows = Array.isArray(diagnostics.intradaySession) ? diagnostics.intradaySession : [];
+    const mergedRows = Array.isArray(diagnostics.mergedSession) ? diagnostics.mergedSession : [];
+    const historical = formatRows(historicalRows);
+    const intraday = formatRows(intradayRows);
+    const merged = formatRows(mergedRows, true);
     const missing = Array.isArray(diagnostics.missingTimestamps) ? diagnostics.missingTimestamps : [];
     const zero = Array.isArray(diagnostics.zeroVolumeTimestamps) ? diagnostics.zeroVolumeTimestamps : [];
     const gapRange = missing.length
-      ? " • GAPS " + missing.length + " [" + formatTime(missing[0]) + "-" + formatTime(missing[missing.length - 1]) + "]"
+      ? " • GAPS " + missing.length + "/" + (Number(diagnostics.expectedCount) || "?") +
+        " [" + formatTime(missing[0]) + "-" + formatTime(missing[missing.length - 1]) + "]"
       : " • GAPS 0";
-    return "BANKEX RAW 5M • H[" + (historical || "--") + "] • I[" + (intraday || "--") +
-      "] • M[" + (merged || "--") + "] • ZERO " + zero.length + "/" +
-      (Array.isArray(diagnostics.mergedSession) ? diagnostics.mergedSession.length : 0) + gapRange;
+    const quote = diagnostics.marketQuote || {};
+    const formatNumber = value => Number.isFinite(Number(value))
+      ? Math.round(Number(value)).toLocaleString("en-IN") : "--";
+    const quoteSummary = quote.status === "READY"
+      ? " • QUOTE VOL " + formatNumber(quote.dailyVolume) +
+        " VS CANDLE Σ " + formatNumber(quote.candleVolumeTotal) +
+        " (Δ " + formatNumber(quote.volumeDifference) + ")" +
+        " • LAST TRADE " + formatTime(quote.lastTradeAt) +
+        " • OI " + formatNumber(quote.openInterest) +
+        " • BID " + formatNumber(quote.bestBidPrice) + "x" + formatNumber(quote.bestBidQuantity) +
+        " / ASK " + formatNumber(quote.bestAskPrice) + "x" + formatNumber(quote.bestAskQuantity)
+      : " • QUOTE " + String(quote.status || "NOT RETURNED") +
+        (quote.httpStatus ? " HTTP " + quote.httpStatus : "");
+    return "BANKEX RAW 5M • HIST API TODAY[" + historicalRows.length + ":" + (historical || "--") +
+      "] • I[" + (intraday || "--") + "] • M[" + (merged || "--") +
+      "] • ZERO " + zero.length + "/" + mergedRows.length + quoteSummary + gapRange;
   }
 
   async function fetchFutureConfirmation(index, expectedSpot, spotBias) {
