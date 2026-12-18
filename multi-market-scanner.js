@@ -48,6 +48,96 @@
   const IST_DATE_FORMATTER = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit"
   });
+  const SESSION_SNAPSHOT_KEY = "ai-trade-by-darshan-scanner-snapshot-v1";
+  const SESSION_SNAPSHOT_MAX_AGE_MS = 8 * 60 * 60 * 1000;
+  let restoredSnapshotPending = false;
+
+  // Keep only the last completed scan's display-safe fields in this tab's
+  // sessionStorage. A browser-discarded/reloaded tab can restore the last
+  // snapshot immediately, while every signal is forced back to WAIT until
+  // fresh market data has been revalidated.
+  function persistLastCompleteLiveSnapshot(rows, scannedAt) {
+    try {
+      if (!root.sessionStorage || !Array.isArray(rows) || rows.length !== 60 ||
+          !(scannedAt instanceof Date) || !Number.isFinite(scannedAt.getTime())) return;
+      const safeRows = rows.map(item => ({
+        index: item.index,
+        interval: item.interval,
+        status: item.status,
+        rsi: item.rsi != null && Number.isFinite(Number(item.rsi)) ? Number(item.rsi) : null,
+        close: item.close != null && Number.isFinite(Number(item.close)) ? Number(item.close) : null,
+        candleCount: item.candleCount != null && Number.isFinite(Number(item.candleCount)) ? Number(item.candleCount) : null,
+        lastCandleAt: typeof item.lastCandleAt === "string" ? item.lastCandleAt : null,
+        excludedSessionCandles: Number.isFinite(Number(item.excludedSessionCandles))
+          ? Number(item.excludedSessionCandles) : 0,
+        reason: typeof item.reason === "string" ? item.reason : null,
+        optionStatus: typeof item.optionStatus === "string" ? item.optionStatus : "--",
+        futuresStatus: typeof item.futuresStatus === "string" ? item.futuresStatus : "--",
+        futuresDataReceived: item.futuresDataReceived === true,
+        breadthStatus: typeof item.breadthStatus === "string" ? item.breadthStatus : "--",
+        signalStatus: "WAIT • REVALIDATING AFTER TAB RELOAD",
+        selectedContract: "--"
+      }));
+      root.sessionStorage.setItem(SESSION_SNAPSHOT_KEY, JSON.stringify({
+        version: 1, scannedAt: scannedAt.toISOString(), results: safeRows
+      }));
+    } catch (_) {
+      // Storage can be unavailable in private/restricted browsing contexts.
+    }
+  }
+
+  function restoreLastCompleteLiveSnapshot() {
+    try {
+      const raw = root.sessionStorage?.getItem(SESSION_SNAPSHOT_KEY);
+      if (!raw) return false;
+      const saved = JSON.parse(raw);
+      const scannedAt = new Date(saved?.scannedAt);
+      const age = Date.now() - scannedAt.getTime();
+      if (saved?.version !== 1 || !Number.isFinite(scannedAt.getTime()) ||
+          age < -30000 || age > SESSION_SNAPSHOT_MAX_AGE_MS ||
+          IST_DATE_FORMATTER.format(scannedAt) !== IST_DATE_FORMATTER.format(new Date()) ||
+          !Array.isArray(saved.results) || saved.results.length !== 60) return false;
+      const allowedIndexes = new Set(INDEXES);
+      const allowedFrames = new Set(TIMEFRAMES);
+      const seen = new Set();
+      const restored = [];
+      for (const row of saved.results) {
+        const interval = Number(row?.interval);
+        if (!allowedIndexes.has(row?.index) || !allowedFrames.has(interval)) return false;
+        const key = row.index + "|" + interval;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        restored.push({
+          index: row.index, interval,
+          status: typeof row.status === "string" ? row.status : "DATA NOT READY",
+          rsi: row.rsi != null && Number.isFinite(Number(row.rsi)) ? Number(row.rsi) : null,
+          close: row.close != null && Number.isFinite(Number(row.close)) ? Number(row.close) : null,
+          candleCount: row.candleCount != null && Number.isFinite(Number(row.candleCount)) ? Number(row.candleCount) : null,
+          lastCandleAt: typeof row.lastCandleAt === "string" ? row.lastCandleAt : null,
+          excludedSessionCandles: Number.isFinite(Number(row.excludedSessionCandles))
+            ? Number(row.excludedSessionCandles) : 0,
+          reason: typeof row.reason === "string" ? row.reason : null,
+          optionStatus: typeof row.optionStatus === "string" ? row.optionStatus : "--",
+          futuresStatus: typeof row.futuresStatus === "string" ? row.futuresStatus : "--",
+          futuresDataReceived: row.futuresDataReceived === true,
+          breadthStatus: typeof row.breadthStatus === "string" ? row.breadthStatus : "--",
+          signalStatus: "WAIT • REVALIDATING AFTER TAB RELOAD",
+          selectedContract: "--"
+        });
+      }
+      if (seen.size !== 60) return false;
+      lastCompleteLiveResults = restored;
+      lastCompleteLiveScanAt = scannedAt;
+      lastResults = restored;
+      lastScanAt = scannedAt;
+      restoredSnapshotPending = true;
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  restoreLastCompleteLiveSnapshot();
 
   function isRegularCashSessionCandle(timestamp, interval) {
     const start = Date.parse(timestamp || "");
@@ -941,8 +1031,14 @@
     const scanStartedAt = new Date();
     const hasLastCompleteSnapshot = lastCompleteLiveResults.length === 60 && Boolean(lastCompleteLiveScanAt);
     const renderProgress = (rows, stage) => {
-      if (hasLastCompleteSnapshot && String(stage).includes("LAST COMPLETE SNAPSHOT")) {
-        render(rows, lastCompleteLiveScanAt, stage);
+      if (hasLastCompleteSnapshot &&
+          (restoredSnapshotPending || String(stage).includes("LAST COMPLETE SNAPSHOT"))) {
+        const display = makeLastCompleteLiveDisplay(
+          restoredSnapshotPending
+            ? "SAVED SNAPSHOT • REVALIDATING LIVE FEEDS • NEW SIGNALS PAUSED"
+            : "LAST COMPLETE SNAPSHOT • NEW SIGNALS PAUSED"
+        );
+        render(display, lastCompleteLiveScanAt, "LAST COMPLETE SNAPSHOT • " + stage);
       } else {
         render(rows, scanStartedAt, stage);
       }
@@ -1200,6 +1296,8 @@
       lastScanAt = new Date();
       lastCompleteLiveResults = results;
       lastCompleteLiveScanAt = lastScanAt;
+      restoredSnapshotPending = false;
+      persistLastCompleteLiveSnapshot(results, lastScanAt);
       render(results, lastScanAt, "LAST SCAN");
       root.MultiIndexPaperTrading?.onScanProgress?.(results, {
         stage: "LAST SCAN", receivedAt: Date.now(), complete: true, historical: false
@@ -1221,8 +1319,15 @@
       }
     } finally {
       running = false;
-      if (scannerMode === "live" && modeGeneration === generation) {
-        scheduleLiveRefresh(generation, Math.max(REFRESH_MS, rateLimitCooldownUntil - Date.now()));
+      if (scannerMode === "live" && !timer) {
+        // A mode transition can invalidate the scan that was already running.
+        // Schedule from the current generation so the scanner cannot be left idle.
+        const activeGeneration = modeGeneration;
+        scheduleLiveRefresh(activeGeneration, Math.max(1000,
+          rateLimitCooldownUntil > Date.now()
+            ? rateLimitCooldownUntil - Date.now()
+            : modeGeneration === generation ? REFRESH_MS : 1000
+        ));
       }
       if (scannerMode === "historical" && historicalRefreshPending) {
         historicalRefreshPending = false;
@@ -1358,7 +1463,10 @@
   }
 
   function start() {
-    if (scannerMode === "live" && timer) return;
+    // Tab-focus recovery can call start while the existing 60-feed scan is
+    // still running and before its next timer is installed. Do not bump the
+    // generation or invalidate that in-flight scan.
+    if (scannerMode === "live" && (running || timer)) return;
     if (historicalTimer) { clearInterval(historicalTimer); historicalTimer = null; }
     if (timer) clearTimeout(timer);
     timer = null;
