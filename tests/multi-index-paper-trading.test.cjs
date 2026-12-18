@@ -178,6 +178,7 @@ test("an in-flight premium quote cannot close a position after switching to Demo
       getItem: key => store.get(key) || null,
       setItem: (key, value) => store.set(key, value)
     },
+    URLSearchParams,
     setInterval: () => 1,
     clearInterval: () => {},
     AITradeGetExchangeMarketStatus: exchange => ({
