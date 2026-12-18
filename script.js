@@ -310,6 +310,17 @@ function setDashboardStatus(source, chart, scenario, scenarioColor) {
 
 function updateScenarioStatus() {
   if (isLiveMode) {
+    if (window.MultiIndexPaperTrading?.isEnabled?.() && !activePaperTrade) {
+      const paperPosition = window.MultiIndexPaperTrading.getPosition(indexName);
+      if (paperPosition) {
+        setDashboardStatus("UPSTOX ANALYTICS", "SIX-INDEX OPTION PAPER MONITOR",
+          "BUY " + paperPosition.optionType + " • " + paperPosition.index, "#ffb52e");
+      } else {
+        setDashboardStatus("UPSTOX ANALYTICS", "SIX-INDEX OPTION PAPER MONITOR",
+          "WAIT • NO CONFIRMED ENTRY", "#ffb52e");
+      }
+      return;
+    }
     if (!isIndianMarketSession()) {
       const closed = hasFreshUpstoxMarketStatus() && upstoxMarketStatus.open === false;
       setDashboardStatus(closed ? "UPSTOX • MARKET CLOSED" : "UPSTOX • STATUS UNKNOWN",
