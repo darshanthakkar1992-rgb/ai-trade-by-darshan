@@ -918,6 +918,11 @@
       } else {
         render(rows, scanStartedAt, stage);
       }
+      // Feed eligible rows to the paper manager as soon as their progressive
+      // timeframe validation completes; do not wait for all 60 candle feeds.
+      root.MultiIndexPaperTrading?.onScanProgress?.(rows, {
+        stage, receivedAt: Date.now(), complete: false, historical: false
+      });
     };
     let progressRows = null;
     const rateLimitState = { detected: false, retryAfterSeconds: null };
@@ -1168,6 +1173,9 @@
       lastCompleteLiveResults = results;
       lastCompleteLiveScanAt = lastScanAt;
       render(results, lastScanAt, "LAST SCAN");
+      root.MultiIndexPaperTrading?.onScanProgress?.(results, {
+        stage: "LAST SCAN", receivedAt: Date.now(), complete: true, historical: false
+      });
     } catch (error) {
       if (isCurrent()) {
         const message = String(error?.message || error).slice(0, 90);
