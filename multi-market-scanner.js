@@ -64,9 +64,9 @@
         index: item.index,
         interval: item.interval,
         status: item.status,
-        rsi: Number.isFinite(Number(item.rsi)) ? Number(item.rsi) : null,
-        close: Number.isFinite(Number(item.close)) ? Number(item.close) : null,
-        candleCount: Number.isFinite(Number(item.candleCount)) ? Number(item.candleCount) : null,
+        rsi: item.rsi != null && Number.isFinite(Number(item.rsi)) ? Number(item.rsi) : null,
+        close: item.close != null && Number.isFinite(Number(item.close)) ? Number(item.close) : null,
+        candleCount: item.candleCount != null && Number.isFinite(Number(item.candleCount)) ? Number(item.candleCount) : null,
         lastCandleAt: typeof item.lastCandleAt === "string" ? item.lastCandleAt : null,
         excludedSessionCandles: Number.isFinite(Number(item.excludedSessionCandles))
           ? Number(item.excludedSessionCandles) : 0,
@@ -110,9 +110,9 @@
         restored.push({
           index: row.index, interval,
           status: typeof row.status === "string" ? row.status : "DATA NOT READY",
-          rsi: Number.isFinite(Number(row.rsi)) ? Number(row.rsi) : null,
-          close: Number.isFinite(Number(row.close)) ? Number(row.close) : null,
-          candleCount: Number.isFinite(Number(row.candleCount)) ? Number(row.candleCount) : null,
+          rsi: row.rsi != null && Number.isFinite(Number(row.rsi)) ? Number(row.rsi) : null,
+          close: row.close != null && Number.isFinite(Number(row.close)) ? Number(row.close) : null,
+          candleCount: row.candleCount != null && Number.isFinite(Number(row.candleCount)) ? Number(row.candleCount) : null,
           lastCandleAt: typeof row.lastCandleAt === "string" ? row.lastCandleAt : null,
           excludedSessionCandles: Number.isFinite(Number(row.excludedSessionCandles))
             ? Number(row.excludedSessionCandles) : 0,
