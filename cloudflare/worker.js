@@ -1575,8 +1575,7 @@ export default {
         const candles = Array.from(candleMap.values()).sort((a, b) => Date.parse(a[0]) - Date.parse(b[0]));
         const fetchedAt = Date.now();
         const sessionStart = Date.parse(today + "T09:15:00+05:30");
-        const sessionEndMinute = target.exchange === "BSE" ? 940 :
-          (istDateString(new Date(Number(future.expiry))) === today ? 930 : 945);
+        const sessionEndMinute = istDateString(new Date(Number(future.expiry))) === today ? 930 : 945;
         const sessionEndTime = String(Math.floor(sessionEndMinute / 60)).padStart(2, "0") + ":" +
           String(sessionEndMinute % 60).padStart(2, "0");
         const sessionEnd = Date.parse(today + "T" + sessionEndTime + ":00+05:30");
