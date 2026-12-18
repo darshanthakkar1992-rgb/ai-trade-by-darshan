@@ -1575,14 +1575,16 @@ export default {
         const candles = Array.from(candleMap.values()).sort((a, b) => Date.parse(a[0]) - Date.parse(b[0]));
         const fetchedAt = Date.now();
         const sessionStart = Date.parse(today + "T09:15:00+05:30");
-        const sessionEndTime = istDateString(new Date(Number(future.expiry))) === today ? "15:30" : "15:45";
-        const sessionEndMinute = sessionEndTime === "15:30" ? 930 : 945;
+        const sessionEndMinute = target.exchange === "BSE" ? 940 :
+          (istDateString(new Date(Number(future.expiry))) === today ? 930 : 945);
+        const sessionEndTime = String(Math.floor(sessionEndMinute / 60)).padStart(2, "0") + ":" +
+          String(sessionEndMinute % 60).padStart(2, "0");
         const sessionEnd = Date.parse(today + "T" + sessionEndTime + ":00+05:30");
         const intervalMs = Number(interval) * 60000;
         const completedTodayCount = candles.filter(candle => {
           const time = Date.parse(candle[0]);
           return Number.isFinite(time) && time >= sessionStart && time < sessionEnd &&
-            time + intervalMs <= fetchedAt;
+            time + intervalMs <= sessionEnd && time + intervalMs <= fetchedAt;
         }).length;
         const latestCandleAt = rows => {
           const times = rows.map(candle => Date.parse(candle?.[0])).filter(Number.isFinite);
