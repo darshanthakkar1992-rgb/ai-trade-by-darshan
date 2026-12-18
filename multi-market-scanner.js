@@ -717,7 +717,7 @@
         }).length;
         const futuresFeeds = INDEXES.filter(index => {
           const row = results.find(item => item.index === index);
-          return row && /FUTURES VWAP READY|VWAP CONFIRM/.test(String(row.futuresStatus || ""));
+          return row && /FUTURES VWAP READY|VWAP CONFIRM|FUTURES DIRECTION CONFLICT/.test(String(row.futuresStatus || ""));
         }).length;
         const futuresConfirms = INDEXES.filter(index => {
           const row = results.find(item => item.index === index);
@@ -739,7 +739,7 @@
         const futuresSummary = futuresChecksCompleted < 6
           ? " • FUTURES CHECKING " + futuresChecksCompleted + "/6"
           : " • " + futuresDataResponses + "/6 futures candle responses • " +
-            futuresFeeds + "/6 volume/VWAP checks passed • " + futuresConfirms +
+            futuresFeeds + "/6 futures volume/VWAP data ready • " + futuresConfirms +
             "/6 directional VWAP confirmations";
         const breadthSummary = breadthChecksCompleted < 6
           ? " • BREADTH CHECKING " + breadthChecksCompleted + "/6"
