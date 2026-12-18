@@ -1641,6 +1641,63 @@ export default {
           const zeroVolumeTimestamps = mergedSession
             .filter(row => row.volume === 0)
             .map(row => row.timestamp);
+          const candleVolumeTotal = mergedSession.reduce((sum, row) => sum + row.volume, 0);
+
+          // Compare candle aggregation with the exchange snapshot for the exact
+          // resolved BANKEX future. This is diagnostic only and never feeds
+          // signal gating, execution, or paper-position calculations.
+          let marketQuote = { status: "QUOTE_NOT_READY" };
+          try {
+            const quoteUrl = "https://api.upstox.com/v3/market-quote/quotes?instrument_key=" +
+              encodeURIComponent(future.instrument_key);
+            const quoteResponse = await fetchUpstream(quoteUrl, { headers: authHeaders });
+            const quoteBody = await quoteResponse.json().catch(() => ({}));
+            if (quoteResponse.ok && quoteBody?.status === "success") {
+              const quote = findQuoteForInstrumentKey(quoteBody.data, future.instrument_key);
+              if (quote) {
+                const dailyVolume = Number(quote.volume);
+                const rawLastTradeTime = quote.last_trade_time;
+                const numericLastTradeTime = Number(rawLastTradeTime);
+                const parsedLastTradeTime = Number.isFinite(numericLastTradeTime) && numericLastTradeTime > 0
+                  ? numericLastTradeTime
+                  : Date.parse(String(rawLastTradeTime || ""));
+                const bestBid = Array.isArray(quote.depth?.buy) ? quote.depth.buy[0] : null;
+                const bestAsk = Array.isArray(quote.depth?.sell) ? quote.depth.sell[0] : null;
+                marketQuote = {
+                  status: "READY",
+                  dailyVolume: Number.isFinite(dailyVolume) ? dailyVolume : null,
+                  candleVolumeTotal,
+                  volumeDifference: Number.isFinite(dailyVolume) ? dailyVolume - candleVolumeTotal : null,
+                  lastPrice: Number.isFinite(Number(quote.last_price)) ? Number(quote.last_price) : null,
+                  lastTradeAt: Number.isFinite(parsedLastTradeTime)
+                    ? new Date(parsedLastTradeTime).toISOString() : null,
+                  openInterest: Number.isFinite(Number(quote.oi)) ? Number(quote.oi) : null,
+                  totalBuyQuantity: Number.isFinite(Number(quote.total_buy_quantity))
+                    ? Number(quote.total_buy_quantity) : null,
+                  totalSellQuantity: Number.isFinite(Number(quote.total_sell_quantity))
+                    ? Number(quote.total_sell_quantity) : null,
+                  bestBidPrice: Number.isFinite(Number(bestBid?.price)) ? Number(bestBid.price) : null,
+                  bestBidQuantity: Number.isFinite(Number(bestBid?.quantity)) ? Number(bestBid.quantity) : null,
+                  bestAskPrice: Number.isFinite(Number(bestAsk?.price)) ? Number(bestAsk.price) : null,
+                  bestAskQuantity: Number.isFinite(Number(bestAsk?.quantity)) ? Number(bestAsk.quantity) : null
+                };
+              } else {
+                marketQuote = { status: "QUOTE_INSTRUMENT_NOT_FOUND", candleVolumeTotal };
+              }
+            } else {
+              marketQuote = {
+                status: quoteResponse.status === 429 ? "QUOTE_RATE_LIMITED" : "QUOTE_API_UNAVAILABLE",
+                httpStatus: quoteResponse.status,
+                candleVolumeTotal
+              };
+            }
+          } catch (error) {
+            marketQuote = {
+              status: "QUOTE_REQUEST_FAILED",
+              detail: String(error?.message || error).slice(0, 100),
+              candleVolumeTotal
+            };
+          }
 
           sessionDiagnostics = {
             interval: 5,
@@ -1649,7 +1706,8 @@ export default {
             intradaySession,
             mergedSession,
             missingTimestamps,
-            zeroVolumeTimestamps
+            zeroVolumeTimestamps,
+            marketQuote
           };
         }
 
