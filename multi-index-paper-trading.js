@@ -403,7 +403,9 @@
         now - Number(cached.receivedAt) <= 90000) return cached;
 
     try {
-      const response = await root.fetch(apiUrl("/api/market-status?exchange=" + encodeURIComponent(exchange)) || "", {
+      const endpoint = apiUrl("/api/market-status?exchange=" + encodeURIComponent(exchange));
+      if (!endpoint) throw new Error("CLOUDFLARE_WORKER_API_URL_UNAVAILABLE");
+      const response = await root.fetch(endpoint, {
         method: "GET", cache: "no-store", credentials: "same-origin"
       });
       const payload = await response.json().catch(() => ({}));
@@ -489,7 +491,9 @@
       }
 
       const query = new URLSearchParams({ instrument_keys: keys.join(",") });
-      const response = await root.fetch(apiUrl("/api/index-option-quotes?" + query.toString()) || "", {
+      const endpoint = apiUrl("/api/index-option-quotes?" + query.toString());
+      if (!endpoint) throw new Error("CLOUDFLARE_WORKER_API_URL_UNAVAILABLE");
+      const response = await root.fetch(endpoint, {
         method: "GET", cache: "no-store", credentials: "same-origin"
       });
       const payload = await response.json().catch(() => ({}));
