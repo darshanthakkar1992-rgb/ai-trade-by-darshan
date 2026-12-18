@@ -148,6 +148,23 @@ assert.equal(denseFuture.expectedBars, 33);
 assert.ok(denseFuture.positiveBars >= 17);
 assert.ok(denseFuture.futureClose > denseFuture.vwap);
 
+const finalRegularSessionNow = Date.parse("2026-12-16T15:45:00+05:30");
+const finalRegularSession = globalThis.MultiIndexScanner.evaluateFutureVwap(
+  makeFutureBars({ lastIndex: 77 }), finalRegularSessionNow
+);
+assert.equal(finalRegularSession.status, "READY");
+assert.equal(finalRegularSession.expectedBars, 78,
+  "a normal index-futures session now has 78 completed 5-minute slots through 15:45");
+assert.equal(finalRegularSession.sessionCandleCount, 78);
+
+const finalExpirySession = globalThis.MultiIndexScanner.evaluateFutureVwap(
+  makeFutureBars({ lastIndex: 77 }), finalRegularSessionNow,
+  { expiry: Date.parse("2026-12-16T00:00:00+05:30") }
+);
+assert.equal(finalExpirySession.expectedBars, 75,
+  "an index-futures contract stops at 15:30 on its expiry date");
+assert.equal(finalExpirySession.sessionCandleCount, 75);
+
 const originalRelativeVolumeFixture = relativeVolumeFixture;
 relativeVolumeFixture = {
   available: true, volumeOK: false,
