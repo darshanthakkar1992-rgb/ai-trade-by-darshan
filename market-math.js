@@ -112,7 +112,7 @@
       ? Math.max(minimumHistory, options.maximumHistoricalSessions) : 5;
     const maximumAgeMs = Number.isFinite(options.maximumAgeMs)
       ? Math.max(5 * 60000, options.maximumAgeMs) : 10 * 60000;
-    const sessionEndMinute = [930, 945].includes(Number(options.sessionEndMinute))
+    const sessionEndMinute = [930, 940, 945].includes(Number(options.sessionEndMinute))
       ? Number(options.sessionEndMinute) : 945;
     const formatter = new Intl.DateTimeFormat("en-GB", {
       timeZone: "Asia/Kolkata", weekday: "short", year: "numeric",
@@ -157,7 +157,7 @@
     const todayBars = validBars.filter(bar => bar.day === today);
     const latest = todayBars[todayBars.length - 1];
     if (!latest) return unavailable("NO_COMPLETED_CURRENT_SESSION_VOLUME_CANDLE");
-    if (now - latest.time > maximumAgeMs) {
+    if (now - (latest.time + 5 * 60000) > maximumAgeMs) {
       return unavailable("LATEST_COMPLETED_VOLUME_CANDLE_STALE", { latestTime: latest.time });
     }
     if (latest.volume <= 0) {
