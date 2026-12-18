@@ -231,19 +231,33 @@
       bar.high >= bar.low && Number.isFinite(bar.volume) && bar.volume >= 0
     ).sort((a, b) => a.time - b.time);
 
-    if (!completed.length) return { status: "FUTURES VOLUME NOT READY" };
-    const latest = completed[completed.length - 1];
-    if (now - latest.time > 10 * 60000 || latest.time > now + 30000) {
-      return { status: "FUTURES DATA STALE" };
-    }
-
     const minutesIntoSession = Math.max(0, Math.min(375 * 60000, now - sessionStart));
     const expectedBars = Math.min(75, Math.max(0, Math.floor((minutesIntoSession - 5 * 60000) / (5 * 60000)) + 1));
-    const positive = completed.filter(bar => bar.volume > 0);
     const minimumPositiveBars = Math.max(10, Math.ceil(expectedBars * 0.5));
+    if (!completed.length) {
+      return {
+        status: "FUTURES VOLUME NOT READY",
+        reason: "NO_COMPLETED_CURRENT_SESSION_FUTURES_CANDLE",
+        positiveBars: 0, expectedBars, minimumPositiveBars
+      };
+    }
+    const latest = completed[completed.length - 1];
+    if (now - latest.time > 10 * 60000 || latest.time > now + 30000) {
+      return {
+        status: "FUTURES DATA STALE",
+        reason: "LATEST_COMPLETED_FUTURES_CANDLE_STALE",
+        latestTime: latest.time
+      };
+    }
+
+    const positive = completed.filter(bar => bar.volume > 0);
     const density = expectedBars > 0 ? positive.length / expectedBars : 0;
     if (positive.length < minimumPositiveBars || density < 0.5) {
-      return { status: "FUTURES VOLUME NOT READY", positiveBars: positive.length, expectedBars };
+      return {
+        status: "FUTURES VOLUME NOT READY",
+        reason: "INSUFFICIENT_CURRENT_SESSION_VOLUME_BARS",
+        positiveBars: positive.length, expectedBars, minimumPositiveBars, density
+      };
     }
 
     // A dense current-session feed alone is not enough: require same-time
@@ -254,8 +268,9 @@
       return {
         status: "FUTURES VOLUME NOT READY",
         reason: relativeVolume?.reason || "RELATIVE_VOLUME_BASELINE_NOT_AVAILABLE",
-        positiveBars: positive.length, expectedBars,
-        historicalSamples: relativeVolume?.historicalSamples || 0
+        positiveBars: positive.length, expectedBars, minimumPositiveBars,
+        historicalSamples: relativeVolume?.historicalSamples || 0,
+        requiredHistoricalSamples: 3
       };
     }
     if (relativeVolume.volumeOK !== true) {
@@ -263,7 +278,8 @@
         status: "FUTURES VOLUME BELOW AVERAGE",
         latestVolume: relativeVolume.latestVolume,
         averageVolume: relativeVolume.averageVolume,
-        historicalSamples: relativeVolume.historicalSamples
+        historicalSamples: relativeVolume.historicalSamples,
+        requiredHistoricalSamples: 3
       };
     }
 
@@ -290,6 +306,22 @@
     };
   }
 
+
+  function formatFutureQualityStatus(quality) {
+    const status = String(quality?.status || "FUTURES DATA NOT READY");
+    const details = [];
+    if (Number.isFinite(quality?.positiveBars) && Number.isFinite(quality?.minimumPositiveBars)) {
+      details.push(quality.positiveBars + "/" + quality.minimumPositiveBars + " CURRENT 5M VOLUME BARS");
+    }
+    if (Number.isFinite(quality?.historicalSamples)) {
+      details.push(quality.historicalSamples + "/" +
+        (Number.isFinite(quality?.requiredHistoricalSamples) ? quality.requiredHistoricalSamples : 3) +
+        " PRIOR SAME-TIME SESSIONS");
+    }
+    if (quality?.reason) details.push(String(quality.reason).replace(/_/g, " "));
+    return [status, ...details].join(" • ");
+  }
+
   async function fetchFutureConfirmation(index, expectedSpot, spotBias) {
     if (!Number.isFinite(expectedSpot) || expectedSpot <= 0 || !spotBias) return "SPOT DATA NOT READY";
     // Use the same exact index/exchange resolver for all six scanner feeds,
@@ -302,11 +334,18 @@
     const identityMatches = payload.index === index;
     if (!response.ok || payload?.ok !== true || payload.provider !== "UPSTOX" ||
         !identityMatches || Number(payload.interval) !== 5 ||
-        !Array.isArray(payload.data?.data?.candles)) return "FUTURES DATA NOT READY";
+        !Array.isArray(payload.data?.data?.candles)) {
+      const detail = payload?.error || (!identityMatches ? "FUTURES_INDEX_IDENTITY_MISMATCH" : "FUTURES_RESPONSE_INVALID");
+      return "FUTURES DATA NOT READY • " + detail + (response.status ? " • HTTP " + response.status : "");
+    }
     const receivedAt = Date.parse(payload.receivedAt || "");
-    if (!Number.isFinite(receivedAt) || Date.now() - receivedAt > 120000 || receivedAt - Date.now() > 30000) return "FUTURES DATA STALE";
+    if (!Number.isFinite(receivedAt)) return "FUTURES DATA STALE • RECEIVED_AT_INVALID";
+    const responseAgeMs = Date.now() - receivedAt;
+    if (responseAgeMs > 120000 || responseAgeMs < -30000) {
+      return "FUTURES DATA STALE • RESPONSE AGE " + Math.round(responseAgeMs / 1000) + "S";
+    }
     const quality = evaluateFutureVwap(payload.data.data.candles, Date.now());
-    if (quality.status !== "READY") return quality.status;
+    if (quality.status !== "READY") return formatFutureQualityStatus(quality);
     if (spotBias === "BULLISH BIAS") return quality.futureClose > quality.vwap ? "BULLISH VWAP CONFIRM" : "FUTURES DIRECTION CONFLICT";
     if (spotBias === "BEARISH BIAS") return quality.futureClose < quality.vwap ? "BEARISH VWAP CONFIRM" : "FUTURES DIRECTION CONFLICT";
     return "FUTURES VWAP READY • NO CLEAR SPOT TREND";
@@ -1067,6 +1106,7 @@
 
   root.MultiIndexScanner = Object.freeze({
     start, startHistorical, stop, refresh, refreshHistorical, fetchBreadth, evaluateFutureVwap,
+    formatFutureQualityStatus,
     getResults: () => lastResults, getLastScanAt: () => lastScanAt, getMode: () => scannerMode,
     analyzeCandles: biasFromCandles, isRegularCashSessionCandle, evaluateMultiTimeframeAlignment,
     makeUnavailableRows, countGatedSetups, formatCandleFailure,
