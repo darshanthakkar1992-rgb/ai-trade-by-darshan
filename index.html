@@ -313,6 +313,34 @@
   <p id="multiIndexScannerNote" style="margin:10px 0 0;color:#ffd58a;font-size:10px">CE/PE watchlist remains LOCKED until verified weighted constituent breadth, completed 5-minute breakout/breakdown → retest → confirmation candles, liquid option quotes, index-price risk below 1% and minimum 1.5R target all pass. Unweighted advance/decline is monitoring only. Paper signals only; no broker orders.</p>
 </section>
 
+<section class="panel" id="multiIndexPaperPanel" style="margin:12px 0;padding:14px;border:1px solid #294563;border-radius:12px;background:#0b1e33">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+    <h2 style="margin:0;font-size:15px;color:#d8eaff">SIX-INDEX OPTION PAPER POSITIONS</h2>
+    <strong id="multiIndexPaperStatus" style="font-size:11px;color:#ffb52e">WAIT • NO ACTIVE PAPER POSITIONS</strong>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0">
+    <div style="background:#10243b;padding:9px;border-radius:8px"><small style="color:#9eb6ce">OPEN POSITIONS</small><strong id="multiIndexPaperOpenCount" style="display:block;color:#fff">0</strong></div>
+    <div style="background:#10243b;padding:9px;border-radius:8px"><small style="color:#9eb6ce">CLOSED PAPER TRADES</small><strong id="multiIndexPaperClosedCount" style="display:block;color:#fff">0</strong></div>
+    <div style="background:#10243b;padding:9px;border-radius:8px"><small style="color:#9eb6ce">WIN RATE</small><strong id="multiIndexPaperWinRate" style="display:block;color:#fff">--</strong></div>
+    <div style="background:#10243b;padding:9px;border-radius:8px"><small style="color:#9eb6ce">GROSS P&amp;L • 1 LOT</small><strong id="multiIndexPaperNetPnl" style="display:block;color:#fff">--</strong></div>
+  </div>
+  <h3 style="margin:12px 0 7px;font-size:12px;color:#9eb6ce">ACTIVE POSITIONS • FRESH BID MONITOR</h3>
+  <div style="overflow-x:auto">
+    <table style="width:100%;border-collapse:collapse;font-size:11px;color:#d8eaff;text-align:right">
+      <thead><tr style="color:#9eb6ce"><th>INDEX</th><th>SIDE / TF</th><th>CONTRACT</th><th>ENTRY → BID</th><th>TARGET</th><th>SL</th><th>LAST BID</th><th>STATUS</th></tr></thead>
+      <tbody id="multiIndexPaperOpenRows"><tr><td colspan="8" style="text-align:center;padding:12px">No active six-index paper positions.</td></tr></tbody>
+    </table>
+  </div>
+  <h3 style="margin:14px 0 7px;font-size:12px;color:#9eb6ce">MULTI-INDEX PAPER JOURNAL</h3>
+  <div style="overflow-x:auto">
+    <table style="width:100%;border-collapse:collapse;font-size:11px;color:#d8eaff;text-align:right">
+      <thead><tr style="color:#9eb6ce"><th>INDEX / SIDE</th><th>CONTRACT</th><th>ENTRY → EXIT</th><th>REASON</th><th>POINTS</th><th>GROSS P&amp;L</th></tr></thead>
+      <tbody id="multiIndexPaperHistoryRows"><tr><td colspan="6" style="text-align:center;padding:12px">No completed multi-index paper trades yet.</td></tr></tbody>
+    </table>
+  </div>
+  <p style="font-size:10px;color:#9eb6ce;margin:9px 0 0">Independent positions for all six indices • entry at verified ask • exit at fresh executable bid • experimental 20% premium SL / 1.5R target • early exit on confirmed underlying reversal • official Upstox lot size • browser-local history • no broker orders. Strategy and fills remain unvalidated.</p>
+</section>
+
 <section class="top-grid">
 
   <div class="panel index-box">
@@ -626,9 +654,10 @@
 <script defer src="./multi-index-price-action.js?v=20261216-11"></script>
 <script defer src="./multi-index-breadth.js?v=20261216-11"></script>
 <script defer src="./multi-index-option-engine.js?v=20261216-11"></script>
-<script defer src="./multi-market-scanner.js?v=20261218-27"></script>
+<script defer src="./multi-index-paper-trading.js?v=20261218-05"></script>
+<script defer src="./multi-market-scanner.js?v=20261218-28"></script>
 <script defer src="./market-calendar.js?v=20261216-19"></script>
-<script defer src="./script.js?v=20261218-33"></script>
+<script defer src="./script.js?v=20261218-35"></script>
 
 <script>
 

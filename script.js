@@ -310,6 +310,19 @@ function setDashboardStatus(source, chart, scenario, scenarioColor) {
 
 function updateScenarioStatus() {
   if (isLiveMode) {
+    if (window.MultiIndexPaperTrading?.isEnabled?.() && !activePaperTrade) {
+      const paperPosition = window.MultiIndexPaperTrading.getPosition(indexName);
+      if (paperPosition) {
+        const monitorPaused = /PAUSED|STALE|FAILED|NO EXECUTABLE BID/i.test(String(paperPosition.status || ""));
+        setDashboardStatus("UPSTOX ANALYTICS", "SIX-INDEX OPTION PAPER MONITOR",
+          "BUY " + paperPosition.optionType + " • " + paperPosition.index +
+          (monitorPaused ? " • MONITOR PAUSED" : " • LIVE BID CHECK"), "#ffb52e");
+      } else {
+        setDashboardStatus("UPSTOX ANALYTICS", "SIX-INDEX OPTION PAPER MONITOR",
+          "WAIT • NO CONFIRMED ENTRY", "#ffb52e");
+      }
+      return;
+    }
     if (!isIndianMarketSession()) {
       const closed = hasFreshUpstoxMarketStatus() && upstoxMarketStatus.open === false;
       setDashboardStatus(closed ? "UPSTOX • MARKET CLOSED" : "UPSTOX • STATUS UNKNOWN",
@@ -644,6 +657,54 @@ function renderOptionBuyerCandidate(candidate, status, reason = "") {
 
 function updateLiveAnalysis() {
   if (!isLiveMode) return;
+  if (window.MultiIndexPaperTrading?.isEnabled?.() && !activePaperTrade) {
+    const position = window.MultiIndexPaperTrading.getPosition(indexName);
+    clearSide("ce");
+    clearSide("pe");
+    if (position) {
+      const side = position.optionType === "CE" ? "ce" : "pe";
+      const prefix = position.index + " • BUY " + position.optionType;
+      $(side + "Status").textContent = "PAPER MONITORING • LIVE BID";
+      $(side + "Entry").textContent = money(position.entryPremium);
+      $(side + "Target").textContent = money(position.targetPremium);
+      $(side + "SL").textContent = money(position.stopLossPremium);
+      $("optionBuyerStatus").textContent = "PAPER POSITION ACTIVE • " + position.index;
+      $("optionBuyerContract").textContent = position.symbol + " • LOT " + position.lotSize;
+      $("optionBuyerExpiry").textContent = position.expiry || "--";
+      $("optionBuyerBidAsk").textContent = money(position.lastBid) + " / " + money(position.lastAsk);
+      $("optionBuyerPremium").textContent = money(position.lastLtp);
+      $("optionBuyerSpread").textContent = "FRESH QUOTE";
+      $("optionBuyerLiquidity").textContent = position.quoteStatus || "LIVE BID REQUIRED";
+      $("optionBuyerReason").textContent = "Entry uses verified ask; exits are checked against fresh executable bid. " +
+        "Underlying reversal uses completed 5-minute candles. " + (position.status || "PAPER MONITORING") + ". No broker orders.";
+      $("mainEvent").textContent = prefix;
+      $("mainMessage").textContent = "PAPER POSITION • PREMIUM MONITORING";
+      $("mainDetail").textContent = "Entry " + money(position.entryPremium) +
+        " • Target " + money(position.targetPremium) + " • SL " + money(position.stopLossPremium) +
+        " • Latest bid " + money(position.lastBid) + " • " + (position.status || "LIVE BID CHECK") +
+        ". Paper only; no broker orders.";
+      const monitorPaused = /PAUSED|STALE|FAILED|NO EXECUTABLE BID/i.test(String(position.status || ""));
+      setDashboardStatus("UPSTOX ANALYTICS", "SIX-INDEX OPTION PAPER MONITOR",
+        "BUY " + position.optionType + " • " + position.index +
+        (monitorPaused ? " • MONITOR PAUSED" : " • LIVE BID CHECK"), "#ffb52e");
+    } else {
+      $("optionBuyerStatus").textContent = "WAIT • SIX-INDEX PAPER ENGINE ACTIVE";
+      $("optionBuyerContract").textContent = "--";
+      $("optionBuyerExpiry").textContent = "--";
+      $("optionBuyerBidAsk").textContent = "--";
+      $("optionBuyerPremium").textContent = "--";
+      $("optionBuyerSpread").textContent = "--";
+      $("optionBuyerLiquidity").textContent = "--";
+      $("optionBuyerReason").textContent = "No confirmed paper position. New entries require fresh executable option quotes, official lot size, current index quote, verified market status and all strategy risk gates.";
+      $("mainEvent").textContent = "MULTI-INDEX SCANNER ACTIVE";
+      $("mainMessage").textContent = "NO CONFIRMED PAPER POSITION";
+      $("mainDetail").textContent = "The six-index paper engine monitors each eligible index independently. WAIT remains active until every required gate passes.";
+      setDashboardStatus("UPSTOX ANALYTICS", "SIX-INDEX PAPER MONITOR",
+        "WAIT • NO CONFIRMED ENTRY", "#ffb52e");
+    }
+    updateScenarioStatus();
+    return;
+  }
   if (indexName !== "NIFTY" || timeframeMinutes !== 5) {
     liveAnalysisResult = null;
     const statusKnown = hasFreshUpstoxMarketStatus();
@@ -653,6 +714,8 @@ function updateLiveAnalysis() {
       closed ? "WAIT • MARKET CLOSED" : statusKnown ? "WAIT • SIGNAL ENGINE NIFTY 5-MIN ONLY" : "WAIT • STATUS UNKNOWN", "#ffb52e");
     return;
   }
+  // The live strategy only accepts NIFTY 5-minute candles for its legacy chart path.
+  // The six-index paper scanner is handled independently above.
   const now = Date.now();
   const activeBucket = currentFiveMinuteBucket(new Date()).getTime();
   const completedCandles = candles.filter(c =>
@@ -1985,6 +2048,7 @@ function stopDemoTimer() {
 /* MODE SWITCH */
 
 function switchToDemo() {
+  window.MultiIndexPaperTrading?.stop?.();
   if (window.MultiIndexScanner) window.MultiIndexScanner.stop();
   // Preserve any open paper position while demo mode pauses live monitoring.
   if (activePaperTrade) persistPaperState();
@@ -2140,6 +2204,13 @@ function marketExchangeForIndex(index = indexName) {
   return ["SENSEX", "BANKEX"].includes(String(index).toUpperCase()) ? "BSE" : "NSE";
 }
 
+// The static app is hosted on GitHub Pages; all authenticated market
+// API requests must target the private Cloudflare Worker origin.
+window.AITradeApiUrl = path => {
+  const normalized = String(path || "").replace(/^\/+/, "");
+  return new URL(normalized, LIVE_API.replace(/\/?$/, "/")).href;
+};
+
 function hasFreshUpstoxMarketStatus(now = Date.now()) {
   return Boolean(upstoxMarketStatus &&
     upstoxMarketExchange === marketExchangeForIndex() &&
@@ -2147,6 +2218,22 @@ function hasFreshUpstoxMarketStatus(now = Date.now()) {
     now - upstoxMarketCheckedAt >= -30000 &&
     now - upstoxMarketCheckedAt <= 90000);
 }
+
+// Share only the currently verified exchange-status snapshot. The paper
+// manager obtains and caches the other exchange status independently.
+window.AITradeGetExchangeMarketStatus = exchange => {
+  const normalized = String(exchange || "").toUpperCase();
+  if (normalized !== upstoxMarketExchange || !hasFreshUpstoxMarketStatus()) return null;
+  return { exchange: normalized, open: upstoxMarketStatus.open, receivedAt: upstoxMarketCheckedAt };
+};
+
+window.AITradeGetIndexPrice = index => {
+  const key = String(index || "").toUpperCase();
+  const value = Number(coverageLastPrices[key]);
+  const receivedAt = Number(coverageLastUpdated[key]);
+  return Number.isFinite(value) && value > 0 && Number.isFinite(receivedAt)
+    ? { price: value, receivedAt } : null;
+};
 
 function isIndianMarketSession(date = new Date()) {
   if (isLiveMode) return hasFreshUpstoxMarketStatus(date.getTime()) && upstoxMarketStatus.open === true;
@@ -2327,6 +2414,7 @@ function updateFromWebSocketTick(ltp, timestamp, feedIndex = indexName) {
   const timeText = now.toLocaleTimeString();
   $("indexPrice").textContent = money(ltp);
   coverageLastPrices[feedIndex] = ltp;
+  coverageLastUpdated[feedIndex] = Date.now();
   setCoverageCard(feedIndex, ltp, "WEBSOCKET V3 • LIVE TICK");
   $("lastUpdate").textContent = timeText;
   $("liveLastUpdate").textContent = timeText;
@@ -2440,6 +2528,7 @@ async function connectUpstoxWebSocket() {
           validTicks++;
           lastAnyIndexTickAt = Date.now();
           coverageLastPrices[index] = ltp;
+          coverageLastUpdated[index] = Date.now();
           if (index === activeIndex && key === activeInstrumentKey) {
             updateFromWebSocketTick(ltp, ltpc.ltt, activeIndex);
           } else {
@@ -2611,6 +2700,7 @@ let coverageRefreshInFlight = false;
 let coverageQuoteInFlight = false;
 let coverageInstrumentKeys = {};
 let coverageLastPrices = {};
+let coverageLastUpdated = {};
 
 function subscribeAvailableIndexFeeds(socket = liveWs) {
   if (!socket || socket !== liveWs || socket.readyState !== WebSocket.OPEN) return;
@@ -2664,6 +2754,7 @@ async function refreshAllIndexLiveQuotes() {
       if (Number.isFinite(ltp) && ltp > 0) {
         if (quote.instrumentKey) coverageInstrumentKeys[index] = String(quote.instrumentKey);
         coverageLastPrices[index] = ltp;
+        coverageLastUpdated[index] = Date.parse(payload.receivedAt || "") || Date.now();
         setCoverageCard(index, ltp, "UPSTOX • LIVE LTP");
         updated++;
       } else {
@@ -2705,6 +2796,7 @@ function stopAllIndexCoverageFeeds() {
   if (coverageQuoteTimer) { clearInterval(coverageQuoteTimer); coverageQuoteTimer = null; }
   coverageInstrumentKeys = {};
   coverageLastPrices = {};
+  coverageLastUpdated = {};
 }
 
 async function refreshLiveCandles() {
@@ -3302,10 +3394,21 @@ async function refreshOptionChain() {
 }
 
 function switchToLive() {
+  if (window.MultiIndexPaperTrading) window.MultiIndexPaperTrading.stop();
   if (window.MultiIndexScanner) window.MultiIndexScanner.stop();
   activePaperTrade = null;
   lastPaperEntryCandleTime = null;
   restorePaperState();
+  if (activePaperTrade && window.MultiIndexPaperTrading) {
+    const existingMultiIndexPosition = window.MultiIndexPaperTrading.getPosition("NIFTY");
+    const migrated = Boolean(existingMultiIndexPosition) ||
+      window.MultiIndexPaperTrading.importLegacy(activePaperTrade);
+    if (migrated) {
+      activePaperTrade = null;
+      lastPaperEntryCandleTime = null;
+      try { localStorage.removeItem(PAPER_STATE_KEY); } catch (_) {}
+    }
+  }
   if (activePaperTrade) {
     indexName = activePaperTrade.index || "NIFTY";
     timeframeMinutes = 5;
@@ -3313,7 +3416,7 @@ function switchToLive() {
     $("timeframe").value = "5";
   }
   isLiveMode = true;
-  // Preserve selected scope unless an open paper position requires its NIFTY 5-minute monitoring feed.
+  // Preserve selected scope unless an open legacy paper position requires its NIFTY 5-minute monitoring feed.
   updateLiveScopeControls();
   stopDemoTimer();
   if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
@@ -3357,6 +3460,7 @@ function switchToLive() {
   $("liveConnectionState").textContent = "CHECKING UPSTOX MARKET STATUS";
   upstoxMarketStatus = null; upstoxMarketExchange = marketExchangeForIndex(); upstoxMarketCheckedAt = 0;
   refreshUpstoxMarketStatus();
+  window.MultiIndexPaperTrading?.start?.();
   if (upstoxMarketStatusTimer) clearInterval(upstoxMarketStatusTimer);
   upstoxMarketStatusTimer = setInterval(refreshUpstoxMarketStatus, 60000);
   futureCandles = [];

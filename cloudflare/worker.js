@@ -2229,6 +2229,130 @@ export default {
       }
     }
 
+    // Fresh executable option quotes for independent six-index paper positions.
+    // Instrument keys are revalidated against the official exchange master and
+    // must belong to one of the six supported index option underlyings.
+    if (url.pathname === "/api/index-option-quotes") {
+      if (!env.UPSTOX_ACCESS_TOKEN) {
+        return json({ ok: false, provider: "UPSTOX", error: "TOKEN_NOT_CONFIGURED" }, 503, headers);
+      }
+      const rawKeys = String(url.searchParams.get("instrument_keys") || "");
+      const requestedKeys = [...new Set(rawKeys.split(",").map(value => value.trim()).filter(Boolean))];
+      if (!requestedKeys.length || requestedKeys.length > 6 ||
+          requestedKeys.some(key => key.length > 120 || !/^[A-Za-z0-9_| -]+$/.test(key))) {
+        return json({ ok: false, provider: "UPSTOX", error: "INVALID_OPTION_INSTRUMENT_KEYS", max: 6 }, 400, headers);
+      }
+      try {
+        const supportedIndexes = {
+          NIFTY: { exchange: "NSE", aliases: ["NIFTY 50", "NIFTY50"] },
+          BANKNIFTY: { exchange: "NSE", aliases: ["NIFTY BANK", "BANKNIFTY"] },
+          FINNIFTY: { exchange: "NSE", aliases: ["NIFTY FIN SERVICE", "NIFTY FINANCIAL SERVICES", "FINNIFTY"] },
+          MIDCPNIFTY: { exchange: "NSE", aliases: ["NIFTY MID SELECT", "NIFTY MIDCAP SELECT", "MIDCPNIFTY"] },
+          SENSEX: { exchange: "BSE", aliases: ["SENSEX", "BSE SENSEX"] },
+          BANKEX: { exchange: "BSE", aliases: ["BANKEX", "BSE BANKEX"] }
+        };
+        const masterByExchange = {
+          NSE: await loadExchangeInstrumentMaster("NSE"),
+          BSE: await loadExchangeInstrumentMaster("BSE")
+        };
+        const indexKeys = {};
+        for (const [index, definition] of Object.entries(supportedIndexes)) {
+          const aliases = new Set(definition.aliases.map(value =>
+            value.toUpperCase().replace(/[^A-Z0-9]/g, "")));
+          const matches = masterByExchange[definition.exchange].filter(row =>
+            String(row?.segment || "").toUpperCase() === definition.exchange + "_INDEX" &&
+            typeof row?.instrument_key === "string" &&
+            [row.trading_symbol, row.name, row.short_name, row.underlying_symbol].some(value =>
+              aliases.has(String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, ""))));
+          if (matches.length === 1) indexKeys[index] = matches[0].instrument_key;
+        }
+
+        const resolved = [];
+        for (const key of requestedKeys) {
+          const matches = ["NSE", "BSE"].flatMap(exchange =>
+            masterByExchange[exchange].filter(row => row?.instrument_key === key));
+          if (matches.length !== 1) {
+            return json({ ok: false, provider: "UPSTOX", error: "OPTION_INSTRUMENT_NOT_FOUND_OR_AMBIGUOUS",
+              instrumentKey: key, matchCount: matches.length }, 422, headers);
+          }
+          const instrument = matches[0];
+          const exchange = String(instrument.segment || "").toUpperCase().startsWith("NSE_") ? "NSE" :
+            String(instrument.segment || "").toUpperCase().startsWith("BSE_") ? "BSE" : null;
+          const optionType = String(instrument.instrument_type || instrument.option_type || "").toUpperCase();
+          const index = Object.keys(supportedIndexes).find(name =>
+            supportedIndexes[name].exchange === exchange &&
+            indexKeys[name] && instrument.underlying_key === indexKeys[name]);
+          const expiryMs = Number(instrument.expiry);
+          const expiry = Number.isFinite(expiryMs) ? istDateString(new Date(expiryMs)) : "";
+          if (!exchange || String(instrument.segment || "").toUpperCase() !== exchange + "_FO" ||
+              !["CE", "PE"].includes(optionType) || !index ||
+              !Number.isFinite(expiryMs) || expiry < istDateString(new Date()) ||
+              !Number.isInteger(Number(instrument.lot_size)) || Number(instrument.lot_size) <= 0) {
+            return json({ ok: false, provider: "UPSTOX", error: "OPTION_INSTRUMENT_NOT_SUPPORTED",
+              instrumentKey: key }, 422, headers);
+          }
+          resolved.push({
+            instrumentKey: key, index, exchange, optionType, expiry,
+            lotSize: Number(instrument.lot_size),
+            symbol: String(instrument.trading_symbol || instrument.name || key)
+          });
+        }
+
+        const quoteUrl = new URL("https://api.upstox.com/v3/market-quote/quotes");
+        quoteUrl.searchParams.set("instrument_key", requestedKeys.join(","));
+        const upstream = await fetchUpstream(quoteUrl.toString(), {
+          method: "GET",
+          headers: {
+            "Accept": "application/json",
+            "Authorization": "Bearer " + env.UPSTOX_ACCESS_TOKEN
+          }
+        });
+        const body = await upstream.json().catch(() => ({}));
+        if (!upstream.ok || body?.status !== "success" || !body?.data || typeof body.data !== "object") {
+          const rateLimited = upstream.status === 429;
+          const retryAfterSeconds = rateLimited ? Math.max(1, rateLimitRetrySeconds()) : null;
+          return json({
+            ok: false, provider: "UPSTOX",
+            error: rateLimited ? "UPSTOX_RATE_LIMITED" : "OPTION_QUOTE_UPSTREAM_FAILED",
+            upstreamStatus: upstream.status, retryAfterSeconds
+          }, rateLimited ? 429 : (upstream.status >= 400 ? upstream.status : 502),
+          rateLimited ? { ...headers, "Retry-After": String(retryAfterSeconds) } : headers);
+        }
+
+        const quotes = {};
+        for (const contract of resolved) {
+          const quote = findQuoteForInstrumentKey(body.data, contract.instrumentKey);
+          const bid = Array.isArray(quote?.depth?.buy) ? quote.depth.buy[0] : null;
+          const ask = Array.isArray(quote?.depth?.sell) ? quote.depth.sell[0] : null;
+          const stamp = quote?.timestamp;
+          if (!quote || !stamp || !Number.isFinite(Date.parse(stamp))) continue;
+          quotes[contract.instrumentKey] = {
+            ...contract,
+            timestamp: stamp,
+            lastPrice: Number(quote.last_price),
+            bidPrice: Number(bid?.price),
+            bidQty: Number(bid?.quantity),
+            askPrice: Number(ask?.price),
+            askQty: Number(ask?.quantity),
+            volume: Number(quote.volume),
+            oi: Number(quote.oi)
+          };
+        }
+        return json({
+          ok: true, provider: "UPSTOX",
+          receivedAt: new Date().toISOString(),
+          requestedQuotes: requestedKeys.length,
+          matchedQuotes: Object.keys(quotes).length,
+          quotes
+        }, 200, headers);
+      } catch (error) {
+        return json({
+          ok: false, provider: "UPSTOX", error: "OPTION_QUOTE_LOOKUP_FAILED",
+          details: String(error?.message || error).slice(0, 180)
+        }, 503, headers);
+      }
+    }
+
     // One batched quote request keeps all six index cards in sync on dashboard load.
     if (url.pathname === "/api/index-overview") {
       if (!env.UPSTOX_ACCESS_TOKEN) {

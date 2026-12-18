@@ -94,3 +94,11 @@ The Upstox Analytics token must remain only in the Cloudflare Worker secret `UPS
 
 ## Deployment
 The public GitHub Pages URL is a source mirror and redirects visitors to the private Worker-hosted app. The Worker serves the dashboard and APIs from the same origin behind the owner-password session gate. Set `APP_PASSWORD`, `SESSION_SECRET`, and `UPSTOX_ACCESS_TOKEN` as Cloudflare Worker secrets before signing in. The PWA service worker caches static assets only; `/api/*` and `/health` are network-only and return `LIVE_DATA_UNAVAILABLE_OFFLINE` when disconnected. Changes to `cloudflare/worker.js` and `cloudflare/wrangler.toml` deploy through the GitHub Action; the Action also refreshes the verified NSE weights secret monthly.
+
+## Six-index read-only paper-position monitoring
+
+The live scanner streams eligible completed-candle candidates into the independent paper manager without waiting for unrelated long timeframes. A candidate can open a position only after a fresh Upstox V3 full-quote snapshot matches the exact selected option instrument, index, CE/PE side, expiry and official lot size; executable bid/ask depth and the underlying index quote must also be fresh. NSE and BSE market status are verified separately.
+
+Each index maintains its own browser-local paper position and journal. The experimental model enters at the ask, monitors exits at the bid, uses a 20% premium stop and a 1.5R premium target, and can request an early exit after confirmed underlying reversal on completed five-minute candles. Delayed candle refreshes replay every unseen completed bar so earlier target/stop events are not skipped. Switching to Demo pauses live paper monitoring and does not erase the saved paper positions.
+
+This remains a paper-only experiment. No broker order endpoints are used. Premium stop/target assumptions, option quote fills, market behaviour and strategy accuracy require multiple live-session validation before they should be treated as reliable. SENSEX and BANKEX remain signal-locked until verified official BSE constituent weights are available.

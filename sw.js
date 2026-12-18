@@ -1,20 +1,21 @@
 
 "use strict";
 
-const CACHE_NAME = "ai-trade-darshan-v146";
+const CACHE_NAME = "ai-trade-darshan-v151";
 
 const FILES_TO_CACHE = [
   "./",
   "./index.html",
   "./manifest.json",
   "./market-calendar.js?v=20261216-19",
-  "./script.js?v=20261218-33",
+  "./script.js?v=20261218-35",
   "./market-math.js?v=20261217-04",
   "./multi-market-config.js?v=20261216-11",
-  "./multi-market-scanner.js?v=20261218-27",
+  "./multi-market-scanner.js?v=20261218-28",
   "./multi-index-price-action.js?v=20261216-11",
   "./multi-index-breadth.js?v=20261216-11",
   "./multi-index-option-engine.js?v=20261216-11",
+  "./multi-index-paper-trading.js?v=20261218-05",
   "./styles.css?v=20261217-13",
   "./icon-192.png",
   "./icon-512.png"

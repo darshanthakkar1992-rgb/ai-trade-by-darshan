@@ -1,0 +1,251 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { buildPosition, isFreshQuote, updateUnderlyingState } = require("../multi-index-paper-trading.js");
+const { ema, rsi, macd } = require("../market-math.js");
+
+const now = Date.parse("2026-12-18T13:15:00+05:30");
+
+function candidate(index, optionType = "CE", interval = 5) {
+  const side = optionType === "CE" ? "BULLISH" : "BEARISH";
+  return {
+    index, interval, signalStatus: "BUY " + optionType,
+    lastCandleAt: new Date(now - interval * 60000).toISOString(),
+    fiveMinuteCandleAt: new Date(now - 10 * 60000).toISOString(),
+    optionAnalysis: {
+      action: "PRELIMINARY_CANDIDATE", side, optionType,
+      contract: {
+        instrumentKey: "NSE_FO|" + index + "_" + optionType,
+        optionType, strikePrice: 25800, expiry: "2026-12-24",
+        lotSize: 65, volume: 5000, oi: 100000
+      },
+      underlyingPlan: side === "BULLISH"
+        ? { entry: 25750, stopLoss: 25680, target: 25855, riskPct: 0.27, rewardRisk: 1.5 }
+        : { entry: 25750, stopLoss: 25820, target: 25645, riskPct: 0.27, rewardRisk: 1.5 }
+    }
+  };
+}
+
+function quote(index, type = "CE", overrides = {}) {
+  const instrumentKey = "NSE_FO|" + index + "_" + type;
+  return {
+    instrumentKey, index, symbol: index + " 25800 " + type,
+    timestamp: new Date(now).toISOString(),
+    lastPrice: 100, bidPrice: 99, askPrice: 100,
+    bidQty: 50, askQty: 60, volume: 5000, oi: 100000,
+    optionType: type, expiry: "2026-12-24", lotSize: 65,
+    ...overrides
+  };
+}
+
+test("fresh quote validation rejects stale and future snapshots", () => {
+  assert.equal(isFreshQuote(quote("NIFTY"), now), true);
+  assert.equal(isFreshQuote(quote("NIFTY", "CE", {
+    timestamp: new Date(now - 16000).toISOString()
+  }), now), false);
+  assert.equal(isFreshQuote(quote("NIFTY", "CE", {
+    timestamp: new Date(now + 60000).toISOString()
+  }), now), false);
+});
+
+test("six indices can each create their own independent CE or PE paper position", () => {
+  for (const [index, type] of [
+    ["NIFTY", "CE"], ["BANKNIFTY", "PE"], ["FINNIFTY", "CE"],
+    ["MIDCPNIFTY", "PE"], ["SENSEX", "CE"], ["BANKEX", "PE"]
+  ]) {
+    const result = buildPosition(candidate(index, type), quote(index, type),
+      { price: 25755, receivedAt: now }, now);
+    assert.equal(result.available, true, index + ": " + result.reason);
+    assert.equal(result.position.index, index);
+    assert.equal(result.position.optionType, type);
+    assert.equal(result.position.entryPremium, 100);
+    assert.equal(result.position.stopLossPremium, 80);
+    assert.equal(result.position.targetPremium, 130);
+    assert.equal(result.position.lotSize, 65);
+  }
+});
+
+test("entry is fail-closed when index, side, selected contract, live bid/ask, lot size or price risk do not agree", () => {
+  const base = candidate("NIFTY");
+  assert.equal(buildPosition({ ...base, signalStatus: "WAIT" }, quote("NIFTY"),
+    { price: 25755, receivedAt: now }, now).available, false);
+  assert.equal(buildPosition(base, quote("BANKNIFTY"),
+    { price: 25755, receivedAt: now }, now).available, false);
+  assert.equal(buildPosition(base, quote("NIFTY", "CE", { bidQty: 0 }),
+    { price: 25755, receivedAt: now }, now).available, false);
+  assert.equal(buildPosition(base, quote("NIFTY", "CE", { askPrice: 110, bidPrice: 100 }),
+    { price: 25755, receivedAt: now }, now).available, false);
+  const noLot = candidate("NIFTY"); noLot.optionAnalysis.contract.lotSize = 0;
+  assert.equal(buildPosition(noLot, quote("NIFTY"),
+    { price: 25755, receivedAt: now }, now).available, false);
+  assert.equal(buildPosition(base, quote("NIFTY"),
+    { price: 26000, receivedAt: now }, now).available, false);
+  assert.equal(buildPosition(base, quote("NIFTY"),
+    { price: 25755, receivedAt: now - 20000 }, now).transient, true);
+});
+
+test("candidate must have complete-candle risk plan within one-percent risk and at least 1.5R", () => {
+  const tooRisky = candidate("NIFTY");
+  tooRisky.optionAnalysis.underlyingPlan.riskPct = 1.01;
+  assert.equal(buildPosition(tooRisky, quote("NIFTY"),
+    { price: 25755, receivedAt: now }, now).available, false);
+  const poorReward = candidate("NIFTY");
+  poorReward.optionAnalysis.underlyingPlan.rewardRisk = 1.49;
+  assert.equal(buildPosition(poorReward, quote("NIFTY"),
+    { price: 25755, receivedAt: now }, now).available, false);
+});
+
+test("underlying early exit needs two consecutive completed five-minute reversal candles", () => {
+  const position = {
+    side: "BULLISH", underlyingEntry: 100, underlyingStopLoss: 90,
+    underlyingTarget: 115, adverseBars: 0,
+    entryTime: new Date(now - 60 * 60000).toISOString(),
+    lastUnderlyingCandleAt: new Date(now - 10 * 60000).toISOString()
+  };
+  const bars = Array.from({ length: 60 }, (_, i) => {
+    const close = 100 - i * 0.08;
+    return {
+      timestamp: new Date(now - (60 - i) * 5 * 60000).toISOString(),
+      open: close + 0.2, high: close + 0.5, low: close - 0.5, close
+    };
+  });
+  const row = { candles: bars };
+  const first = updateUnderlyingState(position, row, now);
+  assert.equal(first, false);
+  assert.equal(position.adverseBars, 1);
+  const close = 95.2;
+  const next = {
+    timestamp: new Date(now).toISOString(),
+    open: close + 0.2, high: close + 0.5, low: close - 0.5, close
+  };
+  row.candles = [...bars, next];
+  const second = updateUnderlyingState(position, row, now + 5 * 60000);
+  assert.equal(second, true);
+  assert.equal(position.adverseBars, 2);
+  assert.equal(position.pendingExitReason, "EARLY_EXIT");
+});
+
+
+test("delayed scanner refresh replays every unseen completed bar and cannot skip an earlier stop", () => {
+  const position = {
+    side: "BULLISH", underlyingEntry: 100, underlyingStopLoss: 90,
+    underlyingTarget: 115, adverseBars: 0,
+    entryTime: new Date(now - 60 * 60000).toISOString(),
+    lastUnderlyingCandleAt: new Date(now - 15 * 60000).toISOString()
+  };
+  const bars = Array.from({ length: 60 }, (_, i) => {
+    const close = 100 + i * 0.01;
+    return {
+      timestamp: new Date(now - (60 - i) * 5 * 60000).toISOString(),
+      open: close, high: close + 0.5, low: close - 0.5, close
+    };
+  });
+  const firstUnseen = bars.at(-2);
+  firstUnseen.low = 89;
+  const latest = bars.at(-1);
+  latest.open = 100; latest.high = 101; latest.low = 99; latest.close = 100.5;
+  const exited = updateUnderlyingState(position, { candles: bars }, now);
+  assert.equal(exited, true);
+  assert.equal(position.pendingExitReason, "UNDERLYING_STOP_LOSS");
+  assert.equal(position.lastUnderlyingCandleAt, firstUnseen.timestamp);
+});
+
+
+test("an in-flight premium quote cannot close a position after switching to Demo", async () => {
+  const fs = require("node:fs");
+  const vm = require("node:vm");
+  const source = fs.readFileSync(require.resolve("../multi-index-paper-trading.js"), "utf8");
+  const instrumentKey = "NSE_FO|NIFTY_CE";
+  const sessionDate = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit"
+  }).format(new Date());
+  const savedPosition = {
+    index: "NIFTY", side: "BULLISH", optionType: "CE", interval: 5,
+    instrumentKey, symbol: "NIFTY CE", expiry: "2026-12-24", lotSize: 50,
+    entryPremium: 100, targetPremium: 130, stopLossPremium: 80,
+    entryTime: new Date().toISOString(), sessionDate,
+    lastBid: 99, lastAsk: 100, lastLtp: 100, status: "PAPER MONITORING"
+  };
+  const store = new Map([[
+    "ai-trade-by-darshan-multi-index-paper-v1",
+    JSON.stringify({ positions: [savedPosition], history: [], lastEntryByIndex: {} })
+  ]]);
+  let resolveQuote;
+  let quoteRequestStarted = false;
+  const context = {
+    localStorage: {
+      getItem: key => store.get(key) || null,
+      setItem: (key, value) => store.set(key, value)
+    },
+    URLSearchParams,
+    setInterval: () => 1,
+    clearInterval: () => {},
+    AITradeGetExchangeMarketStatus: exchange => ({
+      exchange, open: true, receivedAt: Date.now()
+    }),
+    AITradeApiUrl: path => "https://worker.example/" + String(path).replace(/^\/+/, ""),
+    MarketMath: {
+      evaluateOptionPremiumExit: () => ({ action: "EXIT", reason: "STOP_LOSS" }),
+      calculateOptionLotPnl: () => ({ available: true, grossPnl: -1500 })
+    },
+    fetch: () => {
+      quoteRequestStarted = true;
+      return new Promise(resolve => { resolveQuote = resolve; });
+    }
+  };
+  vm.createContext(context);
+  vm.runInContext(source, context, { filename: "multi-index-paper-trading.js" });
+  const api = context.MultiIndexPaperTrading;
+  api.start();
+
+  for (let attempt = 0; attempt < 20 && !quoteRequestStarted; attempt++) {
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  assert.equal(quoteRequestStarted, true, "paper monitor should request a live option quote");
+
+  api.stop();
+  const timestamp = new Date().toISOString();
+  resolveQuote({
+    ok: true,
+    status: 200,
+    headers: { get: () => null },
+    json: async () => ({
+      ok: true, provider: "UPSTOX", receivedAt: timestamp,
+      quotes: {
+        [instrumentKey]: {
+          instrumentKey, index: "NIFTY", optionType: "CE",
+          expiry: "2026-12-24", lotSize: 50,
+          timestamp, lastPrice: 70, bidPrice: 70, askPrice: 71,
+          bidQty: 10, askQty: 10, volume: 1000, oi: 5000
+        }
+      }
+    })
+  });
+  for (let attempt = 0; attempt < 20; attempt++) {
+    await new Promise(resolve => setImmediate(resolve));
+  }
+
+  assert.equal(api.getHistory().length, 0, "stale pre-Demo quote must not create an exit");
+  assert.ok(api.getPosition("NIFTY"), "open position must remain saved");
+  assert.match(api.getPosition("NIFTY").status, /PAUSED/);
+});
+
+
+test("market-status lookup has no cross-scope lifecycle variable and quote responses recheck lifecycle", () => {
+  const fs = require("node:fs");
+  const source = fs.readFileSync(require.resolve("../multi-index-paper-trading.js"), "utf8");
+  const start = source.indexOf("async function getExchangeMarketStatus");
+  const end = source.indexOf("async function refreshQuotes", start);
+  const statusBody = source.slice(start, end);
+  assert.equal(statusBody.includes("requestLifecycle"), false);
+  const refreshStart = source.indexOf("async function refreshQuotes");
+  const refreshEnd = source.indexOf("function onScanProgress", refreshStart);
+  const refreshBody = source.slice(refreshStart, refreshEnd);
+  assert.ok(refreshBody.includes("if (!started || requestLifecycle !== lifecycleVersion) return;"));
+  const quoteFetchAt = refreshBody.indexOf("await root.fetch(endpoint, liveFetchOptions(15000))");
+  const quoteLifecycleGuardAt = refreshBody.indexOf(
+    "if (!started || requestLifecycle !== lifecycleVersion) return;", quoteFetchAt
+  );
+  assert.ok(quoteFetchAt >= 0 && quoteLifecycleGuardAt > quoteFetchAt);
+});
