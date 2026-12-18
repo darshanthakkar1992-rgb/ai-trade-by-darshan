@@ -1566,11 +1566,35 @@ export default {
           }, rateLimited ? 429 : 502,
           rateLimited ? { ...headers, "Retry-After": String(retryAfterSeconds) } : headers);
         }
+        const historicalCandles = Array.isArray(historicalData?.data?.candles) ? historicalData.data.candles : [];
+        const intradayCandles = Array.isArray(intradayData?.data?.candles) ? intradayData.data.candles : [];
         const candleMap = new Map();
-        for (const candle of [...(historicalData?.data?.candles || []), ...(intradayData?.data?.candles || [])]) {
+        for (const candle of [...historicalCandles, ...intradayCandles]) {
           if (Array.isArray(candle) && candle.length >= 6 && candle[0]) candleMap.set(String(candle[0]), candle);
         }
         const candles = Array.from(candleMap.values()).sort((a, b) => Date.parse(a[0]) - Date.parse(b[0]));
+        const fetchedAt = Date.now();
+        const sessionStart = Date.parse(today + "T09:15:00+05:30");
+        const sessionEnd = Date.parse(today + "T15:30:00+05:30");
+        const intervalMs = Number(interval) * 60000;
+        const completedTodayCount = candles.filter(candle => {
+          const time = Date.parse(candle[0]);
+          return Number.isFinite(time) && time >= sessionStart && time < sessionEnd &&
+            time + intervalMs <= fetchedAt;
+        }).length;
+        const latestCandleAt = rows => {
+          const times = rows.map(candle => Date.parse(candle?.[0])).filter(Number.isFinite);
+          return times.length ? new Date(Math.max(...times)).toISOString() : null;
+        };
+        const candleDiagnostics = {
+          historicalCount: historicalCandles.length,
+          intradayCount: intradayCandles.length,
+          mergedCount: candles.length,
+          completedTodayCount,
+          latestHistoricalAt: latestCandleAt(historicalCandles),
+          latestIntradayAt: latestCandleAt(intradayCandles),
+          latestMergedAt: latestCandleAt(candles)
+        };
         let previousTime = -Infinity;
         for (const candle of candles) {
           const time = Date.parse(candle[0]);
@@ -1583,7 +1607,8 @@ export default {
         }
         return json({ ok: true, provider: "UPSTOX", index: indexId, indexInstrumentKey: indexKey,
           instrumentKey: future.instrument_key, tradingSymbol: future.trading_symbol, expiry: future.expiry,
-          interval: Number(interval), receivedAt: new Date().toISOString(),
+          interval: Number(interval), receivedAt: new Date(fetchedAt).toISOString(),
+          candleDiagnostics,
           data: { status: "success", data: { candles } } }, 200, headers);
       } catch (error) {
         const rateLimited = upstreamRateLimitUntil > Date.now();
