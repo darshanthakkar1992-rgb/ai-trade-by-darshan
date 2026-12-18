@@ -78,6 +78,23 @@ const fourHour49 = globalThis.MultiIndexScanner.analyzeCandles(
 assert.equal(fourHour49.bias, "DATA NOT READY",
   "240m data must still be blocked below the 50-bar EMA warm-up");
 
+const beforeFirstHigherTimeframeClose = Date.parse("2026-12-18T10:35:00+05:30");
+const waiting120m = globalThis.MultiIndexScanner.analyzeCandles(
+  make240mCashCandles(59), 120, { now: beforeFirstHigherTimeframeClose }
+);
+assert.equal(waiting120m.bias, "WAITING FOR FIRST COMPLETED CANDLE");
+assert.match(waiting120m.reason, /FIRST_120M_CANDLE_COMPLETES_AT_/);
+const waiting240m = globalThis.MultiIndexScanner.analyzeCandles(
+  make240mCashCandles(59), 240, { now: beforeFirstHigherTimeframeClose }
+);
+assert.equal(waiting240m.bias, "WAITING FOR FIRST COMPLETED CANDLE");
+assert.match(waiting240m.reason, /FIRST_240M_CANDLE_COMPLETES_AT_/);
+const missing120mAfterClose = globalThis.MultiIndexScanner.analyzeCandles(
+  make240mCashCandles(59), 120, { now: Date.parse("2026-12-18T11:20:00+05:30") }
+);
+assert.equal(missing120mAfterClose.bias, "STALE DATA",
+  "once the first 120m candle should have completed, an absent fresh candle is stale");
+
 const fresh = globalThis.MultiIndexScanner.analyzeCandles(makeCandles(5), 5, { now: FIXED_NOW });
 assert.equal(fresh.bias, "BULLISH BIAS");
 assert.equal(fresh.count, 80);
@@ -128,6 +145,21 @@ const denseFuture = globalThis.MultiIndexScanner.evaluateFutureVwap(makeFutureBa
 assert.equal(denseFuture.status, "READY");
 assert.ok(denseFuture.positiveBars >= 17);
 assert.ok(denseFuture.futureClose > denseFuture.vwap);
+
+const originalRelativeVolumeFixture = relativeVolumeFixture;
+relativeVolumeFixture = {
+  available: true, volumeOK: false,
+  averageVolume: 1500, latestVolume: 1000, historicalSamples: 5
+};
+const belowAverageFuture = globalThis.MultiIndexScanner.evaluateFutureVwap(
+  makeFutureBars({ volumeEvery: 1 }), fixedNow
+);
+assert.equal(belowAverageFuture.status, "FUTURES VOLUME BELOW AVERAGE");
+assert.match(
+  globalThis.MultiIndexScanner.formatFutureQualityStatus(belowAverageFuture),
+  /LAST 5M VOL 1,000 VS AVG 1,500/
+);
+relativeVolumeFixture = originalRelativeVolumeFixture;
 
 const sparseFuture = globalThis.MultiIndexScanner.evaluateFutureVwap(makeFutureBars({ volumeEvery: 3 }), fixedNow);
 assert.equal(sparseFuture.status, "FUTURES VOLUME NOT READY");
