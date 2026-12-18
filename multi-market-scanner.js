@@ -349,7 +349,7 @@
     const isExpiryDay = Number.isFinite(expiryTime) && expiryTime > 0 &&
       dateFormatter.format(new Date(expiryTime)) === today;
     const suppliedSessionEndMinute = Number(options.sessionEndMinute);
-    const sessionEndMinute = [930, 945].includes(suppliedSessionEndMinute)
+    const sessionEndMinute = [930, 940, 945].includes(suppliedSessionEndMinute)
       ? suppliedSessionEndMinute : (isExpiryDay ? 930 : 945);
     const sessionEndHour = String(Math.floor(sessionEndMinute / 60)).padStart(2, "0");
     const sessionEndClockMinute = String(sessionEndMinute % 60).padStart(2, "0");
@@ -364,7 +364,7 @@
       return { time, open, high, low, close, volume };
     }).filter(bar =>
       Number.isFinite(bar.time) && bar.time >= sessionStart && bar.time < sessionEnd &&
-      bar.time + 5 * 60000 <= now &&
+      bar.time + 5 * 60000 <= sessionEnd && bar.time + 5 * 60000 <= now &&
       [bar.open, bar.high, bar.low, bar.close].every(value => Number.isFinite(value) && value > 0) &&
       bar.high >= Math.max(bar.open, bar.close) &&
       bar.low <= Math.min(bar.open, bar.close) &&
