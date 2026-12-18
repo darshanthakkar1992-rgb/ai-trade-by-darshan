@@ -529,7 +529,7 @@
         const volume = Number(row?.volume);
         const value = Number.isFinite(volume) ? Math.round(volume).toLocaleString("en-IN") : "?";
         const source = includeSource && row?.source
-          ? (row.source === "INTRADAY" ? "/I" : row.source === "HISTORICAL" ? "/H" : "/?");
+          ? (row.source === "INTRADAY" ? "/I" : row.source === "HISTORICAL" ? "/H" : "/?")
           : "";
         return formatTime(row?.timestamp) + "=" + value + source;
       }).join(",");
