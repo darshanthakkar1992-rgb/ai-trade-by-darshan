@@ -34,6 +34,7 @@ function quote(index, type = "CE", overrides = {}) {
     timestamp: new Date(now).toISOString(),
     lastPrice: 100, bidPrice: 99, askPrice: 100,
     bidQty: 50, askQty: 60, volume: 5000, oi: 100000,
+    optionType: type, expiry: "2026-12-24", lotSize: 65,
     ...overrides
   };
 }
