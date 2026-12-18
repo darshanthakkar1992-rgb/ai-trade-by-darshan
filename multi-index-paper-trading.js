@@ -16,6 +16,7 @@
   let started = false;
   let timer = null;
   let quoteInFlight = false;
+  let nextQuoteAttemptAt = 0;
   let lastStatus = "WAIT • NO ACTIVE PAPER POSITIONS";
   let lastQuoteAt = null;
 
@@ -435,6 +436,11 @@
         lastStatus = index + " ENTRY EXPIRED • FRESH CONTRACT QUOTE NOT RECEIVED";
       }
     }
+    if (now < nextQuoteAttemptAt) {
+      lastStatus = "UPSTOX RATE LIMIT • PAPER QUOTES PAUSED";
+      render();
+      return;
+    }
     const active = Object.values(state.positions);
     const queued = [...pending.values()];
     const requiredIndexes = [...new Set([
@@ -484,8 +490,14 @@
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || payload?.ok !== true || payload.provider !== "UPSTOX" ||
           !payload.quotes || typeof payload.quotes !== "object") {
+        if (response.status === 429 || payload?.error === "UPSTOX_RATE_LIMITED") {
+          const retryAfter = Number(payload?.retryAfterSeconds) ||
+            Number(response.headers.get("Retry-After")) || 30;
+          nextQuoteAttemptAt = Date.now() + Math.max(5, Math.min(300, retryAfter)) * 1000;
+        }
         throw new Error(payload?.error || "LIVE_OPTION_QUOTE_UNAVAILABLE");
       }
+      nextQuoteAttemptAt = 0;
       const now = Date.now();
       lastQuoteAt = payload.receivedAt || new Date(now).toISOString();
       const quoteMap = payload.quotes;
