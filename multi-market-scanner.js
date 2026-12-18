@@ -385,7 +385,7 @@
     }
     const latest = completed[completed.length - 1];
     const positive = completed.filter(bar => bar.volume > 0);
-    if (now - latest.time > 10 * 60000 || latest.time > now + 30000) {
+    if (now - (latest.time + 5 * 60000) > 10 * 60000 || latest.time > now + 30000) {
       return {
         status: "FUTURES DATA STALE",
         reason: "LATEST_COMPLETED_FUTURES_CANDLE_STALE",
