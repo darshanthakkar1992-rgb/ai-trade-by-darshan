@@ -714,6 +714,8 @@ function updateLiveAnalysis() {
       closed ? "WAIT • MARKET CLOSED" : statusKnown ? "WAIT • SIGNAL ENGINE NIFTY 5-MIN ONLY" : "WAIT • STATUS UNKNOWN", "#ffb52e");
     return;
   }
+  // The legacy single-chart signal path only accepts NIFTY 5-minute candles.
+  // The six-index paper scanner is handled independently above.
   const now = Date.now();
   const activeBucket = currentFiveMinuteBucket(new Date()).getTime();
   const completedCandles = candles.filter(c =>
