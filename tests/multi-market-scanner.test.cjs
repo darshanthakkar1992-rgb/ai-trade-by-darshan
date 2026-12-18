@@ -378,7 +378,7 @@ test("live scanner schedules the next full scan after the current scan completes
   assert.ok(refreshStart >= 0 && refreshEnd > refreshStart);
   const refreshBody = scannerSource.slice(refreshStart, refreshEnd);
   assert.match(refreshBody, /if \(running\) return;/);
-  assert.match(refreshBody, /scheduleLiveRefresh\(generation/);
+  assert.match(refreshBody, /scheduleLiveRefresh\(activeGeneration/);
   assert.match(refreshBody, /rateLimitCooldownUntil - Date\.now\(\)/);
   const schedulerStart = scannerSource.indexOf("function scheduleLiveRefresh(");
   assert.ok(schedulerStart >= 0);
