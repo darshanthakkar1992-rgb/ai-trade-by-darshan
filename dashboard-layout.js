@@ -491,10 +491,7 @@
     const liveQuoteCount = cards.filter(item => Number.isFinite(item.price)).length;
     const tag = byId("dashboardPreviewTag");
     const isDemo = liveStatus.includes("DEMO") || (byId("headerMode")?.textContent || "").toUpperCase().includes("DEMO");
-    if (tag) tag.textContent = isDemo ? "DEMO PREVIEW" :
-      scannerMode === "historical" ? "HISTORICAL DATA • NO LIVE SIGNALS" :
-      scannerMode === "live" && liveQuoteCount === INDEXES.length ? "LIVE DATA • READ ONLY" :
-      scannerMode === "live" ? "LIVE DATA • SOME FEEDS WAITING" : "LIVE DATA NOT CONNECTED";
+    if (tag) tag.textContent = "READ-ONLY • NO BROKER ORDERS";
     syncSettingsDialog();
   }
 
