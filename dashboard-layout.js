@@ -278,8 +278,10 @@
     const fiveMinute = rows.find(row => Number(row.interval) === 5) || null;
     const priceNode = byId(COVERAGE[index]);
     const quotePrice = Number(String(priceNode?.textContent || "").replace(/,/g, ""));
-    const price = isPositive(quotePrice) ? quotePrice : Number(fiveMinute?.close);
-    const candles = Array.isArray(fiveMinute?.candles) ? fiveMinute.candles : [];
+    const candleStatusUsable = ["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(String(fiveMinute?.status || ""));
+    const price = isPositive(quotePrice) ? quotePrice :
+      candleStatusUsable ? Number(fiveMinute?.close) : NaN;
+    const candles = candleStatusUsable && Array.isArray(fiveMinute?.candles) ? fiveMinute.candles : [];
     const change = sessionChange(price, candles);
     const rawTrend = String(fiveMinute?.status || "");
     const trend = rawTrend.includes("BULLISH") ? "BULLISH" :
