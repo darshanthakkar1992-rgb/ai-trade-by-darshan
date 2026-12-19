@@ -276,8 +276,10 @@
     state.history.push({
       index: position.index, side: position.side, optionType: position.optionType,
       symbol: position.symbol, strikePrice: position.strikePrice, expiry: position.expiry,
-      lotSize: position.lotSize, entryPremium: position.entryPremium,
-      exitPremium, points, grossPnl: pnl?.available ? pnl.grossPnl : null,
+      lotSize: position.lotSize, interval: position.interval,
+      entryPremium: position.entryPremium, targetPremium: position.targetPremium,
+      stopLossPremium: position.stopLossPremium, exitPremium, points,
+      grossPnl: pnl?.available ? pnl.grossPnl : null,
       reason, entryTime: position.entryTime, exitTime: new Date(now).toISOString()
     });
     state.history = state.history.slice(-500);
