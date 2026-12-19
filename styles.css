@@ -795,3 +795,112 @@ body.ui-dark .dashboard-settings-theme button.active{background:#183b5d;border-c
   .dashboard-settings-heading h2{font-size:18px}
   .dashboard-settings-section p{font-size:10px}
 }
+
+
+/* LIVE SIGNALS — clean CE/PE signal cards */
+.dashboard-live-signal-status {
+  margin: 6px 0 14px;
+  min-height: 26px;
+  color: #c3d2e3;
+  font-size: 15px;
+  font-weight: 850;
+  letter-spacing: .04em;
+}
+.dashboard-live-signal-status:empty { display: none; }
+.dashboard-live-signal-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.dashboard-live-signal-card {
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid #33516e;
+  border-radius: 18px;
+  background: linear-gradient(145deg, #11243a, #0b1729);
+  box-shadow: 0 8px 24px #00000018;
+}
+.dashboard-live-signal-card.is-ce { border-color: #159d67; }
+.dashboard-live-signal-card.is-pe { border-color: #d94b61; }
+.dashboard-live-signal-card.is-exit { border-color: #c58a2b; }
+.dashboard-live-signal-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.dashboard-live-signal-title {
+  font-size: clamp(21px, 2.4vw, 29px);
+  line-height: 1.15;
+  font-weight: 950;
+  color: #20d889;
+}
+.dashboard-live-signal-card.is-pe .dashboard-live-signal-title { color: #ff6879; }
+.dashboard-live-signal-card.is-exit .dashboard-live-signal-title { color: #ffc46b; }
+.dashboard-live-signal-type {
+  flex: none;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: #213b56;
+  color: #e2edf8;
+  font-size: 11px;
+  line-height: 1.2;
+  font-weight: 850;
+  letter-spacing: .04em;
+}
+.dashboard-live-signal-contract {
+  margin: 0 0 14px;
+  color: #d4e1ef;
+  font-size: 15px;
+  font-weight: 800;
+}
+.dashboard-live-signal-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+.dashboard-live-signal-field {
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: #1a2d43;
+}
+.dashboard-live-signal-field small {
+  display: block;
+  margin-bottom: 5px;
+  color: #9eb3cb;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .06em;
+}
+.dashboard-live-signal-field strong {
+  display: block;
+  overflow-wrap: anywhere;
+  color: #f2f7fc;
+  font-size: clamp(15px, 1.8vw, 19px);
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+.dashboard-signal-compatibility[hidden] { display: none !important; }
+body.ui-light .dashboard-live-signal-status { color: #52657d; }
+body.ui-light .dashboard-live-signal-card {
+  border-color: #d7e1ed;
+  background: #ffffff;
+  box-shadow: 0 8px 24px #173d6410;
+}
+body.ui-light .dashboard-live-signal-card.is-ce { border-color: #20a66e; }
+body.ui-light .dashboard-live-signal-card.is-pe { border-color: #e34a61; }
+body.ui-light .dashboard-live-signal-card.is-exit { border-color: #c58a2b; }
+body.ui-light .dashboard-live-signal-title { color: #087b4c; }
+body.ui-light .dashboard-live-signal-card.is-pe .dashboard-live-signal-title { color: #bd2940; }
+body.ui-light .dashboard-live-signal-card.is-exit .dashboard-live-signal-title { color: #94610b; }
+body.ui-light .dashboard-live-signal-type { background: #edf3fa; color: #43566e; }
+body.ui-light .dashboard-live-signal-contract { color: #263a53; }
+body.ui-light .dashboard-live-signal-field { background: #f2f6fb; }
+body.ui-light .dashboard-live-signal-field small { color: #697b91; }
+body.ui-light .dashboard-live-signal-field strong { color: #172a43; }
+@media (max-width: 700px) {
+  .dashboard-live-signal-grid { grid-template-columns: 1fr; gap: 11px; }
+  .dashboard-live-signal-card { padding: 15px; border-radius: 15px; }
+}
