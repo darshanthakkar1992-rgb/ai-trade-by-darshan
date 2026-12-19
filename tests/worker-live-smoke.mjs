@@ -32,9 +32,20 @@ async function main() {
     throw new Error("Private owner login page was not served correctly");
   }
 
-  for (const path of ["/index.html", "/script.js", "/styles.css"]) {
+  const directIndex = await fetch(BASE + "/index.html", {
+    headers: { Accept: "text/html" },
+    signal: AbortSignal.timeout(30000),
+    cache: "no-store"
+  });
+  const directIndexHtml = await directIndex.text();
+  if (directIndex.status !== 200 || !directIndexHtml.includes("Owner password") ||
+      !directIndexHtml.includes("api/auth/login")) {
+    throw new Error("Direct index.html request did not return the protected login page");
+  }
+
+  for (const path of ["/script.js", "/styles.css"]) {
     const assetProbe = await fetch(BASE + path, {
-      headers: { Accept: path.endsWith(".html") ? "text/html" : "*/*" },
+      headers: { Accept: "*/*" },
       redirect: "manual",
       signal: AbortSignal.timeout(30000),
       cache: "no-store"
