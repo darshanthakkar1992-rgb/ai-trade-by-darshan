@@ -204,6 +204,8 @@
     themeButton.textContent = dark ? "☀" : "☾";
     themeButton.title = dark ? "Switch to light mode" : "Switch to dark mode";
     themeButton.setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode");
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) themeMeta.content = dark ? "#080e1c" : "#f2f6fc";
     try { localStorage.setItem(THEME_KEY, dark ? "dark" : "light"); } catch (_) {}
   }
   let savedTheme = "light";
