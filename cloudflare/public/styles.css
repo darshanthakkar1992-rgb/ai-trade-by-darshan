@@ -904,3 +904,58 @@ body.ui-light .dashboard-live-signal-field strong { color: #172a43; }
   .dashboard-live-signal-grid { grid-template-columns: 1fr; gap: 11px; }
   .dashboard-live-signal-card { padding: 15px; border-radius: 15px; }
 }
+
+
+/* Final Dashboard refinements: previous-session levels, historic close labelling and compact status. */
+.dashboard-index-ident .dashboard-index-price-label{
+  color:var(--dashboard-muted);font-size:8px;font-weight:800;letter-spacing:.45px;line-height:1.1;
+}
+.dashboard-index-ident .dashboard-index-price-value{
+  color:var(--dashboard-text);font-size:17px;font-weight:950;font-variant-numeric:tabular-nums;white-space:nowrap;
+}
+.dashboard-previous-levels{
+  margin-top:13px;padding:13px 15px;background:var(--dashboard-card);
+  border:1px solid var(--dashboard-line);border-radius:13px;box-shadow:0 3px 12px #193d600c;
+}
+.dashboard-previous-levels-grid{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;
+}
+.dashboard-level-card{
+  min-width:0;padding:11px;background:#f6f9fd;border:1px solid #e5edf5;border-radius:10px;
+}
+.dashboard-level-card-heading{display:flex;align-items:center;justify-content:space-between;gap:7px;margin-bottom:9px}
+.dashboard-level-card-heading strong{color:var(--dashboard-text);font-size:12px;font-weight:950}
+.dashboard-level-card-heading small{color:var(--dashboard-muted);font-size:9px;font-weight:750;text-align:right}
+.dashboard-level-values{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.dashboard-level-value{min-width:0;padding:8px 7px;border-radius:8px;background:#fff;border:1px solid #e8eef5}
+.dashboard-level-value small{display:block;font-size:9px;font-weight:900;letter-spacing:.4px}
+.dashboard-level-value strong{display:block;margin-top:4px;font-size:14px;font-weight:950;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.dashboard-level-value.pdh small,.dashboard-level-value.pdh strong{color:#108454}
+.dashboard-level-value.pdl small,.dashboard-level-value.pdl strong{color:#c13a50}
+.dashboard-data-panel{padding:10px 13px}
+.dashboard-data-heading p{font-size:10px}
+body.ui-dark .dashboard-previous-levels{background:#10233a;border-color:#294563;box-shadow:none}
+body.ui-dark .dashboard-level-card{background:#172d47;border-color:#294563}
+body.ui-dark .dashboard-level-card-heading strong,
+body.ui-dark .dashboard-index-ident .dashboard-index-price-value{color:#edf5ff}
+body.ui-dark .dashboard-level-value{background:#10233a;border-color:#294563}
+body.ui-dark .dashboard-index-ident .dashboard-index-price-label{color:#a2b6ce}
+@media(max-width:850px){
+  .dashboard-previous-levels-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:620px){
+  .dashboard-index-ident .dashboard-index-price-value{font-size:14px}
+  .dashboard-previous-levels{padding:10px}
+  .dashboard-previous-levels-grid{gap:7px}
+  .dashboard-level-card{padding:9px}
+  .dashboard-level-card-heading strong{font-size:11px}
+  .dashboard-level-value strong{font-size:12px}
+}
+@media(max-width:360px){
+  .dashboard-previous-levels-grid{grid-template-columns:1fr}
+}
+
+/* Server, session and feed diagnostics stay inside the collapsed Advanced panel. */
+#dashboardRawFeedMount #darshanServerPanel,
+#dashboardRawFeedMount .demo-status-strip{display:block!important}
+#dashboardRawFeedMount .demo-status-strip{display:grid!important}
