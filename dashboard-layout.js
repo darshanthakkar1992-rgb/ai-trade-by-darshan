@@ -117,7 +117,11 @@
     '<section class="dashboard-view" id="view-dashboard" data-view-panel="dashboard">' +
       '<div class="dashboard-section-head"><div><h2>Market Overview</h2><p>Six indices • Read-only market signals</p></div><span class="dashboard-preview-tag" id="dashboardPreviewTag">LIVE DATA • READ ONLY</span></div>' +
       '<div class="dashboard-index-list" id="dashboardIndexCards"></div>' +
-      '<section class="dashboard-accuracy-panel">' +
+      '<section class="dashboard-previous-levels">' +
+        '<div class="dashboard-subheading"><h3>Previous Day High / Low</h3><span>Verified Upstox 5-minute candles</span></div>' +
+        '<div class="dashboard-previous-levels-grid" id="dashboardPreviousDayLevels"></div>' +
+      '</section>' +
+      '<section class="dashboard-accuracy-panel">'
         '<div class="dashboard-subheading"><h3>Signal Accuracy</h3><span>Closed paper trades only</span></div>' +
         '<div class="dashboard-accuracy-grid">' +
           '<div><small>Profit %</small><strong id="dashboardProfitPct">--</strong></div>' +
@@ -126,16 +130,14 @@
         '</div>' +
       '</section>' +
       '<section class="dashboard-data-panel">' +
-        '<div class="dashboard-data-heading"><div><strong id="dashboardDataSource">DATA SOURCE: UPSTOX</strong><p id="dashboardDataDetail">Signal Only • Live Validation Pending</p></div><span class="dashboard-demo-pill" id="dashboardModePill">DEMO MODE</span></div>' +
-        '<div class="dashboard-status-row" id="dashboardStatusSummary">Checking server and data status…</div>' +
-        '<div id="dashboardServerMount"></div><div id="dashboardLegacyStatusMount"></div>' +
+        '<div class="dashboard-data-heading"><div><strong id="dashboardDataSource">UPSTOX DATA • READ-ONLY</strong><p id="dashboardDataDetail">Market data display only • No broker orders</p></div><span class="dashboard-demo-pill" id="dashboardModePill">SIGNAL ONLY</span></div>' +
       '</section>' +
     '</section>' +
     '<section class="dashboard-view" id="view-signals" data-view-panel="signals" hidden>' +
       '<div class="dashboard-section-head"><div><h2>Live Signals</h2><p>Validated signals only • No broker orders</p></div><span class="dashboard-preview-tag">SIGNAL ONLY</span></div>' +
       '<div id="dashboardSignalStatus" class="dashboard-live-signal-status" role="status" aria-live="polite">WAIT</div>' +
       '<div id="dashboardSignalCards" class="dashboard-live-signal-grid" aria-live="polite"></div>' +
-      '<section id="dashboardSignalCompatibility" class="dashboard-signal-compatibility" hidden aria-hidden="true">' +
+      '<section id="dashboardSignalCompatibility" class="dashboard-signal-compatibility" aria-hidden="false">' +
         '<div id="dashboardModeMount"></div><div id="dashboardInstallMount"></div><div id="dashboardChartMount"></div>' +
         '<div id="dashboardOptionMount"></div><div id="dashboardOverviewMount"></div>' +
         '<details class="dashboard-advanced"><summary>Advanced feed and scanner diagnostics</summary><div id="dashboardDiagnosticsMount"></div></details>' +
@@ -171,8 +173,6 @@
     return node;
   };
 
-  move("#darshanServerPanel", "dashboardServerMount");
-  move(".demo-status-strip", "dashboardLegacyStatusMount");
   move(".mode-panel", "dashboardModeMount");
   const installButton = byId("installBtn");
   move(installButton?.closest("section") || installButton, "dashboardInstallMount");
@@ -200,6 +200,8 @@
   demoDetails.innerHTML = '<summary>Demo test controls</summary><div id="dashboardDemoControlsMount"></div>';
   diagnostics.append(diagnosticsDetails, scannerDetails, demoDetails);
   byId("dashboardDiagnosticsMount").appendChild(diagnostics);
+  move("#darshanServerPanel", "dashboardRawFeedMount");
+  move(".demo-status-strip", "dashboardRawFeedMount");
   move("#feedDiagnostics", "dashboardRawFeedMount");
   move("#indexBoard", "dashboardRawFeedMount");
   move("#multiIndexScannerPanel", "dashboardScannerMount");
@@ -412,10 +414,23 @@
     const freshFiveMinute = !!fiveMinute &&
       ["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(String(fiveMinute.status || "")) &&
       scannerRowIsFresh(fiveMinute, now);
-    const price = scannerMode === "live" ? freshIndexQuote(index, now) : null;
-    const candles = freshFiveMinute && Array.isArray(fiveMinute?.candles) ? fiveMinute.candles : [];
-    const change = price != null && freshFiveMinute ? sessionChange(price, candles) : null;
-    const rawTrend = freshFiveMinute ? String(fiveMinute.status || "") : "";
+    const verifiedCandles = Array.isArray(fiveMinute?.candles) ? fiveMinute.candles : [];
+    const orderedCandles = [...verifiedCandles]
+      .filter(bar => Number.isFinite(Date.parse(bar?.timestamp || "")) &&
+        Number.isFinite(Number(bar?.close)) && Number(bar.close) > 0)
+      .sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
+    const latestHistoricalClose = orderedCandles.length
+      ? Number(orderedCandles[orderedCandles.length - 1].close) : null;
+    const livePrice = scannerMode === "live" ? freshIndexQuote(index, now) : null;
+    const price = livePrice != null ? livePrice :
+      scannerMode === "historical" && Number.isFinite(latestHistoricalClose) ? latestHistoricalClose : null;
+    const priceLabel = livePrice != null ? "LIVE PRICE" :
+      price != null ? "LAST CLOSE" : "PRICE";
+    const candles = freshFiveMinute || scannerMode === "historical" ? verifiedCandles : [];
+    const change = price != null && candles.length ? sessionChange(price, candles) : null;
+    const historicalBiasReady = scannerMode === "historical" && verifiedCandles.length >= 60 &&
+      ["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(String(fiveMinute?.status || ""));
+    const rawTrend = freshFiveMinute || historicalBiasReady ? String(fiveMinute.status || "") : "";
     const trend = rawTrend.includes("BULLISH") ? "BULLISH" :
       rawTrend.includes("BEARISH") ? "BEARISH" :
       rawTrend.includes("SIDEWAYS") ? "SIDEWAYS" : "WAIT";
@@ -427,7 +442,7 @@
     const signal = liveCandidate?.signalStatus || "WAIT";
     const state = scannerMode === "historical" ? "HISTORICAL" :
       scannerMode === "live" && price != null && freshFiveMinute ? "LIVE SCAN" : "WAITING";
-    return { index, price, change, trend, candles, signal, state, interval: liveCandidate?.interval || 5 };
+    return { index, price, priceLabel, change, trend, candles, signal, state, interval: liveCandidate?.interval || 5 };
   }
 
   function renderDashboardCards() {
@@ -445,8 +460,7 @@
       article.dataset.index = item.index;
       article.setAttribute("aria-label", "View live signals for " + item.index);
       const pctText = Number.isFinite(item.change)
-        ? (item.change > 0 ? "+" : "") + item.change.toFixed(2) + "%"
-        : item.state === "HISTORICAL" ? "HISTORICAL" : "--";
+        ? (item.change > 0 ? "+" : "") + item.change.toFixed(2) + "%" : "--";
       const tone = Number.isFinite(item.change) ? item.change >= 0 ? "positive" : "negative" :
         item.trend === "BEARISH" ? "negative" : item.trend === "BULLISH" ? "positive" : "neutral";
       const signalClass = item.signal === "BUY CE" ? "signal-ce" :
@@ -455,16 +469,21 @@
         item.trend === "BEARISH" ? "BEARISH" :
         item.trend === "SIDEWAYS" ? "SIDEWAYS" : "WAIT";
       article.innerHTML =
-        '<span class="dashboard-index-ident"><strong>' + item.index + '</strong><small>' + money(item.price) + '</small></span>' +
+        '<span class="dashboard-index-ident"><strong>' + item.index + '</strong><small class="dashboard-index-price-label">' + item.priceLabel + '</small><span class="dashboard-index-price-value">' + money(item.price) + '</span></span>' +
         '<span class="dashboard-index-change ' + tone + '">' +
           (Number.isFinite(item.change) && item.change >= 0 ? "▲ " : Number.isFinite(item.change) ? "▼ " : "") + pctText + '</span>' +
         '<span class="dashboard-index-spark">' + makeSparkline(item.candles, tone) + '</span>' +
         '<span class="dashboard-index-trend">' + trendText + '</span>' +
         '<span class="dashboard-index-signal ' + signalClass + '">' + item.signal + '</span>' +
-        '<span class="dashboard-index-open">VIEW SIGNAL ›</span>';
+        '<span class="dashboard-index-open">OPEN CHART ›</span>';
       article.addEventListener("click", () => {
+        const selector = byId("indexSelect");
+        if (selector) {
+          selector.value = item.index;
+          selector.dispatchEvent(new Event("change", { bubbles: true }));
+        }
         activateView("signals");
-        byId("view-signals")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        byId("dashboardChartMount")?.scrollIntoView({ behavior: "smooth", block: "start" });
       });
       host.appendChild(article);
     }
@@ -477,6 +496,51 @@
       scannerMode === "live" && liveQuoteCount === INDEXES.length ? "LIVE DATA • READ ONLY" :
       scannerMode === "live" ? "LIVE DATA • SOME FEEDS WAITING" : "LIVE DATA NOT CONNECTED";
     syncSettingsDialog();
+  }
+
+  function renderPreviousDayLevels() {
+    const host = byId("dashboardPreviousDayLevels");
+    if (!host) return;
+    const rows = getScannerRows();
+    host.replaceChildren();
+
+    for (const index of INDEXES) {
+      const row = rows.find(item => item?.index === index && Number(item.interval) === 5);
+      const levels = window.DashboardMarketLevels?.calculatePreviousSessionLevels?.(
+        Array.isArray(row?.candles) ? row.candles : [], Date.now(), 5, 60
+      ) || null;
+      const card = document.createElement("article");
+      card.className = "dashboard-level-card";
+
+      const heading = document.createElement("div");
+      heading.className = "dashboard-level-card-heading";
+      const name = document.createElement("strong");
+      name.textContent = index;
+      const date = document.createElement("small");
+      if (levels?.date) {
+        const parsed = new Date(levels.date + "T12:00:00+05:30");
+        date.textContent = new Intl.DateTimeFormat("en-IN", {
+          day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata"
+        }).format(parsed);
+      } else {
+        date.textContent = "DATA NOT READY";
+      }
+      heading.append(name, date);
+
+      const values = document.createElement("div");
+      values.className = "dashboard-level-values";
+      const high = document.createElement("div");
+      high.className = "dashboard-level-value pdh";
+      high.innerHTML = '<small>PDH</small><strong></strong>';
+      high.querySelector("strong").textContent = levels ? money(levels.high) : "--";
+      const low = document.createElement("div");
+      low.className = "dashboard-level-value pdl";
+      low.innerHTML = '<small>PDL</small><strong></strong>';
+      low.querySelector("strong").textContent = levels ? money(levels.low) : "--";
+      values.append(high, low);
+      card.append(heading, values);
+      host.appendChild(card);
+    }
   }
 
   function renderAccuracy() {
@@ -672,17 +736,9 @@
   }
 
   function renderDashboardStatus() {
-    const source = (byId("dataSourceStatus")?.textContent || "").trim();
-    const chart = (byId("chartStatus")?.textContent || "").trim();
-    const scenario = (byId("scenarioStatus")?.textContent || "").trim();
-    const status = (byId("darshanServerStatus")?.textContent || "").trim();
-    const mode = (byId("headerMode")?.textContent || "").trim();
-    byId("dashboardDataSource").textContent = "DATA SOURCE: " + (source || "UPSTOX");
-    byId("dashboardDataDetail").textContent =
-      (byId("modeStatus")?.textContent || "Signal Only • Live Validation Pending").trim();
-    byId("dashboardModePill").textContent = mode || "DEMO MODE";
-    const details = [chart, scenario, status].filter(Boolean);
-    byId("dashboardStatusSummary").textContent = details.join(" • ") || "Signal Only • Live Validation Pending";
+    byId("dashboardDataSource").textContent = "UPSTOX DATA • READ-ONLY";
+    byId("dashboardDataDetail").textContent = "Market data display only • No broker orders";
+    byId("dashboardModePill").textContent = "SIGNAL ONLY";
   }
 
   function formatSignedRupees(value) {
@@ -711,6 +767,7 @@
 
   function refresh() {
     renderDashboardCards();
+    renderPreviousDayLevels();
     renderLiveSignalCards();
     renderAccuracy();
     renderDashboardStatus();
