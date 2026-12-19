@@ -133,9 +133,13 @@
     '</section>' +
     '<section class="dashboard-view" id="view-signals" data-view-panel="signals" hidden>' +
       '<div class="dashboard-section-head"><div><h2>Live Signals</h2><p>Validated signals only • No broker orders</p></div><span class="dashboard-preview-tag">SIGNAL ONLY</span></div>' +
-      '<div id="dashboardModeMount"></div><div id="dashboardInstallMount"></div><div id="dashboardChartMount"></div>' +
-      '<div id="dashboardSignalMount"></div><div id="dashboardOptionMount"></div><div id="dashboardOverviewMount"></div>' +
-      '<details class="dashboard-advanced"><summary>Advanced feed and scanner diagnostics</summary><div id="dashboardDiagnosticsMount"></div></details>' +
+      '<div id="dashboardSignalStatus" class="dashboard-live-signal-status" role="status" aria-live="polite">WAIT</div>' +
+      '<div id="dashboardSignalCards" class="dashboard-live-signal-grid" aria-live="polite"></div>' +
+      '<section id="dashboardSignalCompatibility" class="dashboard-signal-compatibility" hidden aria-hidden="true">' +
+        '<div id="dashboardModeMount"></div><div id="dashboardInstallMount"></div><div id="dashboardChartMount"></div>' +
+        '<div id="dashboardOptionMount"></div><div id="dashboardOverviewMount"></div>' +
+        '<details class="dashboard-advanced"><summary>Advanced feed and scanner diagnostics</summary><div id="dashboardDiagnosticsMount"></div></details>' +
+      '</section>' +
     '</section>' +
     '<section class="dashboard-view" id="view-orders" data-view-panel="orders" hidden>' +
       '<div class="dashboard-section-head"><div><h2>Paper Trading Orders</h2><p>Virtual positions only • No real money or broker orders</p></div><span class="dashboard-preview-tag dashboard-paper-tag">PAPER ONLY</span></div>' +
@@ -174,7 +178,8 @@
   move(installButton?.closest("section") || installButton, "dashboardInstallMount");
   move(".top-grid", "dashboardChartMount");
   move(".chart-panel", "dashboardChartMount");
-  move(".signal-row", "dashboardSignalMount");
+  const legacySignalPanel = document.querySelector(".signal-row")?.closest(".panel");
+  move(legacySignalPanel || ".signal-row", "dashboardSignalCompatibility");
   move("#optionChainPanel", "dashboardOptionMount");
   move("#indicatorLearningPanel", "dashboardOptionMount");
   move(".overview", "dashboardOverviewMount");
@@ -438,7 +443,7 @@
       article.type = "button";
       article.className = "dashboard-index-row";
       article.dataset.index = item.index;
-      article.setAttribute("aria-label", "Open " + item.index + " chart and details");
+      article.setAttribute("aria-label", "View live signals for " + item.index);
       const pctText = Number.isFinite(item.change)
         ? (item.change > 0 ? "+" : "") + item.change.toFixed(2) + "%"
         : item.state === "HISTORICAL" ? "HISTORICAL" : "--";
@@ -456,16 +461,10 @@
         '<span class="dashboard-index-spark">' + makeSparkline(item.candles, tone) + '</span>' +
         '<span class="dashboard-index-trend">' + trendText + '</span>' +
         '<span class="dashboard-index-signal ' + signalClass + '">' + item.signal + '</span>' +
-        '<span class="dashboard-index-open">OPEN CHART ›</span>';
+        '<span class="dashboard-index-open">VIEW SIGNAL ›</span>';
       article.addEventListener("click", () => {
         activateView("signals");
-        const selector = byId("indexSelect");
-        if (selector && selector.value !== item.index) {
-          selector.value = item.index;
-          selector.dispatchEvent(new Event("change", { bubbles: true }));
-        }
-        const chartPanel = byId("chart")?.closest(".chart-panel");
-        chartPanel?.scrollIntoView({ behavior: "smooth", block: "start" });
+        byId("view-signals")?.scrollIntoView({ behavior: "smooth", block: "start" });
       });
       host.appendChild(article);
     }
@@ -495,6 +494,181 @@
     const decided = wins.length + losses.length;
     byId("dashboardAccuracyPct").textContent = decided
       ? (wins.length / decided * 100).toFixed(1) + "%" : "--";
+  }
+
+
+  function tradeTypeForInterval(interval) {
+    const minutes = Number(interval);
+    if (!Number.isFinite(minutes) || minutes <= 0) return null;
+    // Trade type follows the signal timeframe: <=15m intraday, 30-60m short-term,
+    // and 120m+ longer-horizon context. It is a label, not a guaranteed holding period.
+    if (minutes <= 15) return "INTRADAY";
+    if (minutes <= 60) return "SHORT TERM";
+    return "LONG TERM";
+  }
+
+  function formatSignalExpiry(value) {
+    const stamp = Date.parse(String(value || "") + (String(value || "").length === 10 ? "T00:00:00Z" : ""));
+    if (!Number.isFinite(stamp)) return "--";
+    return new Intl.DateTimeFormat("en-GB", {
+      day: "2-digit", month: "short", year: "numeric", timeZone: "UTC"
+    }).format(new Date(stamp)).toUpperCase();
+  }
+
+  function formatPremium(value) {
+    const amount = Number(value);
+    return Number.isFinite(amount) && amount > 0
+      ? "₹" + amount.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      : "--";
+  }
+
+  function makeLiveSignalCard(data) {
+    const card = document.createElement("article");
+    card.className = "dashboard-live-signal-card " +
+      (data.kind === "exit" ? "is-exit" : data.optionType === "PE" ? "is-pe" : "is-ce");
+
+    const heading = document.createElement("div");
+    heading.className = "dashboard-live-signal-heading";
+    const title = document.createElement("strong");
+    title.className = "dashboard-live-signal-title";
+    title.textContent = data.title;
+    const type = document.createElement("span");
+    type.className = "dashboard-live-signal-type";
+    type.textContent = data.tradeType || "INTRADAY";
+    heading.append(title, type);
+
+    const contract = document.createElement("div");
+    contract.className = "dashboard-live-signal-contract";
+    contract.textContent = data.index + " • " + data.strikePrice + " " + (data.optionType || "");
+
+    const fields = document.createElement("div");
+    fields.className = "dashboard-live-signal-fields";
+    const entries = data.kind === "exit"
+      ? [["EXPIRY", data.expiry], ["ENTRY", formatPremium(data.entry)],
+         ["EXIT", formatPremium(data.exit)], ["TARGET", formatPremium(data.target)],
+         ["STOP LOSS", formatPremium(data.stopLoss)]]
+      : [["EXPIRY", data.expiry], ["ENTRY", formatPremium(data.entry)],
+         ["TARGET", formatPremium(data.target)], ["STOP LOSS", formatPremium(data.stopLoss)]];
+    for (const [label, value] of entries) {
+      const field = document.createElement("div");
+      field.className = "dashboard-live-signal-field";
+      const caption = document.createElement("small");
+      caption.textContent = label;
+      const amount = document.createElement("strong");
+      amount.textContent = value || "--";
+      field.append(caption, amount);
+      fields.appendChild(field);
+    }
+    card.append(heading, contract, fields);
+    return card;
+  }
+
+  function renderLiveSignalCards() {
+    const host = byId("dashboardSignalCards");
+    const status = byId("dashboardSignalStatus");
+    if (!host || !status) return;
+
+    host.replaceChildren();
+    const now = Date.now();
+    const modeText = (byId("headerMode")?.textContent || "").toUpperCase();
+    const scannerMode = window.MultiIndexScanner?.getMode?.() || "idle";
+    const sourceStatus = (byId("dataSourceStatus")?.textContent || "").toUpperCase();
+    const scenarioStatus = (byId("scenarioStatus")?.textContent || "").toUpperCase();
+    const marketText = sourceStatus + " " + scenarioStatus;
+
+    if (/MARKET CLOSED|CLOSING_END/.test(marketText)) {
+      status.textContent = "MARKET CLOSED • LIVE SIGNALS PAUSED";
+      return;
+    }
+    if (!modeText.includes("LIVE")) {
+      status.textContent = "LIVE MODE REQUIRED";
+      return;
+    }
+    if (scannerMode !== "live") {
+      status.textContent = /HISTORICAL/.test(marketText)
+        ? "LIVE DATA NOT AVAILABLE • SIGNALS PAUSED"
+        : "LIVE DATA NOT VERIFIED • SIGNALS PAUSED";
+      return;
+    }
+
+    const positions = window.MultiIndexPaperTrading?.getPositions?.() || [];
+    const validPositions = positions.filter(position => {
+      const expiry = String(position?.expiry || "");
+      const interval = Number(position?.interval);
+      const quoteRaw = position?.lastQuoteAt;
+      const quoteAt = typeof quoteRaw === "number" ? quoteRaw : Date.parse(String(quoteRaw || ""));
+      const quoteAge = now - quoteAt;
+      const quoteFresh = Number.isFinite(quoteAt) && quoteAge >= -30000 && quoteAge <= 15000;
+      const quoteVerified = /FRESH LIVE BID|LIVE BID.*ASK VERIFIED/i.test(String(position?.quoteStatus || ""));
+      const statusHealthy = !/PAUSED|STALE|FAILED|CLOSED|WAITING/i.test(String(position?.status || ""));
+      const validContract = ["CE", "PE"].includes(position?.optionType) &&
+        typeof position?.index === "string" &&
+        Number.isFinite(Number(position?.strikePrice)) && Number(position.strikePrice) > 0 &&
+        Number.isFinite(Number(position?.entryPremium)) && Number(position.entryPremium) > 0 &&
+        Number.isFinite(Number(position?.targetPremium)) && Number(position.targetPremium) > 0 &&
+        Number.isFinite(Number(position?.stopLossPremium)) && Number(position.stopLossPremium) > 0 &&
+        Number.isFinite(interval) && interval > 0 && formatSignalExpiry(expiry) !== "--";
+      const earlyExitPending = position?.pendingExitReason === "EARLY_EXIT" ||
+        /UNDERLYING EXIT/i.test(String(position?.status || ""));
+      return validContract && (earlyExitPending || (quoteFresh && quoteVerified && statusHealthy));
+    });
+
+    const cards = [];
+    for (const position of validPositions) {
+      const tradeType = tradeTypeForInterval(position.interval);
+      const earlyExitPending = position.pendingExitReason === "EARLY_EXIT" ||
+        /UNDERLYING EXIT/i.test(String(position.status || ""));
+      cards.push(makeLiveSignalCard({
+        kind: earlyExitPending ? "exit" : "signal",
+        title: earlyExitPending ? "EARLY EXIT" : "BUY " + position.optionType,
+        index: position.index,
+        strikePrice: position.strikePrice,
+        optionType: position.optionType,
+        expiry: formatSignalExpiry(position.expiry),
+        entry: position.entryPremium,
+        target: position.targetPremium,
+        stopLoss: position.stopLossPremium,
+        exit: earlyExitPending && Number.isFinite(Number(position.lastBid)) ? position.lastBid : null,
+        tradeType
+      }));
+    }
+
+    const recentExits = (window.MultiIndexPaperTrading?.getHistory?.() || [])
+      .map(item => {
+        const reason = String(item?.reason || "").toUpperCase();
+        const title = reason.includes("EARLY_EXIT") ? "EARLY EXIT" :
+          reason.includes("TARGET") ? "TARGET" :
+          reason.includes("STOP_LOSS") ? "SL HIT" : null;
+        const exitedAt = Date.parse(String(item?.exitTime || ""));
+        return title && Number.isFinite(exitedAt) && now - exitedAt >= 0 && now - exitedAt <= 5 * 60 * 1000
+          ? { item, title, exitedAt } : null;
+      })
+      .filter(Boolean)
+      .sort((a, b) => b.exitedAt - a.exitedAt)
+      .slice(0, 4);
+
+    for (const event of recentExits) {
+      const item = event.item;
+      if (!Number.isFinite(Number(item?.strikePrice)) ||
+          !Number.isFinite(Number(item?.entryPremium)) ||
+          !Number.isFinite(Number(item?.exitPremium))) continue;
+      cards.push(makeLiveSignalCard({
+        kind: "exit",
+        title: event.title,
+        index: item.index,
+        strikePrice: item.strikePrice,
+        optionType: item.optionType,
+        expiry: formatSignalExpiry(item.expiry),
+        entry: item.entryPremium,
+        exit: item.exitPremium,
+        target: item.targetPremium,
+        stopLoss: item.stopLossPremium,
+        tradeType: tradeTypeForInterval(item.interval)
+      }));
+    }
+
+    for (const card of cards) host.appendChild(card);
+    status.textContent = cards.length ? "" : "WAIT";
   }
 
   function renderDashboardStatus() {
@@ -537,6 +711,7 @@
 
   function refresh() {
     renderDashboardCards();
+    renderLiveSignalCards();
     renderAccuracy();
     renderDashboardStatus();
     renderWallet();
