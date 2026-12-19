@@ -312,19 +312,27 @@
     body.appendChild(row);
   }
 
-  function getWalletSnapshot() {
+  function getWalletSnapshot(now = Date.now()) {
     const positions = Object.values(state.positions);
     const realizedPnl = state.history.reduce((sum, item) =>
-      sum + (Number.isFinite(Number(item.grossPnl)) ? Number(item.grossPnl) : 0), 0);
-    const investedAmount = positions.reduce((sum, item) =>
-      sum + Math.max(0, Number(item.entryPremium) * Number(item.lotSize)), 0);
-    const unrealizedPnl = positions.reduce((sum, item) => {
+      sum + (item.grossPnl != null && Number.isFinite(Number(item.grossPnl)) ? Number(item.grossPnl) : 0), 0);
+    const investedAmount = positions.reduce((sum, item) => {
+      const cost = Number(item.entryPremium) * Number(item.lotSize);
+      return sum + (Number.isFinite(cost) && cost > 0 ? cost : 0);
+    }, 0);
+    let unrealizedReady = true;
+    const unrealizedTotal = positions.reduce((sum, item) => {
+      if (!isFreshQuote({ timestamp: item.lastQuoteAt }, now)) {
+        unrealizedReady = false;
+        return sum;
+      }
       const entry = Number(item.entryPremium);
       const bid = Number(item.lastBid);
       const lot = Number(item.lotSize);
       return sum + (Number.isFinite(entry) && Number.isFinite(bid) && Number.isFinite(lot)
         ? (bid - entry) * lot : 0);
     }, 0);
+    const unrealizedPnl = unrealizedReady ? unrealizedTotal : null;
     const availableBalance = INITIAL_WALLET_BALANCE + realizedPnl - investedAmount;
     return {
       initialBalance: INITIAL_WALLET_BALANCE,
@@ -332,7 +340,8 @@
       investedAmount,
       realizedPnl,
       unrealizedPnl,
-      currentBalance: INITIAL_WALLET_BALANCE + realizedPnl + unrealizedPnl
+      currentBalance: unrealizedReady ? INITIAL_WALLET_BALANCE + realizedPnl + unrealizedTotal : null,
+      valuationFresh: unrealizedReady
     };
   }
 
@@ -347,10 +356,11 @@
     };
     for (const [id, value] of Object.entries(fields)) {
       const node = root.document?.getElementById(id);
-      if (node) node.textContent = (value < 0 ? "-₹" : "₹") + money(Math.abs(value));
+      if (node) node.textContent = value == null ? "--" :
+        (value < 0 ? "-₹" : "₹") + money(Math.abs(value));
     }
     const unrealized = root.document?.getElementById("paperWalletUnrealized");
-    if (unrealized) unrealized.textContent =
+    if (unrealized) unrealized.textContent = wallet.unrealizedPnl == null ? "--" :
       (wallet.unrealizedPnl > 0 ? "+₹" : wallet.unrealizedPnl < 0 ? "-₹" : "₹") +
       money(Math.abs(wallet.unrealizedPnl));
   }
