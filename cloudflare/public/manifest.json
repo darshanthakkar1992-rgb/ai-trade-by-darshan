@@ -9,8 +9,8 @@
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui"],
   "orientation": "portrait",
-  "background_color": "#080e1c",
-  "theme_color": "#080e1c",
+  "background_color": "#f2f6fc",
+  "theme_color": "#f2f6fc",
   "categories": ["education", "utilities"],
   "icons": [
     {
