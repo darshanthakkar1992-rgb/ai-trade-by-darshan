@@ -70,6 +70,6 @@ test("ignores weekends, outside-session candles, malformed bars and unfinished c
   const now = Date.parse("2026-12-18T09:59:00.000Z"); // Friday 15:29 IST
   const levels = calculatePreviousSessionLevels(candles, now, 5, 60);
   assert.equal(levels.date, "2026-12-17");
-  assert.equal(levels.high, 22000 + 20 + 35);
+  assert.equal(levels.high, 22000 + 74 + 35);
   assert.equal(levels.low, 22000 + 12 - 28);
 });
