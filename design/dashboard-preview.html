@@ -3,106 +3,88 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AI TRADE BY DARSHAN — Dashboard Preview</title>
+<title>AI TRADE BY DARSHAN — Reference Design Preview</title>
 <style>
-:root{color-scheme:light;--bg:#f3f6fb;--surface:#fff;--surface2:#f7f9fc;--line:#dce4ee;--text:#15243a;--muted:#65758b;--blue:#2878c8;--green:#138653;--green-bg:#e7f6ee;--red:#c53f50;--red-bg:#fdecef;--amber:#966400;--amber-bg:#fff4d9;--shadow:0 5px 18px #1d35510c}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 Inter,Segoe UI,Arial,sans-serif}
-.app{max-width:1120px;margin:auto;padding:24px}
-.top{display:flex;align-items:center;justify-content:space-between;gap:14px}
-.brand h1{font-size:21px;letter-spacing:.2px;margin:0;font-weight:850}
-.brand p{margin:4px 0 0;color:var(--muted);font-size:13px}
-.actions{display:flex;align-items:center;gap:9px}
-.iconbtn{height:40px;min-width:42px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text);font-size:17px;cursor:pointer}
-.bell{position:relative}.count{position:absolute;right:-5px;top:-6px;min-width:18px;height:18px;border-radius:20px;background:#df4b57;color:white;font-size:10px;font-weight:800;display:grid;place-items:center;border:2px solid var(--bg)}
-.tabs{display:flex;gap:8px;margin:22px 0 24px;overflow:auto;padding-bottom:3px}
-.tab{border:1px solid var(--line);background:var(--surface);color:var(--muted);border-radius:10px;padding:10px 17px;font-weight:750;white-space:nowrap;cursor:pointer}
-.tab.active{background:#e8f2ff;border-color:#b6d4f2;color:#155e9e}
-.heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
-.heading h2{font-size:18px;margin:0}
-.demo{font-size:10px;font-weight:850;letter-spacing:.8px;border:1px solid #e8d39e;color:#875900;background:#fff6df;padding:6px 9px;border-radius:8px}
-.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
-.index{background:var(--surface);border:1px solid var(--line);border-radius:15px;padding:16px;box-shadow:var(--shadow);min-width:0}
-.name{font-size:13px;font-weight:850;letter-spacing:.35px;color:var(--muted)}
-.price{font-size:25px;font-weight:850;letter-spacing:-.4px;margin:7px 0 2px;font-variant-numeric:tabular-nums}
-.change{font-size:13px;font-weight:750}
-.positive{color:var(--green)}.negative{color:var(--red)}
-.signal{display:inline-flex;margin-top:13px;padding:6px 10px;border-radius:8px;font-size:11px;font-weight:900;letter-spacing:.4px}
-.ce{background:var(--green-bg);color:var(--green)}.pe{background:var(--red-bg);color:var(--red)}.wait{background:var(--amber-bg);color:var(--amber)}
-.accuracy{margin-top:22px}
-.accuracy h2{font-size:17px;margin:0 0 12px}
-.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
-.metric{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;box-shadow:var(--shadow)}
-.metric span{display:block;color:var(--muted);font-size:12px;font-weight:700}
-.metric strong{display:block;font-size:25px;line-height:1.2;margin-top:7px;font-variant-numeric:tabular-nums}
-.footer{margin-top:22px;padding:15px 16px;background:var(--surface);border:1px solid var(--line);border-radius:13px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
-.source{font-weight:850;font-size:12px;letter-spacing:.45px}
-.caption{color:var(--muted);font-size:12px;margin-top:4px}
-.demoMode{font-size:11px;font-weight:900;letter-spacing:.55px;color:#875900;background:#fff4d9;border:1px solid #ead49b;border-radius:8px;padding:7px 10px}
+:root{color-scheme:light;--bg:#f2f6fc;--card:#fff;--row:#fff;--line:#d9e4f1;--text:#17243a;--muted:#64758d;--blue:#1377df;--green:#079b59;--green-bg:#d9f6e8;--red:#db3048;--red-bg:#ffe0e5;--shadow:0 3px 12px #1c477019}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.35 Inter,Segoe UI,Arial,sans-serif}
+.app{max-width:980px;margin:auto;padding:18px 22px 20px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+.brand{display:flex;align-items:center;gap:12px;min-width:0}.logo{width:58px;height:54px;flex:none}.brand h1{margin:0;font-size:23px;font-weight:900;line-height:1.08;letter-spacing:.1px}.brand p{margin:5px 0 0;font-size:15px;font-weight:650;color:var(--muted)}
+.actions{display:flex;gap:8px}.iconbtn{height:42px;width:46px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--text);font-size:20px;box-shadow:var(--shadow);cursor:pointer}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin:0 0 18px}
+.tab{height:48px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--text);font-size:13px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap;cursor:pointer;box-shadow:var(--shadow)}
+.tab.active{background:var(--blue);border-color:var(--blue);color:white;box-shadow:0 3px 9px #1377df36}
+.tab svg{width:17px;height:17px;flex:none}
+.sectionhead{display:flex;align-items:center;justify-content:space-between;margin:0 0 10px}
+.sectionhead h2{font-size:17px;margin:0;font-weight:900}
+.demo{font-size:10px;font-weight:900;letter-spacing:.5px;padding:6px 9px;border-radius:8px;color:#8a5a00;background:#fff1c9;border:1px solid #ecd28d}
+.rows{display:flex;flex-direction:column;gap:7px}
+.indexrow{min-height:65px;background:var(--row);border:1px solid var(--line);border-radius:12px;padding:8px 10px;display:grid;grid-template-columns:minmax(128px,1.15fr) minmax(80px,.78fr) minmax(92px,.9fr) 76px 76px;align-items:center;gap:8px;box-shadow:var(--shadow)}
+.indexname{font-weight:900;font-size:15px;letter-spacing:.1px}
+.price{font-size:17px;font-weight:900;white-space:nowrap;font-variant-numeric:tabular-nums;margin-top:2px}
+.change{justify-self:center;min-width:75px;text-align:center;border-radius:10px;padding:8px 7px;font-size:13px;font-weight:900;white-space:nowrap}
+.positive{color:var(--green);background:var(--green-bg)}.negative{color:var(--red);background:var(--red-bg)}
+.spark{width:100%;height:35px;overflow:visible}.spark.up{color:#0dbb70}.spark.down{color:#ed5261}
+.signalbtn{height:42px;border:0;border-radius:9px;color:#fff;font-weight:900;font-size:12px;letter-spacing:.15px;box-shadow:inset 0 -2px #00000018;white-space:nowrap}
+.signalbtn.ce{background:#08a65e}.signalbtn.pe{background:#e4334d}
+.accuracy{margin-top:13px;display:grid;grid-template-columns:1fr 1fr;background:var(--card);border:1px solid var(--line);border-radius:13px;box-shadow:var(--shadow);padding:10px 14px;gap:10px}
+.accitem{display:flex;align-items:center;justify-content:center;gap:13px;min-width:0}.accitem+ .accitem{border-left:2px solid #1a69ad}
+.animal{width:43px;height:39px;flex:none}.acc-label{font-size:12px;font-weight:800;color:var(--muted)}.acc-value{font-size:25px;line-height:1.05;font-weight:950;margin-top:2px}.bull{color:var(--green)}.bear{color:var(--red)}
+.statusbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:9px;padding:10px 13px;border:1px solid var(--line);border-radius:12px;background:var(--card);box-shadow:var(--shadow)}
+.info{display:flex;align-items:center;gap:10px;min-width:0}.infoicon{width:27px;height:27px;border-radius:50%;display:grid;place-items:center;background:#e1efff;color:#176bb9;font-weight:900;font-size:17px;flex:none}
+.statuscopy{font-size:11px;font-weight:750;line-height:1.45}.statuscopy span{color:var(--muted);font-weight:600}
+.demopill{flex:none;background:#d6f8e6;color:#087748;border:1px solid #81dcae;border-radius:9px;padding:8px 11px;font-size:11px;font-weight:950;white-space:nowrap}
+.demopill:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#0dbb70;margin-right:6px}
+.notice{text-align:center;color:var(--muted);font-size:10px;margin:9px 0 0}
 .hidden{display:none!important}
-.notice{font-size:11px;color:var(--muted);margin:12px 2px 0}
-.dark{color-scheme:dark;--bg:#091321;--surface:#111f31;--surface2:#16273b;--line:#263b53;--text:#edf4ff;--muted:#9aadc4;--blue:#63b5ff;--green:#42d392;--green-bg:#123a2c;--red:#ff7d8a;--red-bg:#41242c;--amber:#ffd071;--amber-bg:#3d3019;--shadow:0 6px 20px #0002}
-.dark .tab.active{background:#17395c;border-color:#315f8a;color:#eaf4ff}
-.dark .demo,.dark .demoMode{background:#3d3019;border-color:#705a2b;color:#ffd071}
-@media(max-width:720px){.app{padding:16px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.brand h1{font-size:18px}.price{font-size:22px}}
-@media(max-width:420px){.app{padding:12px}.grid{gap:8px}.index{padding:12px}.price{font-size:20px}.metrics{gap:8px}.metric{padding:12px}.metric strong{font-size:22px}.tab{padding:9px 13px}}
+.dark{color-scheme:dark;--bg:#071426;--card:#0f2035;--row:#101f32;--line:#253d5a;--text:#eef5ff;--muted:#9eb1ca;--blue:#0875e1;--green:#10d17b;--green-bg:#06472f;--red:#ff526b;--red-bg:#4a1c2b;--shadow:0 3px 13px #0005}
+.dark .demo{background:#3c3018;color:#ffd36e;border-color:#76602b}
+.dark .infoicon{background:#14355a;color:#75baff}
+.dark .demopill{background:#06472f;color:#6df0b1;border-color:#087448}
+@media(max-width:700px){.app{padding:13px}.brand h1{font-size:18px}.brand p{font-size:12px}.logo{width:48px;height:46px}.indexrow{grid-template-columns:minmax(112px,1fr) 76px 76px;gap:7px;padding:8px}.change{grid-column:2;grid-row:1;min-width:0;padding:7px 4px;font-size:11px}.spark{display:none}.price{font-size:15px}.indexrow .ce{grid-column:2;grid-row:2}.indexrow .pe{grid-column:3;grid-row:2}.indexrow{grid-template-rows:26px 34px}.signalbtn{height:32px;font-size:10px}.tab{font-size:11px;gap:4px;height:43px}.tab svg{width:15px;height:15px}}
+@media(max-width:390px){.app{padding:10px}.indexrow{grid-template-columns:minmax(100px,1fr) 70px 70px}.brand h1{font-size:16px}.brand p{font-size:11px}.actions{gap:4px}.iconbtn{width:38px;height:38px}.tabs{gap:5px}.tab{padding:0 4px;font-size:10px}.accuracy{padding:9px 7px;gap:4px}.accitem{gap:7px}.animal{width:32px;height:30px}.acc-value{font-size:21px}.statusbar{padding:8px}.statuscopy{font-size:9px}.demopill{font-size:9px;padding:7px}}
 </style>
 </head>
 <body>
 <div class="app" id="app">
 <header class="top">
-  <div class="brand"><h1>AI TRADE BY DARSHAN</h1><p>Smart Analysis • Smart Signals</p></div>
-  <div class="actions">
-    <button class="iconbtn" id="themeBtn" aria-label="Switch to dark mode" title="Switch theme">🌙</button>
-    <button class="iconbtn bell" aria-label="3 notifications" title="Notifications">♧<span class="count">3</span></button>
-  </div>
+ <div class="brand">
+  <svg class="logo" viewBox="0 0 72 64" aria-hidden="true"><path d="M6 55h9V40H6zm16 0h9V29h-9zm16 0h9V19h-9zm16 0h9V9h-9z" fill="#12a66b"/><path d="M8 33 26 18l12 7L61 5" fill="none" stroke="#156fca" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M49 6h13v13" fill="none" stroke="#156fca" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  <div><h1>AI TRADE BY DARSHAN</h1><p>Smart Analysis • Smart Signals</p></div>
+ </div>
+ <div class="actions"><button class="iconbtn" id="themeBtn" title="Switch theme" aria-label="Switch to dark mode">⚙</button></div>
 </header>
 <nav class="tabs" aria-label="Main navigation">
-  <button class="tab active" data-tab="dashboard">Dashboard</button>
-  <button class="tab" data-tab="signals">Live Signals</button>
-  <button class="tab" data-tab="orders">Orders</button>
-  <button class="tab" data-tab="history">History</button>
+ <button class="tab active" data-tab="dashboard"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 10.5 12 3l9 7.5v10a.5.5 0 0 1-.5.5H14v-7h-4v7H3.5a.5.5 0 0 1-.5-.5z"/></svg>Dashboard</button>
+ <button class="tab" data-tab="signals"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 9a10 10 0 0 1 14 0M8 12a6 6 0 0 1 8 0m-5 3a2 2 0 0 1 2 0"/><path d="M12 19h.01"/></svg>Live Signals</button>
+ <button class="tab" data-tab="orders"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 8h14v12H5zM9 8V5a3 3 0 0 1 6 0v3"/><path d="M9 13h6"/></svg>Orders</button>
+ <button class="tab" data-tab="history"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5m4-1v5l4 2"/></svg>History</button>
 </nav>
 <section id="dashboard">
-  <div class="heading"><h2>Market Overview</h2><span class="demo">DEMO PREVIEW</span></div>
-  <div class="grid">
-    <article class="index"><div class="name">NIFTY</div><div class="price">23,520.75</div><div class="change positive">+0.82%</div><span class="signal ce">BUY CE</span></article>
-    <article class="index"><div class="name">BANKNIFTY</div><div class="price">51,240.60</div><div class="change positive">+1.12%</div><span class="signal ce">BUY CE</span></article>
-    <article class="index"><div class="name">FINNIFTY</div><div class="price">24,180.30</div><div class="change negative">-0.27%</div><span class="signal wait">WAIT</span></article>
-    <article class="index"><div class="name">MIDCPNIFTY</div><div class="price">12,620.45</div><div class="change positive">+0.56%</div><span class="signal pe">BUY PE</span></article>
-    <article class="index"><div class="name">SENSEX</div><div class="price">77,985.20</div><div class="change positive">+0.68%</div><span class="signal wait">WAIT</span></article>
-    <article class="index"><div class="name">BANKEX</div><div class="price">59,770.15</div><div class="change negative">-0.21%</div><span class="signal wait">WAIT</span></article>
-  </div>
-  <section class="accuracy">
-    <h2>Signal Accuracy</h2>
-    <div class="metrics">
-      <div class="metric"><span>Profit %</span><strong>--</strong></div>
-      <div class="metric"><span>Loss %</span><strong>--</strong></div>
-      <div class="metric"><span>Accuracy</span><strong>--</strong></div>
-    </div>
-  </section>
-  <footer class="footer">
-    <div><div class="source">DATA SOURCE: UPSTOX</div><div class="caption">Signal Only • Live Validation Pending</div></div>
-    <span class="demoMode">DEMO MODE</span>
-  </footer>
-  <p class="notice">Illustrative sample prices and signals only. Not connected to live market data.</p>
+ <div class="sectionhead"><h2>Market Overview</h2><span class="demo">DEMO PREVIEW</span></div>
+ <div class="rows">
+  <div class="indexrow"><div><div class="indexname">NIFTY</div><div class="price">23,520.75</div></div><div class="change positive">▲ +0.82%</div><svg class="spark up" viewBox="0 0 100 36"><polyline points="1,32 10,27 16,30 24,19 31,23 39,13 46,18 54,7 62,15 70,5 77,10 88,2 98,0" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/></svg><button class="signalbtn ce" type="button">BUY CE</button><button class="signalbtn pe" type="button">BUY PE</button></div>
+  <div class="indexrow"><div><div class="indexname">BANKNIFTY</div><div class="price">51,240.60</div></div><div class="change positive">▲ +1.12%</div><svg class="spark up" viewBox="0 0 100 36"><polyline points="1,33 9,28 18,30 25,22 32,24 40,15 48,18 56,10 64,13 72,4 80,7 90,2 99,0" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/></svg><button class="signalbtn ce" type="button">BUY CE</button><button class="signalbtn pe" type="button">BUY PE</button></div>
+  <div class="indexrow"><div><div class="indexname">FINNIFTY</div><div class="price">24,180.30</div></div><div class="change negative">▼ -0.27%</div><svg class="spark down" viewBox="0 0 100 36"><polyline points="1,2 10,8 18,5 25,15 33,12 41,20 49,16 57,25 65,20 73,29 81,27 90,34 99,32" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/></svg><button class="signalbtn ce" type="button">BUY CE</button><button class="signalbtn pe" type="button">BUY PE</button></div>
+  <div class="indexrow"><div><div class="indexname">MIDCPNIFTY</div><div class="price">12,620.45</div></div><div class="change positive">▲ +0.56%</div><svg class="spark up" viewBox="0 0 100 36"><polyline points="1,33 8,28 16,31 24,20 32,24 40,15 48,19 56,8 64,13 72,5 80,9 90,2 99,0" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/></svg><button class="signalbtn ce" type="button">BUY CE</button><button class="signalbtn pe" type="button">BUY PE</button></div>
+  <div class="indexrow"><div><div class="indexname">SENSEX</div><div class="price">77,985.20</div></div><div class="change positive">▲ +0.68%</div><svg class="spark up" viewBox="0 0 100 36"><polyline points="1,32 11,26 18,29 27,18 34,20 42,13 50,15 58,7 66,12 75,4 83,8 92,1 99,0" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/></svg><button class="signalbtn ce" type="button">BUY CE</button><button class="signalbtn pe" type="button">BUY PE</button></div>
+  <div class="indexrow"><div><div class="indexname">BANKEX</div><div class="price">59,770.15</div></div><div class="change negative">▼ -0.21%</div><svg class="spark down" viewBox="0 0 100 36"><polyline points="1,2 10,7 17,4 25,13 33,11 41,20 50,17 58,24 66,21 74,30 83,27 91,34 99,32" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/></svg><button class="signalbtn ce" type="button">BUY CE</button><button class="signalbtn pe" type="button">BUY PE</button></div>
+ </div>
+ <section class="accuracy">
+  <div class="accitem"><svg class="animal" viewBox="0 0 64 52" aria-hidden="true"><path d="M8 30 3 22l10 2 5-11 8 8 8-7 3 11 12-5-2 9 10 5-11 4-8 11-5-7-9 4-5-10z" fill="#0dbb70"/><path d="m8 30 7 7 5-7 7 8 8-8 9 7 10-5" stroke="#087a49" stroke-width="2" fill="none"/></svg><div><div class="acc-label">Bull Signal Accuracy</div><div class="acc-value bull">73.8%</div></div></div>
+  <div class="accitem"><svg class="animal" viewBox="0 0 64 52" aria-hidden="true"><path d="m7 17 9-7 7 6 7-4 7 7 9-5 4 8 9 4-7 7-6 12-8-3-6 5-6-7-10 1-3-9-8-5z" fill="#e33b55"/><path d="m8 28 9 5 5-3 7 7 8-5 8 4 8-9 5 2" fill="none" stroke="#a52238" stroke-width="2"/></svg><div><div class="acc-label">Bear Signal Accuracy</div><div class="acc-value bear">67.5%</div></div></div>
+ </section>
+ <footer class="statusbar"><div class="info"><div class="infoicon">i</div><div class="statuscopy">Data Source: Live Market Data (Demo)<br><span>Status: Chart Running • Scenario: Synthetic Demo</span></div></div><span class="demopill">DEMO MODE</span></footer>
+ <p class="notice">Visual design preview only • Sample prices, signals and accuracy values are illustrative • No real orders</p>
 </section>
-<section id="signals" class="hidden"><div class="heading"><h2>Live Signals</h2><span class="demo">DEMO PREVIEW</span></div><div class="metric"><span>STATUS</span><strong>Live Validation Pending</strong></div></section>
-<section id="orders" class="hidden"><div class="heading"><h2>Orders</h2><span class="demo">PAPER ONLY</span></div><div class="metric"><span>ACTIVE PAPER POSITIONS</span><strong>--</strong></div></section>
-<section id="history" class="hidden"><div class="heading"><h2>History</h2><span class="demo">DEMO PREVIEW</span></div><div class="metric"><span>COMPLETED TRADES</span><strong>--</strong></div></section>
+<section id="signals" class="hidden"><div class="sectionhead"><h2>Live Signals</h2><span class="demo">DEMO PREVIEW</span></div><div class="statusbar">Live validation pending in this design preview.</div></section>
+<section id="orders" class="hidden"><div class="sectionhead"><h2>Orders</h2><span class="demo">PAPER ONLY</span></div><div class="statusbar">Paper positions view will be connected after design approval.</div></section>
+<section id="history" class="hidden"><div class="sectionhead"><h2>History</h2><span class="demo">DEMO PREVIEW</span></div><div class="statusbar">Completed signal history view will be connected later.</div></section>
 </div>
 <script>
-const app=document.getElementById('app');
-const themeBtn=document.getElementById('themeBtn');
-themeBtn.addEventListener('click',()=>{
-  const dark=app.classList.toggle('dark');
-  themeBtn.textContent=dark?'☀️':'🌙';
-  themeBtn.setAttribute('aria-label',dark?'Switch to light mode':'Switch to dark mode');
-});
-document.querySelectorAll('.tab').forEach(button=>button.addEventListener('click',()=>{
-  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===button));
-  ['dashboard','signals','orders','history'].forEach(id=>document.getElementById(id).classList.toggle('hidden',id!==button.dataset.tab));
-}));
+const app=document.getElementById('app'), themeBtn=document.getElementById('themeBtn');
+themeBtn.addEventListener('click',()=>{const dark=app.classList.toggle('dark');themeBtn.textContent=dark?'☀':'⚙';themeBtn.setAttribute('aria-label',dark?'Switch to light mode':'Switch to dark mode');});
+document.querySelectorAll('.tab').forEach(button=>button.addEventListener('click',()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===button));['dashboard','signals','orders','history'].forEach(id=>document.getElementById(id).classList.toggle('hidden',id!==button.dataset.tab));}));
 </script>
 </body>
 </html>
