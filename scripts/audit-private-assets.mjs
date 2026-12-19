@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 const files = [
   "index.html",
   "dashboard-layout.js",
+  "dashboard-market-levels.js",
   "styles.css",
   "manifest.json",
   "script.js",
