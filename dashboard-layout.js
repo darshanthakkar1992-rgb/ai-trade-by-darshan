@@ -23,6 +23,7 @@
       : "--";
   };
   const moneyRupees = value => {
+    if (value == null) return "--";
     const number = Number(value);
     if (!Number.isFinite(number)) return "--";
     return (number < 0 ? "-₹" : "₹") +
@@ -379,6 +380,7 @@
   }
 
   function formatSignedRupees(value) {
+    if (value == null) return "--";
     const number = Number(value);
     if (!Number.isFinite(number)) return "--";
     return (number > 0 ? "+₹" : number < 0 ? "-₹" : "₹") +
