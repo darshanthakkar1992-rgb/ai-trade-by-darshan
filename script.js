@@ -310,6 +310,16 @@ function setDashboardStatus(source, chart, scenario, scenarioColor) {
 
 function updateScenarioStatus() {
   if (isLiveMode) {
+    // Market/session status takes priority over the paper monitor. A persisted
+    // paper-position manager may be enabled on weekends, but it cannot perform
+    // fresh live bid checks while the exchange is closed.
+    if (!isIndianMarketSession()) {
+      const closed = hasFreshUpstoxMarketStatus() && upstoxMarketStatus.open === false;
+      setDashboardStatus(closed ? "UPSTOX • MARKET CLOSED" : "UPSTOX • STATUS UNKNOWN",
+        closed ? "HISTORICAL CANDLES ONLY" : "LIVE DATA PAUSED",
+        closed ? "NO ENTRY • MARKET CLOSED" : "NO ENTRY • STATUS UNVERIFIED", "#ffb52e");
+      return;
+    }
     if (window.MultiIndexPaperTrading?.isEnabled?.() && !activePaperTrade) {
       const paperPosition = window.MultiIndexPaperTrading.getPosition(indexName);
       if (paperPosition) {
@@ -321,13 +331,6 @@ function updateScenarioStatus() {
         setDashboardStatus("UPSTOX ANALYTICS", "SIX-INDEX OPTION PAPER MONITOR",
           "WAIT • NO CONFIRMED ENTRY", "#ffb52e");
       }
-      return;
-    }
-    if (!isIndianMarketSession()) {
-      const closed = hasFreshUpstoxMarketStatus() && upstoxMarketStatus.open === false;
-      setDashboardStatus(closed ? "UPSTOX • MARKET CLOSED" : "UPSTOX • STATUS UNKNOWN",
-        closed ? "HISTORICAL CANDLES ONLY" : "LIVE DATA PAUSED",
-        closed ? "NO ENTRY • MARKET CLOSED" : "NO ENTRY • STATUS UNVERIFIED", "#ffb52e");
       return;
     }
     if (activePaperTrade) {
