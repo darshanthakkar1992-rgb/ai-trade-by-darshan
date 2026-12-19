@@ -115,22 +115,32 @@
   views.className = "dashboard-views";
   views.innerHTML =
     '<section class="dashboard-view" id="view-dashboard" data-view-panel="dashboard">' +
-      '<div class="dashboard-section-head"><div><h2>Market Overview</h2><p>Six indices • Read-only market signals</p></div><span class="dashboard-preview-tag" id="dashboardPreviewTag">LIVE DATA • READ ONLY</span></div>' +
-      '<div class="dashboard-index-list" id="dashboardIndexCards"></div>' +
-      '<section class="dashboard-previous-levels">' +
-        '<div class="dashboard-subheading"><h3>Previous Day High / Low</h3><span>Verified Upstox 5-minute candles</span></div>' +
-        '<div class="dashboard-previous-levels-grid" id="dashboardPreviousDayLevels"></div>' +
+      '<section id="dashboardMarketOverviewContent">' +
+        '<div class="dashboard-section-head"><div><h2>Market Overview</h2><p>Six indices • Read-only market signals</p></div><span class="dashboard-preview-tag" id="dashboardPreviewTag">SIX INDEX WATCHLIST</span></div>' +
+        '<div class="dashboard-index-list" id="dashboardIndexCards"></div>' +
+        '<section class="dashboard-previous-levels">' +
+          '<div class="dashboard-subheading"><h3>Previous Day High / Low</h3><span>Previous trading session</span></div>' +
+          '<div class="dashboard-previous-levels-grid" id="dashboardPreviousDayLevels"></div>' +
+        '</section>' +
+        '<section class="dashboard-accuracy-panel">' +
+          '<div class="dashboard-subheading"><h3>Signal Accuracy</h3><span>Closed paper trades only</span></div>' +
+          '<div class="dashboard-accuracy-grid">' +
+            '<div><small>Profit %</small><strong id="dashboardProfitPct">--</strong></div>' +
+            '<div><small>Loss %</small><strong id="dashboardLossPct">--</strong></div>' +
+            '<div><small>Accuracy</small><strong id="dashboardAccuracyPct">--</strong></div>' +
+          '</div>' +
+        '</section>' +
       '</section>' +
-      '<section class="dashboard-accuracy-panel">' +
-        '<div class="dashboard-subheading"><h3>Signal Accuracy</h3><span>Closed paper trades only</span></div>' +
-        '<div class="dashboard-accuracy-grid">' +
-          '<div><small>Profit %</small><strong id="dashboardProfitPct">--</strong></div>' +
-          '<div><small>Loss %</small><strong id="dashboardLossPct">--</strong></div>' +
-          '<div><small>Accuracy</small><strong id="dashboardAccuracyPct">--</strong></div>' +
+      '<section class="dashboard-index-detail" id="dashboardIndexDetail" hidden>' +
+        '<div class="dashboard-detail-heading">' +
+          '<button type="button" class="dashboard-back-btn" id="dashboardBackToOverview">← MARKET OVERVIEW</button>' +
+          '<div><h2 id="dashboardDetailTitle">NIFTY</h2><p>Index chart • Market levels • Option chain</p></div>' +
         '</div>' +
-      '</section>' +
-      '<section class="dashboard-data-panel">' +
-        '<div class="dashboard-data-heading"><div><strong id="dashboardDataSource">UPSTOX DATA • READ-ONLY</strong><p id="dashboardDataDetail">Market data display only • No broker orders</p></div><span class="dashboard-demo-pill" id="dashboardModePill">SIGNAL ONLY</span></div>' +
+        '<div id="dashboardModeMount"></div>' +
+        '<div id="dashboardInstallMount"></div>' +
+        '<div id="dashboardChartMount"></div>' +
+        '<div id="dashboardOverviewMount"></div>' +
+        '<div id="dashboardOptionMount"></div>' +
       '</section>' +
     '</section>' +
     '<section class="dashboard-view" id="view-signals" data-view-panel="signals" hidden>' +
@@ -138,8 +148,6 @@
       '<div id="dashboardSignalStatus" class="dashboard-live-signal-status" role="status" aria-live="polite">WAIT</div>' +
       '<div id="dashboardSignalCards" class="dashboard-live-signal-grid" aria-live="polite"></div>' +
       '<section id="dashboardSignalCompatibility" class="dashboard-signal-compatibility" aria-hidden="false">' +
-        '<div id="dashboardModeMount"></div><div id="dashboardInstallMount"></div><div id="dashboardChartMount"></div>' +
-        '<div id="dashboardOptionMount"></div><div id="dashboardOverviewMount"></div>' +
         '<details class="dashboard-advanced"><summary>Advanced feed and scanner diagnostics</summary><div id="dashboardDiagnosticsMount"></div></details>' +
       '</section>' +
     '</section>' +
@@ -179,7 +187,7 @@
   move(".top-grid", "dashboardChartMount");
   move(".chart-panel", "dashboardChartMount");
   const legacySignalPanel = document.querySelector(".signal-row")?.closest(".panel");
-  move(legacySignalPanel || ".signal-row", "dashboardSignalCompatibility");
+  move(legacySignalPanel || ".signal-row", "dashboardRawFeedMount");
   move("#optionChainPanel", "dashboardOptionMount");
   move("#indicatorLearningPanel", "dashboardOptionMount");
   move(".overview", "dashboardOverviewMount");
@@ -263,7 +271,7 @@
       '<header class="dashboard-settings-heading"><div><h2 id="dashboardSettingsTitle">Settings</h2><p>AI TRADE BY DARSHAN</p></div><button type="button" id="dashboardSettingsClose" aria-label="Close settings">×</button></header>' +
       '<section class="dashboard-settings-section"><h3>Appearance</h3><div class="dashboard-settings-theme"><button type="button" data-dashboard-theme="light">Light Mode</button><button type="button" data-dashboard-theme="dark">Dark Mode</button></div><p>Light Mode is the default. Your choice is saved on this device.</p></section>' +
       '<section class="dashboard-settings-section"><h3>Notifications</h3><strong id="dashboardSettingsAlertState">Checking…</strong><p>Use the bell in the header to enable or disable browser alerts. Alerts work while the dashboard is running; app-closed push alerts are not configured.</p></section>' +
-      '<section class="dashboard-settings-section"><h3>Market data and signals</h3><p>UPSTOX market data • Signal-only display • No broker orders or real-money transactions.</p></section>' +
+      '<section class="dashboard-settings-section"><h3>Market data and signals</h3><p>Read-only signal display • No broker orders or real-money transactions.</p></section>' +
       '<section class="dashboard-settings-section"><h3>Paper wallet storage</h3><p id="dashboardSettingsWalletNote">The ₹1,00,000 virtual wallet and paper history are stored in this browser on this device. They do not sync between your phone and PC yet.</p></section>' +
       '<div class="dashboard-settings-footer"><button type="button" id="dashboardSettingsDone">Done</button></div>' +
     '</section>';
@@ -306,7 +314,32 @@
     if (event.key === "Escape" && !settingsLayer.hidden) closeSettings();
   });
 
+  function showMarketOverview() {
+    const overview = byId("dashboardMarketOverviewContent");
+    const detail = byId("dashboardIndexDetail");
+    if (overview) overview.hidden = false;
+    if (detail) detail.hidden = true;
+  }
+
+  function openIndexDetail(index) {
+    const selector = byId("indexSelect");
+    if (selector && INDEXES.includes(index)) {
+      selector.value = index;
+      selector.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    activateView("dashboard");
+    byId("dashboardMarketOverviewContent").hidden = true;
+    byId("dashboardIndexDetail").hidden = false;
+    byId("dashboardDetailTitle").textContent = index + " CHART";
+    try { localStorage.setItem("ai-trade-by-darshan-last-view", "dashboard"); } catch (_) {}
+    requestAnimationFrame(() => {
+      window.dispatchEvent(new Event("resize"));
+      byId("dashboardIndexDetail")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  }
+
   function activateView(view) {
+    showMarketOverview();
     for (const button of nav.querySelectorAll("[data-view]")) {
       const selected = button.dataset.view === view;
       button.classList.toggle("active", selected);
@@ -320,6 +353,10 @@
   nav.addEventListener("click", event => {
     const button = event.target.closest("[data-view]");
     if (button) activateView(button.dataset.view);
+  });
+  byId("dashboardBackToOverview")?.addEventListener("click", () => {
+    showMarketOverview();
+    byId("dashboardMarketOverviewContent")?.scrollIntoView({ behavior: "smooth", block: "start" });
   });
   activateView("dashboard");
 
@@ -476,15 +513,7 @@
         '<span class="dashboard-index-trend">' + trendText + '</span>' +
         '<span class="dashboard-index-signal ' + signalClass + '">' + item.signal + '</span>' +
         '<span class="dashboard-index-open">OPEN CHART ›</span>';
-      article.addEventListener("click", () => {
-        const selector = byId("indexSelect");
-        if (selector) {
-          selector.value = item.index;
-          selector.dispatchEvent(new Event("change", { bubbles: true }));
-        }
-        activateView("signals");
-        byId("dashboardChartMount")?.scrollIntoView({ behavior: "smooth", block: "start" });
-      });
+      article.addEventListener("click", () => openIndexDetail(item.index));
       host.appendChild(article);
     }
     const liveStatus = (byId("modeStatus")?.textContent || "").toUpperCase();
@@ -732,12 +761,6 @@
     status.textContent = cards.length ? "" : "WAIT";
   }
 
-  function renderDashboardStatus() {
-    byId("dashboardDataSource").textContent = "UPSTOX DATA • READ-ONLY";
-    byId("dashboardDataDetail").textContent = "Market data display only • No broker orders";
-    byId("dashboardModePill").textContent = "SIGNAL ONLY";
-  }
-
   function formatSignedRupees(value) {
     if (value == null) return "--";
     const number = Number(value);
@@ -767,7 +790,6 @@
     renderPreviousDayLevels();
     renderLiveSignalCards();
     renderAccuracy();
-    renderDashboardStatus();
     renderWallet();
     syncSettingsDialog();
   }
