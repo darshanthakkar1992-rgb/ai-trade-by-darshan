@@ -18,6 +18,7 @@
   const MAX_PENDING_AGE_MS = 45000;
   const PREMIUM_STOP_PCT = 20;
   const TARGET_R = 1.5;
+  const INITIAL_WALLET_BALANCE = 100000;
   const math = root.MarketMath || (typeof require === "function" ? require("./market-math.js") : null);
 
   const state = { positions: {}, history: [], lastEntryByIndex: {} };
@@ -311,8 +312,52 @@
     body.appendChild(row);
   }
 
+  function getWalletSnapshot() {
+    const positions = Object.values(state.positions);
+    const realizedPnl = state.history.reduce((sum, item) =>
+      sum + (Number.isFinite(Number(item.grossPnl)) ? Number(item.grossPnl) : 0), 0);
+    const investedAmount = positions.reduce((sum, item) =>
+      sum + Math.max(0, Number(item.entryPremium) * Number(item.lotSize)), 0);
+    const unrealizedPnl = positions.reduce((sum, item) => {
+      const entry = Number(item.entryPremium);
+      const bid = Number(item.lastBid);
+      const lot = Number(item.lotSize);
+      return sum + (Number.isFinite(entry) && Number.isFinite(bid) && Number.isFinite(lot)
+        ? (bid - entry) * lot : 0);
+    }, 0);
+    const availableBalance = INITIAL_WALLET_BALANCE + realizedPnl - investedAmount;
+    return {
+      initialBalance: INITIAL_WALLET_BALANCE,
+      availableBalance,
+      investedAmount,
+      realizedPnl,
+      unrealizedPnl,
+      currentBalance: INITIAL_WALLET_BALANCE + realizedPnl + unrealizedPnl
+    };
+  }
+
+  function renderWallet() {
+    const wallet = getWalletSnapshot();
+    const fields = {
+      paperWalletInitial: wallet.initialBalance,
+      paperWalletAvailable: wallet.availableBalance,
+      paperWalletInvested: wallet.investedAmount,
+      paperWalletRealized: wallet.realizedPnl,
+      paperWalletCurrent: wallet.currentBalance
+    };
+    for (const [id, value] of Object.entries(fields)) {
+      const node = root.document?.getElementById(id);
+      if (node) node.textContent = (value < 0 ? "-₹" : "₹") + money(Math.abs(value));
+    }
+    const unrealized = root.document?.getElementById("paperWalletUnrealized");
+    if (unrealized) unrealized.textContent =
+      (wallet.unrealizedPnl > 0 ? "+" : wallet.unrealizedPnl < 0 ? "-₹" : "₹") +
+      money(Math.abs(wallet.unrealizedPnl));
+  }
+
   function render() {
     if (!root.document) return;
+    renderWallet();
     const openBody = root.document.getElementById("multiIndexPaperOpenRows");
     const historyBody = root.document.getElementById("multiIndexPaperHistoryRows");
     const statusNode = root.document.getElementById("multiIndexPaperStatus");
@@ -530,6 +575,16 @@
         if (result.available) {
           if (!state.positions[index] &&
               state.lastEntryByIndex[index] !== queuedCandidate.key) {
+            const requiredCapital = result.position.entryPremium * result.position.lotSize;
+            const wallet = getWalletSnapshot();
+            if (!Number.isFinite(requiredCapital) || requiredCapital <= 0 ||
+                requiredCapital > wallet.availableBalance) {
+              state.lastEntryByIndex[index] = queuedCandidate.key;
+              pending.delete(index);
+              lastStatus = index + " ENTRY SKIPPED • INSUFFICIENT PAPER WALLET BALANCE";
+              persist();
+              continue;
+            }
             state.positions[index] = result.position;
             state.lastEntryByIndex[index] = queuedCandidate.key;
             queuedCandidate.status = "PAPER POSITION OPEN";
@@ -666,7 +721,8 @@
     getPosition: index => state.positions[index] ? { ...state.positions[index] } : null,
     getPositions: () => Object.values(state.positions).map(item => ({ ...item })),
     getHistory: () => state.history.map(item => ({ ...item })),
-    buildPosition, isFreshQuote, updateUnderlyingState
+    buildPosition, isFreshQuote, updateUnderlyingState,
+    getWalletSnapshot, initialWalletBalance: INITIAL_WALLET_BALANCE
   });
   root.MultiIndexPaperTrading = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
