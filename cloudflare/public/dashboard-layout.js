@@ -1,0 +1,551 @@
+"use strict";
+
+(() => {
+  const app = document.querySelector(".app");
+  const header = document.querySelector(".topbar");
+  if (!app || !header || document.getElementById("appMainNavigation")) return;
+
+  const INDEXES = ["NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "SENSEX", "BANKEX"];
+  const COVERAGE = {
+    NIFTY: "coverageNiftyPrice",
+    BANKNIFTY: "coverageBankniftyPrice",
+    FINNIFTY: "coverageFinniftyPrice",
+    MIDCPNIFTY: "coverageMidcpniftyPrice",
+    SENSEX: "coverageSensexPrice",
+    BANKEX: "coverageBankexPrice"
+  };
+  const THEME_KEY = "ai-trade-by-darshan-dashboard-theme-v1";
+  const byId = id => document.getElementById(id);
+  const money = value => {
+    const number = Number(value);
+    return Number.isFinite(number) && number > 0
+      ? number.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      : "--";
+  };
+  const moneyRupees = value => {
+    if (value == null) return "--";
+    const number = Number(value);
+    if (!Number.isFinite(number)) return "--";
+    return (number < 0 ? "-₹" : "₹") +
+      Math.abs(number).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  };
+  const isPositive = value => Number.isFinite(Number(value)) && Number(value) > 0;
+
+  const nav = document.createElement("nav");
+  nav.id = "appMainNavigation";
+  nav.className = "app-main-navigation";
+  nav.setAttribute("aria-label", "Main navigation");
+  nav.innerHTML =
+    '<button type="button" class="app-nav-tab active" data-view="dashboard">⌂ <span>Dashboard</span></button>' +
+    '<button type="button" class="app-nav-tab" data-view="signals">◉ <span>Live Signals</span></button>' +
+    '<button type="button" class="app-nav-tab" data-view="orders">▣ <span>Orders</span></button>' +
+    '<button type="button" class="app-nav-tab" data-view="history">◷ <span>History</span></button>';
+  header.insertAdjacentElement("afterend", nav);
+
+  const headerActions = document.createElement("div");
+  headerActions.className = "app-header-actions";
+  const themeButton = document.createElement("button");
+  themeButton.type = "button";
+  themeButton.id = "dashboardThemeBtn";
+  themeButton.className = "dashboard-icon-btn";
+  themeButton.title = "Switch light / dark mode";
+  themeButton.setAttribute("aria-label", "Switch theme");
+  const notificationButton = byId("notifyBtn");
+  const simulatorButton = byId("settingsBtn");
+  const headerMode = byId("headerMode");
+  const headerSettingsButton = document.createElement("button");
+  headerSettingsButton.type = "button";
+  headerSettingsButton.id = "dashboardSettingsBtn";
+  headerSettingsButton.className = "dashboard-icon-btn dashboard-settings";
+  headerSettingsButton.title = "Settings";
+  headerSettingsButton.setAttribute("aria-label", "Open settings");
+  headerSettingsButton.innerHTML = '<svg class="dashboard-settings-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6Z"/><path d="m19.4 13.5 1.1.9-1.1 1.9-1.4-.5a7.7 7.7 0 0 1-1.5.9l-.2 1.5h-2.2l-.4-1.4a7.7 7.7 0 0 1-1.7 0l-.8 1.2-1.9-1.1.5-1.4a7.7 7.7 0 0 1-.9-1.5l-1.5-.2v-2.2l1.4-.4a7.7 7.7 0 0 1 0-1.7L7.6 8.8l1.1-1.9 1.4.5a7.7 7.7 0 0 1 1.5-.9l.2-1.5H14l.4 1.4a7.7 7.7 0 0 1 1.7 0l.8-1.2 1.9 1.1-.5 1.4a7.7 7.7 0 0 1 .9 1.5l1.5.2v2.2l-1.4.4a7.7 7.7 0 0 1 0 1.5Z"/></svg>';
+  if (notificationButton) {
+    notificationButton.className = "dashboard-icon-btn dashboard-bell";
+    notificationButton.title = "Enable or disable browser notifications";
+    notificationButton.setAttribute("aria-label", "Browser notification alerts");
+    notificationButton.innerHTML = '<svg class="dashboard-bell-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg><span class="dashboard-alert-state" id="alertState">OFF</span>';
+    headerActions.appendChild(notificationButton);
+  }
+  headerActions.appendChild(themeButton);
+  headerActions.appendChild(headerSettingsButton);
+  if (headerMode) {
+    headerMode.classList.add("dashboard-header-mode");
+    headerActions.appendChild(headerMode);
+  }
+  if (simulatorButton) {
+    simulatorButton.classList.remove("settings");
+    simulatorButton.classList.add("dashboard-pause-demo-btn");
+    simulatorButton.textContent = "Ⅱ";
+    simulatorButton.title = "Pause demo simulator";
+    simulatorButton.setAttribute("aria-label", "Pause demo simulator");
+    const modeButtons = document.querySelector(".mode-panel .mode-buttons");
+    if (modeButtons) modeButtons.appendChild(simulatorButton);
+    const syncSimulatorButton = () => {
+      const isPaused = simulatorButton.textContent.trim() === "▶";
+      const isLive = /LIVE/i.test(headerMode?.textContent || "");
+      const glyph = isPaused ? "▶" : "Ⅱ";
+      if (simulatorButton.textContent.trim() !== glyph) simulatorButton.textContent = glyph;
+      simulatorButton.disabled = isLive;
+      simulatorButton.title = isLive ? "Demo pause is unavailable in live mode" :
+        isPaused ? "Resume demo simulator" : "Pause demo simulator";
+      simulatorButton.setAttribute("aria-label", simulatorButton.title);
+    };
+    syncSimulatorButton();
+    if (typeof MutationObserver === "function") {
+      new MutationObserver(syncSimulatorButton).observe(simulatorButton, {
+        childList: true, characterData: true, subtree: true
+      });
+      if (headerMode) new MutationObserver(syncSimulatorButton).observe(headerMode, {
+        childList: true, characterData: true, subtree: true
+      });
+    }
+  }
+  header.appendChild(headerActions);
+
+  const logo = header.querySelector(".logo");
+  if (logo) {
+    logo.innerHTML = '<svg viewBox="0 0 72 64" aria-hidden="true"><path d="M6 55h9V40H6zm16 0h9V29h-9zm16 0h9V19h-9zm16 0h9V9h-9z" fill="#12a66b"/><path d="M8 33 26 18l12 7L61 5" fill="none" stroke="#156fca" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M49 6h13v13" fill="none" stroke="#156fca" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  }
+  const brandTagline = header.querySelector(".brand p");
+  if (brandTagline) brandTagline.textContent = "Smart Analysis • Smart Signals";
+
+  const views = document.createElement("main");
+  views.id = "dashboardViews";
+  views.className = "dashboard-views";
+  views.innerHTML =
+    '<section class="dashboard-view" id="view-dashboard" data-view-panel="dashboard">' +
+      '<div class="dashboard-section-head"><div><h2>Market Overview</h2><p>Six indices • Read-only market signals</p></div><span class="dashboard-preview-tag" id="dashboardPreviewTag">LIVE DATA • READ ONLY</span></div>' +
+      '<div class="dashboard-index-list" id="dashboardIndexCards"></div>' +
+      '<section class="dashboard-accuracy-panel">' +
+        '<div class="dashboard-subheading"><h3>Signal Accuracy</h3><span>Closed paper trades only</span></div>' +
+        '<div class="dashboard-accuracy-grid">' +
+          '<div><small>Profit %</small><strong id="dashboardProfitPct">--</strong></div>' +
+          '<div><small>Loss %</small><strong id="dashboardLossPct">--</strong></div>' +
+          '<div><small>Accuracy</small><strong id="dashboardAccuracyPct">--</strong></div>' +
+        '</div>' +
+      '</section>' +
+      '<section class="dashboard-data-panel">' +
+        '<div class="dashboard-data-heading"><div><strong id="dashboardDataSource">DATA SOURCE: UPSTOX</strong><p id="dashboardDataDetail">Signal Only • Live Validation Pending</p></div><span class="dashboard-demo-pill" id="dashboardModePill">DEMO MODE</span></div>' +
+        '<div class="dashboard-status-row" id="dashboardStatusSummary">Checking server and data status…</div>' +
+        '<div id="dashboardServerMount"></div><div id="dashboardLegacyStatusMount"></div>' +
+      '</section>' +
+    '</section>' +
+    '<section class="dashboard-view" id="view-signals" data-view-panel="signals" hidden>' +
+      '<div class="dashboard-section-head"><div><h2>Live Signals</h2><p>Validated signals only • No broker orders</p></div><span class="dashboard-preview-tag">SIGNAL ONLY</span></div>' +
+      '<div id="dashboardModeMount"></div><div id="dashboardInstallMount"></div><div id="dashboardChartMount"></div>' +
+      '<div id="dashboardSignalMount"></div><div id="dashboardOptionMount"></div><div id="dashboardOverviewMount"></div>' +
+      '<details class="dashboard-advanced"><summary>Advanced feed and scanner diagnostics</summary><div id="dashboardDiagnosticsMount"></div></details>' +
+    '</section>' +
+    '<section class="dashboard-view" id="view-orders" data-view-panel="orders" hidden>' +
+      '<div class="dashboard-section-head"><div><h2>Paper Trading Orders</h2><p>Virtual positions only • No real money or broker orders</p></div><span class="dashboard-preview-tag dashboard-paper-tag">PAPER ONLY</span></div>' +
+      '<section class="paper-wallet-panel" aria-label="Paper wallet balance">' +
+        '<div class="paper-wallet-heading"><div><h3>Paper Wallet</h3><p>Initial virtual balance: ₹1,00,000</p></div><span class="paper-wallet-safe">VIRTUAL WALLET</span></div>' +
+        '<div class="paper-wallet-grid">' +
+          '<div class="wallet-current"><small>Current Wallet Balance</small><strong id="paperWalletCurrent">₹1,00,000.00</strong></div>' +
+          '<div><small>Initial Balance</small><strong id="paperWalletInitial">₹1,00,000.00</strong></div>' +
+          '<div><small>Available Balance</small><strong id="paperWalletAvailable">₹1,00,000.00</strong></div>' +
+          '<div><small>Invested Amount</small><strong id="paperWalletInvested">₹0.00</strong></div>' +
+          '<div><small>Realized P&amp;L</small><strong id="paperWalletRealized">₹0.00</strong></div>' +
+          '<div><small>Unrealized P&amp;L</small><strong id="paperWalletUnrealized">₹0.00</strong></div>' +
+        '</div>' +
+        '<p class="paper-wallet-note">One-lot option premium × official lot size is reserved when a paper position opens. New positions are blocked when available balance is insufficient. Brokerage, taxes and slippage are not included.</p>' +
+        '<p class="paper-wallet-device-note">Wallet and paper history are stored in this browser on this device for now. Phone and PC balances do not sync yet.</p>' +
+      '</section>' +
+      '<div id="dashboardOrdersMount"></div>' +
+    '</section>' +
+    '<section class="dashboard-view" id="view-history" data-view-panel="history" hidden>' +
+      '<div class="dashboard-section-head"><div><h2>History</h2><p>Completed paper trades and recorded events</p></div><span class="dashboard-preview-tag">TRADE JOURNAL</span></div>' +
+      '<div id="dashboardPaperHistoryMount"></div><div id="dashboardLegacyHistoryMount"></div><div id="dashboardEventHistoryMount"></div>' +
+    '</section>';
+  nav.insertAdjacentElement("afterend", views);
+
+  const move = (selector, targetId) => {
+    const node = typeof selector === "string" ? document.querySelector(selector) : selector;
+    const target = byId(targetId);
+    if (node && target) target.appendChild(node);
+    return node;
+  };
+
+  move("#darshanServerPanel", "dashboardServerMount");
+  move(".demo-status-strip", "dashboardLegacyStatusMount");
+  move(".mode-panel", "dashboardModeMount");
+  const installButton = byId("installBtn");
+  move(installButton?.closest("section") || installButton, "dashboardInstallMount");
+  move(".top-grid", "dashboardChartMount");
+  move(".chart-panel", "dashboardChartMount");
+  move(".signal-row", "dashboardSignalMount");
+  move("#optionChainPanel", "dashboardOptionMount");
+  move("#indicatorLearningPanel", "dashboardOptionMount");
+  move(".overview", "dashboardOverviewMount");
+  move("#multiIndexPaperPanel", "dashboardOrdersMount");
+  move("#paperJournalPanel", "dashboardPaperHistoryMount");
+  move(".history-panel", "dashboardEventHistoryMount");
+
+  const diagnostics = document.createElement("div");
+  diagnostics.className = "dashboard-diagnostics-stack";
+  const diagnosticsDetails = document.createElement("details");
+  diagnosticsDetails.className = "dashboard-diagnostics-subdetails";
+  diagnosticsDetails.innerHTML = '<summary>Raw feed status</summary><div id="dashboardRawFeedMount"></div>';
+  const scannerDetails = document.createElement("details");
+  scannerDetails.className = "dashboard-diagnostics-subdetails";
+  scannerDetails.innerHTML = '<summary>60-feed multi-timeframe scanner</summary><div id="dashboardScannerMount"></div>';
+  const demoDetails = document.createElement("details");
+  demoDetails.className = "dashboard-diagnostics-subdetails";
+  demoDetails.innerHTML = '<summary>Demo test controls</summary><div id="dashboardDemoControlsMount"></div>';
+  diagnostics.append(diagnosticsDetails, scannerDetails, demoDetails);
+  byId("dashboardDiagnosticsMount").appendChild(diagnostics);
+  move("#feedDiagnostics", "dashboardRawFeedMount");
+  move("#indexBoard", "dashboardRawFeedMount");
+  move("#multiIndexScannerPanel", "dashboardScannerMount");
+  move(".test-panel", "dashboardDemoControlsMount");
+
+  const paperPanel = byId("multiIndexPaperPanel");
+  if (paperPanel) {
+    const journalHeading = [...paperPanel.querySelectorAll("h3")]
+      .find(node => /MULTI-INDEX PAPER JOURNAL/i.test(node.textContent));
+    if (journalHeading) {
+      const tableWrapper = journalHeading.nextElementSibling;
+      const note = tableWrapper?.nextElementSibling;
+      const historyWrapper = document.createElement("section");
+      historyWrapper.className = "dashboard-paper-history-block";
+      historyWrapper.appendChild(journalHeading);
+      if (tableWrapper) historyWrapper.appendChild(tableWrapper);
+      if (note) historyWrapper.appendChild(note);
+      byId("dashboardPaperHistoryMount").appendChild(historyWrapper);
+    }
+  }
+
+  const indexBoard = byId("indexBoard");
+  if (indexBoard) {
+    indexBoard.classList.add("dashboard-internal-compat");
+    indexBoard.setAttribute("aria-hidden", "true");
+  }
+
+  if (notificationButton) {
+    notificationButton.innerHTML = '<svg class="dashboard-bell-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg><span class="dashboard-alert-state" id="alertState">OFF</span>';
+    const stateLabel = byId("alertState");
+    if (stateLabel) stateLabel.setAttribute("aria-hidden", "true");
+  }
+
+  function applyTheme(theme) {
+    const dark = theme === "dark";
+    document.body.classList.toggle("ui-dark", dark);
+    document.body.classList.toggle("ui-light", !dark);
+    themeButton.textContent = dark ? "☀" : "☾";
+    themeButton.title = dark ? "Switch to light mode" : "Switch to dark mode";
+    themeButton.setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode");
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) themeMeta.content = dark ? "#080e1c" : "#f2f6fc";
+    try { localStorage.setItem(THEME_KEY, dark ? "dark" : "light"); } catch (_) {}
+  }
+  let savedTheme = "light";
+  try { savedTheme = localStorage.getItem(THEME_KEY) === "dark" ? "dark" : "light"; } catch (_) {}
+  applyTheme(savedTheme);
+  themeButton.addEventListener("click", () => {
+    applyTheme(document.body.classList.contains("ui-dark") ? "light" : "dark");
+    syncSettingsDialog();
+  });
+
+  const settingsLayer = document.createElement("div");
+  settingsLayer.id = "dashboardSettingsLayer";
+  settingsLayer.className = "dashboard-settings-layer";
+  settingsLayer.hidden = true;
+  settingsLayer.innerHTML =
+    '<section class="dashboard-settings-dialog" role="dialog" aria-modal="true" aria-labelledby="dashboardSettingsTitle" tabindex="-1">' +
+      '<header class="dashboard-settings-heading"><div><h2 id="dashboardSettingsTitle">Settings</h2><p>AI TRADE BY DARSHAN</p></div><button type="button" id="dashboardSettingsClose" aria-label="Close settings">×</button></header>' +
+      '<section class="dashboard-settings-section"><h3>Appearance</h3><div class="dashboard-settings-theme"><button type="button" data-dashboard-theme="light">Light Mode</button><button type="button" data-dashboard-theme="dark">Dark Mode</button></div><p>Light Mode is the default. Your choice is saved on this device.</p></section>' +
+      '<section class="dashboard-settings-section"><h3>Notifications</h3><strong id="dashboardSettingsAlertState">Checking…</strong><p>Use the bell in the header to enable or disable browser alerts. Alerts work while the dashboard is running; app-closed push alerts are not configured.</p></section>' +
+      '<section class="dashboard-settings-section"><h3>Market data and signals</h3><p>UPSTOX market data • Signal-only display • No broker orders or real-money transactions.</p></section>' +
+      '<section class="dashboard-settings-section"><h3>Paper wallet storage</h3><p id="dashboardSettingsWalletNote">The ₹1,00,000 virtual wallet and paper history are stored in this browser on this device. They do not sync between your phone and PC yet.</p></section>' +
+      '<div class="dashboard-settings-footer"><button type="button" id="dashboardSettingsDone">Done</button></div>' +
+    '</section>';
+  document.body.appendChild(settingsLayer);
+
+  const settingsDialog = settingsLayer.querySelector(".dashboard-settings-dialog");
+  const closeSettings = () => {
+    settingsLayer.hidden = true;
+    headerSettingsButton.focus();
+  };
+  function syncSettingsDialog() {
+    const alertState = byId("alertState")?.textContent?.trim() || "NOT AVAILABLE";
+    const alertNode = byId("dashboardSettingsAlertState");
+    if (alertNode) alertNode.textContent = alertState;
+    const dark = document.body.classList.contains("ui-dark");
+    for (const button of settingsLayer.querySelectorAll("[data-dashboard-theme]")) {
+      const selected = button.dataset.dashboardTheme === (dark ? "dark" : "light");
+      button.classList.toggle("active", selected);
+      button.setAttribute("aria-pressed", String(selected));
+    }
+  }
+  headerSettingsButton.addEventListener("click", () => {
+    syncSettingsDialog();
+    settingsLayer.hidden = false;
+    byId("dashboardSettingsClose")?.focus();
+  });
+  settingsLayer.addEventListener("click", event => {
+    if (event.target === settingsLayer || event.target.closest("[data-settings-dismiss]") ||
+        event.target.id === "dashboardSettingsClose" || event.target.id === "dashboardSettingsDone") {
+      closeSettings();
+      return;
+    }
+    const themeChoice = event.target.closest("[data-dashboard-theme]");
+    if (themeChoice) {
+      applyTheme(themeChoice.dataset.dashboardTheme);
+      syncSettingsDialog();
+    }
+  });
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && !settingsLayer.hidden) closeSettings();
+  });
+
+  function activateView(view) {
+    for (const button of nav.querySelectorAll("[data-view]")) {
+      const selected = button.dataset.view === view;
+      button.classList.toggle("active", selected);
+      button.setAttribute("aria-current", selected ? "page" : "false");
+    }
+    for (const panel of views.querySelectorAll("[data-view-panel]")) {
+      panel.hidden = panel.dataset.viewPanel !== view;
+    }
+    try { localStorage.setItem("ai-trade-by-darshan-last-view", view); } catch (_) {}
+  }
+  nav.addEventListener("click", event => {
+    const button = event.target.closest("[data-view]");
+    if (button) activateView(button.dataset.view);
+  });
+  activateView("dashboard");
+
+  function istDay(value) {
+    const stamp = typeof value === "number" ? value : Date.parse(value || "");
+    if (!Number.isFinite(stamp)) return null;
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit"
+    }).format(new Date(stamp));
+  }
+
+  function sessionChange(price, candles) {
+    if (!Array.isArray(candles) || candles.length < 2 || !isPositive(price)) return null;
+    const ordered = [...candles].filter(bar => Number.isFinite(Date.parse(bar.timestamp || "")))
+      .sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
+    const days = [...new Set(ordered.map(bar => istDay(bar.timestamp)).filter(Boolean))];
+    if (days.length < 2) return null;
+    const previousDay = days[days.length - 2];
+    const previousBars = ordered.filter(bar => istDay(bar.timestamp) === previousDay);
+    const previousClose = Number(previousBars[previousBars.length - 1]?.close);
+    if (!isPositive(previousClose)) return null;
+    return ((price - previousClose) / previousClose) * 100;
+  }
+
+  function makeSparkline(candles, tone) {
+    const values = (Array.isArray(candles) ? candles : [])
+      .slice(-14).map(item => Number(item.close)).filter(Number.isFinite);
+    if (values.length < 2) return '<span class="dashboard-spark-empty">—</span>';
+    const min = Math.min(...values), max = Math.max(...values);
+    const range = max - min || 1;
+    const points = values.map((value, index) => {
+      const x = 2 + index * 96 / (values.length - 1);
+      const y = 30 - ((value - min) / range) * 26;
+      return x.toFixed(1) + "," + y.toFixed(1);
+    }).join(" ");
+    return '<svg class="dashboard-spark ' + tone + '" viewBox="0 0 100 34" role="img" aria-label="Recent price movement"><polyline points="' +
+      points + '" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  }
+
+  function getScannerRows() {
+    try {
+      return Array.isArray(window.MultiIndexScanner?.getResults?.())
+        ? window.MultiIndexScanner.getResults() : [];
+    } catch (_) { return []; }
+  }
+
+  function freshIndexQuote(index, now) {
+    try {
+      const snapshot = window.AITradeGetIndexPrice?.(index);
+      const price = Number(snapshot?.price);
+      const receivedAt = Number(snapshot?.receivedAt);
+      const age = now - receivedAt;
+      return Number.isFinite(price) && price > 0 && Number.isFinite(receivedAt) &&
+        age >= -30000 && age <= 15000 ? price : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function scannerRowIsFresh(row, now) {
+    try {
+      return window.MultiIndexScanner?.isFreshCandleRow?.(row, now) === true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function isConfirmedDashboardCandidate(row, allRows, now) {
+    const signal = row?.signalStatus;
+    const expectedType = signal === "BUY CE" ? "CE" : signal === "BUY PE" ? "PE" : null;
+    const side = expectedType === "CE" ? "BULLISH" : expectedType === "PE" ? "BEARISH" : null;
+    const contract = row?.optionAnalysis?.contract;
+    if (!side || row?.optionAnalysis?.action !== "PRELIMINARY_CANDIDATE" ||
+        !scannerRowIsFresh(row, now) || contract?.optionType !== expectedType ||
+        typeof contract.instrumentKey !== "string" || !contract.instrumentKey ||
+        !Number.isFinite(Number(contract.strikePrice)) || Number(contract.strikePrice) <= 0) {
+      return false;
+    }
+    try {
+      const alignment = window.MultiIndexScanner?.evaluateMultiTimeframeAlignment?.(
+        allRows, row.index, side, Number(row.interval), now
+      );
+      return alignment?.valid === true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function getIndexData(index, allRows, scannerMode, now) {
+    const rows = allRows.filter(row => row?.index === index);
+    const fiveMinute = rows.find(row => Number(row.interval) === 5) || null;
+    const freshFiveMinute = !!fiveMinute &&
+      ["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(String(fiveMinute.status || "")) &&
+      scannerRowIsFresh(fiveMinute, now);
+    const price = scannerMode === "live" ? freshIndexQuote(index, now) : null;
+    const candles = freshFiveMinute && Array.isArray(fiveMinute?.candles) ? fiveMinute.candles : [];
+    const change = price != null && freshFiveMinute ? sessionChange(price, candles) : null;
+    const rawTrend = freshFiveMinute ? String(fiveMinute.status || "") : "";
+    const trend = rawTrend.includes("BULLISH") ? "BULLISH" :
+      rawTrend.includes("BEARISH") ? "BEARISH" :
+      rawTrend.includes("SIDEWAYS") ? "SIDEWAYS" : "WAIT";
+    const liveCandidate = scannerMode === "live" && price != null && freshFiveMinute
+      ? rows.filter(row => ["BUY CE", "BUY PE"].includes(row?.signalStatus) &&
+          isConfirmedDashboardCandidate(row, allRows, now))
+        .sort((a, b) => Number(a.interval) - Number(b.interval))[0]
+      : null;
+    const signal = liveCandidate?.signalStatus || "WAIT";
+    const state = scannerMode === "historical" ? "HISTORICAL" :
+      scannerMode === "live" && price != null && freshFiveMinute ? "LIVE SCAN" : "WAITING";
+    return { index, price, change, trend, candles, signal, state, interval: liveCandidate?.interval || 5 };
+  }
+
+  function renderDashboardCards() {
+    const host = byId("dashboardIndexCards");
+    if (!host) return;
+    const rows = getScannerRows();
+    const scannerMode = window.MultiIndexScanner?.getMode?.() || "idle";
+    const now = Date.now();
+    const cards = INDEXES.map(index => getIndexData(index, rows, scannerMode, now));
+    host.replaceChildren();
+    for (const item of cards) {
+      const article = document.createElement("button");
+      article.type = "button";
+      article.className = "dashboard-index-row";
+      article.dataset.index = item.index;
+      article.setAttribute("aria-label", "Open " + item.index + " chart and details");
+      const pctText = Number.isFinite(item.change)
+        ? (item.change > 0 ? "+" : "") + item.change.toFixed(2) + "%"
+        : item.state === "HISTORICAL" ? "HISTORICAL" : "--";
+      const tone = Number.isFinite(item.change) ? item.change >= 0 ? "positive" : "negative" :
+        item.trend === "BEARISH" ? "negative" : item.trend === "BULLISH" ? "positive" : "neutral";
+      const signalClass = item.signal === "BUY CE" ? "signal-ce" :
+        item.signal === "BUY PE" ? "signal-pe" : "signal-wait";
+      const trendText = item.trend === "BULLISH" ? "BULLISH" :
+        item.trend === "BEARISH" ? "BEARISH" :
+        item.trend === "SIDEWAYS" ? "SIDEWAYS" : "WAIT";
+      article.innerHTML =
+        '<span class="dashboard-index-ident"><strong>' + item.index + '</strong><small>' + money(item.price) + '</small></span>' +
+        '<span class="dashboard-index-change ' + tone + '">' +
+          (Number.isFinite(item.change) && item.change >= 0 ? "▲ " : Number.isFinite(item.change) ? "▼ " : "") + pctText + '</span>' +
+        '<span class="dashboard-index-spark">' + makeSparkline(item.candles, tone) + '</span>' +
+        '<span class="dashboard-index-trend">' + trendText + '</span>' +
+        '<span class="dashboard-index-signal ' + signalClass + '">' + item.signal + '</span>' +
+        '<span class="dashboard-index-open">OPEN CHART ›</span>';
+      article.addEventListener("click", () => {
+        activateView("signals");
+        const selector = byId("indexSelect");
+        if (selector && selector.value !== item.index) {
+          selector.value = item.index;
+          selector.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+        const chartPanel = byId("chart")?.closest(".chart-panel");
+        chartPanel?.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+      host.appendChild(article);
+    }
+    const liveStatus = (byId("modeStatus")?.textContent || "").toUpperCase();
+    const liveQuoteCount = cards.filter(item => Number.isFinite(item.price)).length;
+    const tag = byId("dashboardPreviewTag");
+    const isDemo = liveStatus.includes("DEMO") || (byId("headerMode")?.textContent || "").toUpperCase().includes("DEMO");
+    if (tag) tag.textContent = isDemo ? "DEMO PREVIEW" :
+      scannerMode === "historical" ? "HISTORICAL DATA • NO LIVE SIGNALS" :
+      scannerMode === "live" && liveQuoteCount === INDEXES.length ? "LIVE DATA • READ ONLY" :
+      scannerMode === "live" ? "LIVE DATA • SOME FEEDS WAITING" : "LIVE DATA NOT CONNECTED";
+    syncSettingsDialog();
+  }
+
+  function renderAccuracy() {
+    const trades = window.MultiIndexPaperTrading?.getHistory?.() || [];
+    const valid = trades.filter(item => item && item.grossPnl != null &&
+      Number.isFinite(Number(item.grossPnl)) && Number.isFinite(Number(item.entryPremium)) &&
+      Number(item.entryPremium) > 0 && Number(item.lotSize) > 0);
+    const capital = valid.reduce((sum, item) => sum + Number(item.entryPremium) * Number(item.lotSize), 0);
+    const wins = valid.filter(item => Number(item.grossPnl) > 0);
+    const losses = valid.filter(item => Number(item.grossPnl) < 0);
+    const profit = wins.reduce((sum, item) => sum + Number(item.grossPnl), 0);
+    const loss = Math.abs(losses.reduce((sum, item) => sum + Number(item.grossPnl), 0));
+    byId("dashboardProfitPct").textContent = capital > 0 ? (profit / capital * 100).toFixed(1) + "%" : "--";
+    byId("dashboardLossPct").textContent = capital > 0 ? (loss / capital * 100).toFixed(1) + "%" : "--";
+    const decided = wins.length + losses.length;
+    byId("dashboardAccuracyPct").textContent = decided
+      ? (wins.length / decided * 100).toFixed(1) + "%" : "--";
+  }
+
+  function renderDashboardStatus() {
+    const source = (byId("dataSourceStatus")?.textContent || "").trim();
+    const chart = (byId("chartStatus")?.textContent || "").trim();
+    const scenario = (byId("scenarioStatus")?.textContent || "").trim();
+    const status = (byId("darshanServerStatus")?.textContent || "").trim();
+    const mode = (byId("headerMode")?.textContent || "").trim();
+    byId("dashboardDataSource").textContent = "DATA SOURCE: " + (source || "UPSTOX");
+    byId("dashboardDataDetail").textContent =
+      (byId("modeStatus")?.textContent || "Signal Only • Live Validation Pending").trim();
+    byId("dashboardModePill").textContent = mode || "DEMO MODE";
+    const details = [chart, scenario, status].filter(Boolean);
+    byId("dashboardStatusSummary").textContent = details.join(" • ") || "Signal Only • Live Validation Pending";
+  }
+
+  function formatSignedRupees(value) {
+    if (value == null) return "--";
+    const number = Number(value);
+    if (!Number.isFinite(number)) return "--";
+    return (number > 0 ? "+₹" : number < 0 ? "-₹" : "₹") +
+      Math.abs(number).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  function renderWallet() {
+    const wallet = window.MultiIndexPaperTrading?.getWalletSnapshot?.();
+    if (!wallet) return;
+    const fields = {
+      paperWalletCurrent: moneyRupees(wallet.currentBalance),
+      paperWalletInitial: moneyRupees(wallet.initialBalance),
+      paperWalletAvailable: moneyRupees(wallet.availableBalance),
+      paperWalletInvested: moneyRupees(wallet.investedAmount),
+      paperWalletRealized: formatSignedRupees(wallet.realizedPnl),
+      paperWalletUnrealized: formatSignedRupees(wallet.unrealizedPnl)
+    };
+    for (const [id, value] of Object.entries(fields)) {
+      if (byId(id)) byId(id).textContent = value;
+    }
+  }
+
+  function refresh() {
+    renderDashboardCards();
+    renderAccuracy();
+    renderDashboardStatus();
+    renderWallet();
+    syncSettingsDialog();
+  }
+
+  refresh();
+  window.setInterval(refresh, 1500);
+  window.addEventListener("storage", event => {
+    if (event.key === THEME_KEY) applyTheme(event.newValue === "dark" ? "dark" : "light");
+  });
+})();

@@ -13,13 +13,13 @@
 </script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#080e1c">
+<meta name="theme-color" content="#f2f6fc">
 <meta name="description" content="AI TRADE BY DARSHAN - Upstox market data dashboard">
 
 <title>AI TRADE BY DARSHAN</title>
 
 <link rel="manifest" href="./manifest.json">
-<link rel="stylesheet" href="./styles.css?v=20261217-13">
+<link rel="stylesheet" href="./styles.css?v=20261219-01">
 
 <style>
 .signal-card[hidden],
@@ -654,10 +654,11 @@
 <script defer src="./multi-index-price-action.js?v=20261216-11"></script>
 <script defer src="./multi-index-breadth.js?v=20261216-11"></script>
 <script defer src="./multi-index-option-engine.js?v=20261216-11"></script>
-<script defer src="./multi-index-paper-trading.js?v=20261218-05"></script>
+<script defer src="./multi-index-paper-trading.js?v=20261219-01"></script>
 <script defer src="./multi-market-scanner.js?v=20261218-36"></script>
 <script defer src="./market-calendar.js?v=20261216-19"></script>
 <script defer src="./script.js?v=20261219-36"></script>
+<script defer src="./dashboard-layout.js?v=20261219-01"></script>
 
 <script>
 
@@ -739,7 +740,7 @@ window.addEventListener("appinstalled", () => {
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js?v=20261219-49")
+    navigator.serviceWorker.register("./sw.js?v=20261219-50")
       .catch(error => {
         console.warn("Service worker unavailable:", error);
       });

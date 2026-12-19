@@ -249,3 +249,44 @@ test("market-status lookup has no cross-scope lifecycle variable and quote respo
   );
   assert.ok(quoteFetchAt >= 0 && quoteLifecycleGuardAt > quoteFetchAt);
 });
+
+
+test("paper wallet starts at ₹100,000 and reserves one-lot capital while reflecting realized and unrealized P&L", () => {
+  const fs = require("node:fs");
+  const vm = require("node:vm");
+  const source = fs.readFileSync(require.resolve("../multi-index-paper-trading.js"), "utf8");
+  const store = new Map([[
+    "ai-trade-by-darshan-multi-index-paper-v1",
+    JSON.stringify({
+      positions: [{
+        index: "NIFTY", instrumentKey: "NSE_FO|NIFTY_CE",
+        entryPremium: 100, targetPremium: 130, stopLossPremium: 80,
+        lotSize: 50, lastBid: 110, lastAsk: 111, lastLtp: 110, lastQuoteAt: new Date().toISOString(),
+        optionType: "CE", expiry: "2026-12-24"
+      }],
+      history: [{
+        index: "BANKNIFTY", entryPremium: 100, exitPremium: 110,
+        lotSize: 50, grossPnl: 500, exitTime: new Date().toISOString()
+      }],
+      lastEntryByIndex: {}
+    })
+  ]]);
+  const context = {
+    localStorage: {
+      getItem: key => store.get(key) || null,
+      setItem: (key, value) => store.set(key, value)
+    },
+    setInterval: () => 1,
+    clearInterval: () => {},
+    MarketMath: { calculateOptionLotPnl: () => ({ available: true, grossPnl: 500 }) }
+  };
+  vm.createContext(context);
+  vm.runInContext(source, context, { filename: "multi-index-paper-trading.js" });
+  const wallet = context.MultiIndexPaperTrading.getWalletSnapshot();
+  assert.equal(wallet.initialBalance, 100000);
+  assert.equal(wallet.realizedPnl, 500);
+  assert.equal(wallet.investedAmount, 5000);
+  assert.equal(wallet.unrealizedPnl, 500);
+  assert.equal(wallet.availableBalance, 95500);
+  assert.equal(wallet.currentBalance, 101000);
+});
