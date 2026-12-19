@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - "script.js"
+      - "dashboard-layout.js"
       - "index.html"
       - "manifest.json"
       - "styles.css"
@@ -44,6 +45,7 @@ on:
     paths:
       - "cloudflare/wrangler.toml"
       - "script.js"
+      - "dashboard-layout.js"
       - "index.html"
       - "manifest.json"
       - "styles.css"
@@ -84,6 +86,8 @@ jobs:
         uses: actions/checkout@v4
       - name: Check dashboard JavaScript
         run: node --check script.js
+      - name: Check dashboard layout JavaScript
+        run: node --check dashboard-layout.js && node --check cloudflare/public/dashboard-layout.js
       - name: Check NSE market calendar
         run: node --check market-calendar.js
       - name: Check PWA service worker
