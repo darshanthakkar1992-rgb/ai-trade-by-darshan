@@ -307,32 +307,32 @@ test("breadth request failure is isolated and fails closed", async () => {
 });
 
 const alignedBull = globalThis.MultiIndexScanner.evaluateMultiTimeframeAlignment([
-  { index: "NIFTY", interval: 15, status: "BULLISH BIAS" },
-  { index: "NIFTY", interval: 30, status: "BULLISH BIAS" }
-], "NIFTY", "BULLISH", 5);
+  { index: "NIFTY", interval: 15, status: "BULLISH BIAS", lastCandleAt: new Date(FIXED_NOW - 15 * 60000).toISOString() },
+  { index: "NIFTY", interval: 30, status: "BULLISH BIAS", lastCandleAt: new Date(FIXED_NOW - 30 * 60000).toISOString() }
+], "NIFTY", "BULLISH", 5, FIXED_NOW);
 assert.equal(alignedBull.valid, true);
 
 const alignedScalping = globalThis.MultiIndexScanner.evaluateMultiTimeframeAlignment([
-  { index: "NIFTY", interval: 15, status: "BEARISH BIAS" },
-  { index: "NIFTY", interval: 30, status: "BEARISH BIAS" }
-], "NIFTY", "BEARISH", 1);
+  { index: "NIFTY", interval: 15, status: "BEARISH BIAS", lastCandleAt: new Date(FIXED_NOW - 15 * 60000).toISOString() },
+  { index: "NIFTY", interval: 30, status: "BEARISH BIAS", lastCandleAt: new Date(FIXED_NOW - 30 * 60000).toISOString() }
+], "NIFTY", "BEARISH", 1, FIXED_NOW);
 assert.equal(alignedScalping.valid, true);
 
 const alignedSwing = globalThis.MultiIndexScanner.evaluateMultiTimeframeAlignment([
-  { index: "BANKNIFTY", interval: 30, status: "BULLISH BIAS" },
-  { index: "BANKNIFTY", interval: 60, status: "BULLISH BIAS" }
-], "BANKNIFTY", "BULLISH", 15);
+  { index: "BANKNIFTY", interval: 30, status: "BULLISH BIAS", lastCandleAt: new Date(FIXED_NOW - 30 * 60000).toISOString() },
+  { index: "BANKNIFTY", interval: 60, status: "BULLISH BIAS", lastCandleAt: new Date(FIXED_NOW - 60 * 60000).toISOString() }
+], "BANKNIFTY", "BULLISH", 15, FIXED_NOW);
 assert.equal(alignedSwing.valid, true);
 
 const alignedHourly = globalThis.MultiIndexScanner.evaluateMultiTimeframeAlignment([
-  { index: "SENSEX", interval: 120, status: "BEARISH BIAS" },
-  { index: "SENSEX", interval: 240, status: "BEARISH BIAS" }
-], "SENSEX", "BEARISH", 60);
+  { index: "SENSEX", interval: 120, status: "BEARISH BIAS", lastCandleAt: new Date(FIXED_NOW - 120 * 60000).toISOString() },
+  { index: "SENSEX", interval: 240, status: "BEARISH BIAS", lastCandleAt: new Date(FIXED_NOW - 240 * 60000).toISOString() }
+], "SENSEX", "BEARISH", 60, FIXED_NOW);
 assert.equal(alignedHourly.valid, true);
 
 const alignedTwoHour = globalThis.MultiIndexScanner.evaluateMultiTimeframeAlignment([
-  { index: "FINNIFTY", interval: 240, status: "BULLISH BIAS" }
-], "FINNIFTY", "BULLISH", 120);
+  { index: "FINNIFTY", interval: 240, status: "BULLISH BIAS", lastCandleAt: new Date(FIXED_NOW - 240 * 60000).toISOString() }
+], "FINNIFTY", "BULLISH", 120, FIXED_NOW);
 assert.equal(alignedTwoHour.valid, true);
 
 const unsupportedFourHour = globalThis.MultiIndexScanner.evaluateMultiTimeframeAlignment([
@@ -342,17 +342,51 @@ assert.equal(unsupportedFourHour.valid, false);
 assert.equal(unsupportedFourHour.reason, "HIGHER_TIMEFRAME_CONFIRMATION_UNAVAILABLE");
 
 const conflictingHigherTimeframe = globalThis.MultiIndexScanner.evaluateMultiTimeframeAlignment([
-  { index: "NIFTY", interval: 15, status: "BULLISH BIAS" },
-  { index: "NIFTY", interval: 30, status: "BEARISH BIAS" }
-], "NIFTY", "BULLISH");
+  { index: "NIFTY", interval: 15, status: "BULLISH BIAS", lastCandleAt: new Date(FIXED_NOW - 15 * 60000).toISOString() },
+  { index: "NIFTY", interval: 30, status: "BEARISH BIAS", lastCandleAt: new Date(FIXED_NOW - 30 * 60000).toISOString() }
+], "NIFTY", "BULLISH", 5, FIXED_NOW);
 assert.equal(conflictingHigherTimeframe.valid, false);
 assert.equal(conflictingHigherTimeframe.reason, "30M_DIRECTION_NOT_ALIGNED");
 
 const missingHigherTimeframe = globalThis.MultiIndexScanner.evaluateMultiTimeframeAlignment([
-  { index: "NIFTY", interval: 15, status: "BULLISH BIAS" }
-], "NIFTY", "BULLISH");
+  { index: "NIFTY", interval: 15, status: "BULLISH BIAS", lastCandleAt: new Date(FIXED_NOW - 15 * 60000).toISOString() }
+], "NIFTY", "BULLISH", 5, FIXED_NOW);
 assert.equal(missingHigherTimeframe.valid, false);
 assert.equal(missingHigherTimeframe.reason, "30M_DATA_NOT_READY");
+
+const staleHigherTimeframe = globalThis.MultiIndexScanner.evaluateMultiTimeframeAlignment([
+  { index: "NIFTY", interval: 15, status: "BULLISH BIAS", lastCandleAt: new Date(FIXED_NOW - 31 * 60000).toISOString() },
+  { index: "NIFTY", interval: 30, status: "BULLISH BIAS", lastCandleAt: new Date(FIXED_NOW - 30 * 60000).toISOString() }
+], "NIFTY", "BULLISH", 5, FIXED_NOW);
+assert.equal(staleHigherTimeframe.valid, false);
+assert.equal(staleHigherTimeframe.reason, "15M_CANDLE_STALE_OR_UNVERIFIED");
+
+const staleCandidate = {
+  index: "NIFTY", interval: 5, status: "BULLISH BIAS",
+  lastCandleAt: new Date(FIXED_NOW - 11 * 60000).toISOString()
+};
+assert.equal(globalThis.MultiIndexScanner.applyCandidateAnalysis(
+  staleCandidate, [staleCandidate], new Map(), new Map(), new Map(), FIXED_NOW
+), false);
+assert.equal(staleCandidate.signalStatus, "WAIT • SIGNAL CANDLE STALE OR UNVERIFIED");
+
+const freshCandidate = {
+  index: "NIFTY", interval: 15, status: "BULLISH BIAS",
+  lastCandleAt: new Date(FIXED_NOW - 15 * 60000).toISOString()
+};
+const staleFiveMinuteSpot = {
+  index: "NIFTY", interval: 5, status: "BULLISH BIAS", close: 25400,
+  lastCandleAt: new Date(FIXED_NOW - 11 * 60000).toISOString()
+};
+const freshHigherFrames = [
+  { index: "NIFTY", interval: 30, status: "BULLISH BIAS", lastCandleAt: new Date(FIXED_NOW - 30 * 60000).toISOString() },
+  { index: "NIFTY", interval: 60, status: "BULLISH BIAS", lastCandleAt: new Date(FIXED_NOW - 60 * 60000).toISOString() }
+];
+assert.equal(globalThis.MultiIndexScanner.applyCandidateAnalysis(
+  freshCandidate, [freshCandidate, staleFiveMinuteSpot, ...freshHigherFrames],
+  new Map(), new Map(), new Map(), FIXED_NOW
+), false);
+assert.equal(freshCandidate.signalStatus, "WAIT • FRESH 5M SPOT CANDLE REQUIRED");
 
 const feedFailure = globalThis.MultiIndexScanner.formatCandleFailure({
   error: "INDEX_CANDLE_UPSTREAM_FAILED",
