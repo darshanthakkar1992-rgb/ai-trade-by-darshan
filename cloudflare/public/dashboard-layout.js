@@ -51,8 +51,15 @@
   themeButton.title = "Switch light / dark mode";
   themeButton.setAttribute("aria-label", "Switch theme");
   const notificationButton = byId("notifyBtn");
-  const settingsButton = byId("settingsBtn");
+  const simulatorButton = byId("settingsBtn");
   const headerMode = byId("headerMode");
+  const headerSettingsButton = document.createElement("button");
+  headerSettingsButton.type = "button";
+  headerSettingsButton.id = "dashboardSettingsBtn";
+  headerSettingsButton.className = "dashboard-icon-btn dashboard-settings";
+  headerSettingsButton.title = "Settings";
+  headerSettingsButton.setAttribute("aria-label", "Open settings");
+  headerSettingsButton.innerHTML = '<svg class="dashboard-settings-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6Z"/><path d="m19.4 13.5 1.1.9-1.1 1.9-1.4-.5a7.7 7.7 0 0 1-1.5.9l-.2 1.5h-2.2l-.4-1.4a7.7 7.7 0 0 1-1.7 0l-.8 1.2-1.9-1.1.5-1.4a7.7 7.7 0 0 1-.9-1.5l-1.5-.2v-2.2l1.4-.4a7.7 7.7 0 0 1 0-1.7L7.6 8.8l1.1-1.9 1.4.5a7.7 7.7 0 0 1 1.5-.9l.2-1.5H14l.4 1.4a7.7 7.7 0 0 1 1.7 0l.8-1.2 1.9 1.1-.5 1.4a7.7 7.7 0 0 1 .9 1.5l1.5.2v2.2l-1.4.4a7.7 7.7 0 0 1 0 1.5Z"/></svg>';
   if (notificationButton) {
     notificationButton.className = "dashboard-icon-btn dashboard-bell";
     notificationButton.title = "Enable or disable browser notifications";
@@ -61,14 +68,38 @@
     headerActions.appendChild(notificationButton);
   }
   headerActions.appendChild(themeButton);
-  if (settingsButton) {
-    settingsButton.classList.add("dashboard-icon-btn", "dashboard-settings");
-    settingsButton.title = "Pause / resume demo simulator";
-    headerActions.appendChild(settingsButton);
-  }
+  headerActions.appendChild(headerSettingsButton);
   if (headerMode) {
     headerMode.classList.add("dashboard-header-mode");
     headerActions.appendChild(headerMode);
+  }
+  if (simulatorButton) {
+    simulatorButton.classList.remove("settings");
+    simulatorButton.classList.add("dashboard-pause-demo-btn");
+    simulatorButton.textContent = "Ⅱ";
+    simulatorButton.title = "Pause demo simulator";
+    simulatorButton.setAttribute("aria-label", "Pause demo simulator");
+    const modeButtons = document.querySelector(".mode-panel .mode-buttons");
+    if (modeButtons) modeButtons.appendChild(simulatorButton);
+    const syncSimulatorButton = () => {
+      const isPaused = simulatorButton.textContent.trim() === "▶";
+      const isLive = /LIVE/i.test(headerMode?.textContent || "");
+      const glyph = isPaused ? "▶" : "Ⅱ";
+      if (simulatorButton.textContent.trim() !== glyph) simulatorButton.textContent = glyph;
+      simulatorButton.disabled = isLive;
+      simulatorButton.title = isLive ? "Demo pause is unavailable in live mode" :
+        isPaused ? "Resume demo simulator" : "Pause demo simulator";
+      simulatorButton.setAttribute("aria-label", simulatorButton.title);
+    };
+    syncSimulatorButton();
+    if (typeof MutationObserver === "function") {
+      new MutationObserver(syncSimulatorButton).observe(simulatorButton, {
+        childList: true, characterData: true, subtree: true
+      });
+      if (headerMode) new MutationObserver(syncSimulatorButton).observe(headerMode, {
+        childList: true, characterData: true, subtree: true
+      });
+    }
   }
   header.appendChild(headerActions);
 
@@ -213,6 +244,59 @@
   applyTheme(savedTheme);
   themeButton.addEventListener("click", () => {
     applyTheme(document.body.classList.contains("ui-dark") ? "light" : "dark");
+    syncSettingsDialog();
+  });
+
+  const settingsLayer = document.createElement("div");
+  settingsLayer.id = "dashboardSettingsLayer";
+  settingsLayer.className = "dashboard-settings-layer";
+  settingsLayer.hidden = true;
+  settingsLayer.innerHTML =
+    '<section class="dashboard-settings-dialog" role="dialog" aria-modal="true" aria-labelledby="dashboardSettingsTitle" tabindex="-1">' +
+      '<header class="dashboard-settings-heading"><div><h2 id="dashboardSettingsTitle">Settings</h2><p>AI TRADE BY DARSHAN</p></div><button type="button" id="dashboardSettingsClose" aria-label="Close settings">×</button></header>' +
+      '<section class="dashboard-settings-section"><h3>Appearance</h3><div class="dashboard-settings-theme"><button type="button" data-dashboard-theme="light">Light Mode</button><button type="button" data-dashboard-theme="dark">Dark Mode</button></div><p>Light Mode is the default. Your choice is saved on this device.</p></section>' +
+      '<section class="dashboard-settings-section"><h3>Notifications</h3><strong id="dashboardSettingsAlertState">Checking…</strong><p>Use the bell in the header to enable or disable browser alerts. Alerts work while the dashboard is running; app-closed push alerts are not configured.</p></section>' +
+      '<section class="dashboard-settings-section"><h3>Market data and signals</h3><p>UPSTOX market data • Signal-only display • No broker orders or real-money transactions.</p></section>' +
+      '<section class="dashboard-settings-section"><h3>Paper wallet storage</h3><p id="dashboardSettingsWalletNote">The ₹1,00,000 virtual wallet and paper history are stored in this browser on this device. They do not sync between your phone and PC yet.</p></section>' +
+      '<div class="dashboard-settings-footer"><button type="button" id="dashboardSettingsDone">Done</button></div>' +
+    '</section>';
+  document.body.appendChild(settingsLayer);
+
+  const settingsDialog = settingsLayer.querySelector(".dashboard-settings-dialog");
+  const closeSettings = () => {
+    settingsLayer.hidden = true;
+    headerSettingsButton.focus();
+  };
+  function syncSettingsDialog() {
+    const alertState = byId("alertState")?.textContent?.trim() || "NOT AVAILABLE";
+    const alertNode = byId("dashboardSettingsAlertState");
+    if (alertNode) alertNode.textContent = alertState;
+    const dark = document.body.classList.contains("ui-dark");
+    for (const button of settingsLayer.querySelectorAll("[data-dashboard-theme]")) {
+      const selected = button.dataset.dashboardTheme === (dark ? "dark" : "light");
+      button.classList.toggle("active", selected);
+      button.setAttribute("aria-pressed", String(selected));
+    }
+  }
+  headerSettingsButton.addEventListener("click", () => {
+    syncSettingsDialog();
+    settingsLayer.hidden = false;
+    byId("dashboardSettingsClose")?.focus();
+  });
+  settingsLayer.addEventListener("click", event => {
+    if (event.target === settingsLayer || event.target.closest("[data-settings-dismiss]") ||
+        event.target.id === "dashboardSettingsClose" || event.target.id === "dashboardSettingsDone") {
+      closeSettings();
+      return;
+    }
+    const themeChoice = event.target.closest("[data-dashboard-theme]");
+    if (themeChoice) {
+      applyTheme(themeChoice.dataset.dashboardTheme);
+      syncSettingsDialog();
+    }
+  });
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && !settingsLayer.hidden) closeSettings();
   });
 
   function activateView(view) {
@@ -275,29 +359,69 @@
     } catch (_) { return []; }
   }
 
-  function getIndexData(index, allRows) {
+  function freshIndexQuote(index, now) {
+    try {
+      const snapshot = window.AITradeGetIndexPrice?.(index);
+      const price = Number(snapshot?.price);
+      const receivedAt = Number(snapshot?.receivedAt);
+      const age = now - receivedAt;
+      return Number.isFinite(price) && price > 0 && Number.isFinite(receivedAt) &&
+        age >= -30000 && age <= 15000 ? price : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function scannerRowIsFresh(row, now) {
+    try {
+      return window.MultiIndexScanner?.isFreshCandleRow?.(row, now) === true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function isConfirmedDashboardCandidate(row, allRows, now) {
+    const signal = row?.signalStatus;
+    const expectedType = signal === "BUY CE" ? "CE" : signal === "BUY PE" ? "PE" : null;
+    const side = expectedType === "CE" ? "BULLISH" : expectedType === "PE" ? "BEARISH" : null;
+    const contract = row?.optionAnalysis?.contract;
+    if (!side || row?.optionAnalysis?.action !== "PRELIMINARY_CANDIDATE" ||
+        !scannerRowIsFresh(row, now) || contract?.optionType !== expectedType ||
+        typeof contract.instrumentKey !== "string" || !contract.instrumentKey ||
+        !Number.isFinite(Number(contract.strikePrice)) || Number(contract.strikePrice) <= 0) {
+      return false;
+    }
+    try {
+      const alignment = window.MultiIndexScanner?.evaluateMultiTimeframeAlignment?.(
+        allRows, row.index, side, Number(row.interval), now
+      );
+      return alignment?.valid === true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function getIndexData(index, allRows, scannerMode, now) {
     const rows = allRows.filter(row => row?.index === index);
     const fiveMinute = rows.find(row => Number(row.interval) === 5) || null;
-    const priceNode = byId(COVERAGE[index]);
-    const quotePrice = Number(String(priceNode?.textContent || "").replace(/,/g, ""));
-    const candleStatusUsable = ["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(String(fiveMinute?.status || ""));
-    const price = isPositive(quotePrice) ? quotePrice :
-      candleStatusUsable ? Number(fiveMinute?.close) : NaN;
-    const candles = candleStatusUsable && Array.isArray(fiveMinute?.candles) ? fiveMinute.candles : [];
-    const change = sessionChange(price, candles);
-    const rawTrend = String(fiveMinute?.status || "");
+    const freshFiveMinute = !!fiveMinute &&
+      ["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(String(fiveMinute.status || "")) &&
+      scannerRowIsFresh(fiveMinute, now);
+    const price = scannerMode === "live" ? freshIndexQuote(index, now) : null;
+    const candles = freshFiveMinute && Array.isArray(fiveMinute?.candles) ? fiveMinute.candles : [];
+    const change = price != null && freshFiveMinute ? sessionChange(price, candles) : null;
+    const rawTrend = freshFiveMinute ? String(fiveMinute.status || "") : "";
     const trend = rawTrend.includes("BULLISH") ? "BULLISH" :
       rawTrend.includes("BEARISH") ? "BEARISH" :
       rawTrend.includes("SIDEWAYS") ? "SIDEWAYS" : "WAIT";
-    const scannerMode = window.MultiIndexScanner?.getMode?.() || "idle";
-    const liveCandidate = scannerMode === "live"
+    const liveCandidate = scannerMode === "live" && price != null && freshFiveMinute
       ? rows.filter(row => ["BUY CE", "BUY PE"].includes(row?.signalStatus) &&
-          row?.optionAnalysis?.action === "PRELIMINARY_CANDIDATE")
+          isConfirmedDashboardCandidate(row, allRows, now))
         .sort((a, b) => Number(a.interval) - Number(b.interval))[0]
       : null;
     const signal = liveCandidate?.signalStatus || "WAIT";
     const state = scannerMode === "historical" ? "HISTORICAL" :
-      scannerMode === "live" ? "LIVE SCAN" : "WAITING";
+      scannerMode === "live" && price != null && freshFiveMinute ? "LIVE SCAN" : "WAITING";
     return { index, price, change, trend, candles, signal, state, interval: liveCandidate?.interval || 5 };
   }
 
@@ -305,7 +429,9 @@
     const host = byId("dashboardIndexCards");
     if (!host) return;
     const rows = getScannerRows();
-    const cards = INDEXES.map(index => getIndexData(index, rows));
+    const scannerMode = window.MultiIndexScanner?.getMode?.() || "idle";
+    const now = Date.now();
+    const cards = INDEXES.map(index => getIndexData(index, rows, scannerMode, now));
     host.replaceChildren();
     for (const item of cards) {
       const article = document.createElement("button");
@@ -344,12 +470,14 @@
       host.appendChild(article);
     }
     const liveStatus = (byId("modeStatus")?.textContent || "").toUpperCase();
-    const scannerMode = window.MultiIndexScanner?.getMode?.() || "idle";
-    const isLive = liveStatus.includes("UPSTOX") && scannerMode === "live";
+    const liveQuoteCount = cards.filter(item => Number.isFinite(item.price)).length;
     const tag = byId("dashboardPreviewTag");
     const isDemo = liveStatus.includes("DEMO") || (byId("headerMode")?.textContent || "").toUpperCase().includes("DEMO");
-    if (tag) tag.textContent = isDemo ? "DEMO PREVIEW" : isLive ? "LIVE DATA • READ ONLY" :
-      scannerMode === "historical" ? "HISTORICAL DATA • NO LIVE SIGNALS" : "LIVE VALIDATION PENDING";
+    if (tag) tag.textContent = isDemo ? "DEMO PREVIEW" :
+      scannerMode === "historical" ? "HISTORICAL DATA • NO LIVE SIGNALS" :
+      scannerMode === "live" && liveQuoteCount === INDEXES.length ? "LIVE DATA • READ ONLY" :
+      scannerMode === "live" ? "LIVE DATA • SOME FEEDS WAITING" : "LIVE DATA NOT CONNECTED";
+    syncSettingsDialog();
   }
 
   function renderAccuracy() {
@@ -412,6 +540,7 @@
     renderAccuracy();
     renderDashboardStatus();
     renderWallet();
+    syncSettingsDialog();
   }
 
   refresh();
