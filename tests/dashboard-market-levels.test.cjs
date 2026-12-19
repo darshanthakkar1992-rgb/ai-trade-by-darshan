@@ -11,7 +11,7 @@ function sessionCandles(day, count = 75, offset = 0) {
     return {
       timestamp: new Date(sessionStart + index * 5 * 60000).toISOString(),
       open,
-      high: open + (index === 20 ? 35 : 3),
+      high: open + (index === count - 1 ? 35 : 3),
       low: open - (index === 12 ? 28 : 2),
       close: open + 1
     };
@@ -28,7 +28,7 @@ test("on a weekend, uses the latest complete trading session", () => {
   );
   assert.equal(levels.date, "2026-12-18");
   assert.equal(levels.candleCount, 75);
-  assert.equal(levels.high, 22120 + 35);
+  assert.equal(levels.high, 22100 + 74 + 35);
   assert.equal(levels.low, 22112 - 28);
 });
 
@@ -42,7 +42,7 @@ test("during a trading session, excludes the current session and uses the previo
   );
   assert.equal(levels.date, "2026-12-17");
   assert.equal(levels.candleCount, 75);
-  assert.equal(levels.high, 22000 + 20 + 35);
+  assert.equal(levels.high, 22000 + 74 + 35);
   assert.equal(levels.low, 22000 + 12 - 28);
 });
 
