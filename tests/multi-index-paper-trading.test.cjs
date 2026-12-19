@@ -261,7 +261,7 @@ test("paper wallet starts at ₹100,000 and reserves one-lot capital while refle
       positions: [{
         index: "NIFTY", instrumentKey: "NSE_FO|NIFTY_CE",
         entryPremium: 100, targetPremium: 130, stopLossPremium: 80,
-        lotSize: 50, lastBid: 110, lastAsk: 111, lastLtp: 110,
+        lotSize: 50, lastBid: 110, lastAsk: 111, lastLtp: 110, lastQuoteAt: new Date().toISOString(),
         optionType: "CE", expiry: "2026-12-24"
       }],
       history: [{
