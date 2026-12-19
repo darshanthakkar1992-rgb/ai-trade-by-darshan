@@ -10,7 +10,7 @@
 .app{max-width:980px;margin:auto;padding:18px 22px 20px}
 .top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
 .brand{display:flex;align-items:center;gap:12px;min-width:0}.logo{width:58px;height:54px;flex:none}.brand h1{margin:0;font-size:23px;font-weight:900;line-height:1.08;letter-spacing:.1px}.brand p{margin:5px 0 0;font-size:15px;font-weight:650;color:var(--muted)}
-.actions{display:flex;gap:8px}.iconbtn{height:42px;width:46px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--text);font-size:20px;box-shadow:var(--shadow);cursor:pointer}
+.actions{display:flex;gap:8px}.iconbtn{height:42px;width:46px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--text);font-size:20px;box-shadow:var(--shadow);cursor:pointer}.bell{position:relative}.count{position:absolute;right:-5px;top:-6px;min-width:18px;height:18px;padding:0 4px;border-radius:20px;background:#df3049;color:#fff;font-size:10px;font-weight:900;display:grid;place-items:center;border:2px solid var(--bg)}
 .tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin:0 0 18px}
 .tab{height:48px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--text);font-size:13px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap;cursor:pointer;box-shadow:var(--shadow)}
 .tab.active{background:var(--blue);border-color:var(--blue);color:white;box-shadow:0 3px 9px #1377df36}
@@ -52,7 +52,7 @@
   <svg class="logo" viewBox="0 0 72 64" aria-hidden="true"><path d="M6 55h9V40H6zm16 0h9V29h-9zm16 0h9V19h-9zm16 0h9V9h-9z" fill="#12a66b"/><path d="M8 33 26 18l12 7L61 5" fill="none" stroke="#156fca" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M49 6h13v13" fill="none" stroke="#156fca" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>
   <div><h1>AI TRADE BY DARSHAN</h1><p>Smart Analysis • Smart Signals</p></div>
  </div>
- <div class="actions"><button class="iconbtn" id="themeBtn" title="Switch theme" aria-label="Switch to dark mode">⚙</button></div>
+ <div class="actions"><button class="iconbtn bell" id="notificationBtn" title="Notifications" aria-label="Notifications, 3 unread">♧<span class="count">3</span></button><button class="iconbtn" id="themeBtn" title="Settings / theme" aria-label="Switch theme">⚙</button></div>
 </header>
 <nav class="tabs" aria-label="Main navigation">
  <button class="tab active" data-tab="dashboard"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 10.5 12 3l9 7.5v10a.5.5 0 0 1-.5.5H14v-7h-4v7H3.5a.5.5 0 0 1-.5-.5z"/></svg>Dashboard</button>
@@ -83,7 +83,7 @@
 </div>
 <script>
 const app=document.getElementById('app'), themeBtn=document.getElementById('themeBtn');
-themeBtn.addEventListener('click',()=>{const dark=app.classList.toggle('dark');themeBtn.textContent=dark?'☀':'⚙';themeBtn.setAttribute('aria-label',dark?'Switch to light mode':'Switch to dark mode');});
+themeBtn.addEventListener('click',()=>{const dark=app.classList.toggle('dark');themeBtn.textContent=dark?'☀':'⚙';themeBtn.setAttribute('aria-label',dark?'Switch to light mode':'Switch to dark mode');});\ndocument.getElementById('notificationBtn').addEventListener('click',()=>{alert('Notifications preview: 3 sample notifications. Live alerts will appear here when connected.');});
 document.querySelectorAll('.tab').forEach(button=>button.addEventListener('click',()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===button));['dashboard','signals','orders','history'].forEach(id=>document.getElementById(id).classList.toggle('hidden',id!==button.dataset.tab));}));
 </script>
 </body>
