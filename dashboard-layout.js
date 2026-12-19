@@ -342,7 +342,8 @@
     const scannerMode = window.MultiIndexScanner?.getMode?.() || "idle";
     const isLive = liveStatus.includes("UPSTOX") && scannerMode === "live";
     const tag = byId("dashboardPreviewTag");
-    if (tag) tag.textContent = isLive ? "LIVE DATA • READ ONLY" :
+    const isDemo = liveStatus.includes("DEMO") || (byId("headerMode")?.textContent || "").toUpperCase().includes("DEMO");
+    if (tag) tag.textContent = isDemo ? "DEMO PREVIEW" : isLive ? "LIVE DATA • READ ONLY" :
       scannerMode === "historical" ? "HISTORICAL DATA • NO LIVE SIGNALS" : "LIVE VALIDATION PENDING";
   }
 
