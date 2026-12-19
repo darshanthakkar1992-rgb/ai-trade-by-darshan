@@ -7,12 +7,14 @@
  * APP_PASSWORD must be at least 12 bytes; SESSION_SECRET must be at least 32 bytes.
  * Optional vars: APP_ORIGIN (defaults to the published GitHub Pages origin)
  */
-const DEFAULT_ORIGIN = "https://darshanthakkar1992-rgb.github.io";
+const DEFAULT_ORIGIN = "https://ai-trade-by-darshan-server.darshanthakkar1992.workers.dev";
 
 function corsHeaders(request, env) {
   const origin = request.headers.get("Origin") || "";
   const allowed = new Set([
     env.APP_ORIGIN || DEFAULT_ORIGIN,
+    "https://ai-trade-by-darshan-server.darshanthakkar1992.workers.dev",
+    "https://darshanthakkar1992-rgb.github.io",
     "http://localhost:4173",
     "http://127.0.0.1:4173"
   ]);
@@ -994,26 +996,21 @@ export default {
       return relay.fetch(request);
     }
 
-    // Serve the static dashboard from the Worker origin so browser requests
-    // to the API are same-origin after the Access sign-in. GitHub Pages remains
-    // a static source mirror only; it must redirect visitors to this private app.
+    // Serve dashboard files from this Worker's bundled asset collection.
+    // This block is reached only after the signed owner-session check above.
     if (!url.pathname.startsWith("/api/") &&
         url.pathname !== "/health" && url.pathname !== "/api/status") {
       if (request.method !== "GET" && request.method !== "HEAD") {
         return json({ ok: false, error: "METHOD_NOT_ALLOWED" }, 405, headers);
       }
-      const relativePath = url.pathname === "/" ? "" : url.pathname.replace(/^\/+/, "");
-      if (relativePath.split("/").some(part => part === "..")) {
-        return json({ ok: false, error: "INVALID_STATIC_PATH" }, 400, headers);
+      if (!env.ASSETS || typeof env.ASSETS.fetch !== "function") {
+        return json({ ok: false, error: "PRIVATE_ASSETS_NOT_CONFIGURED" }, 503, headers);
       }
-      const assetUrl = new URL(relativePath, "https://darshanthakkar1992-rgb.github.io/ai-trade-by-darshan/");
-      assetUrl.search = url.search;
-      const asset = await fetchUpstream(new Request(assetUrl.toString(), {
-        method: request.method,
-        headers: { "Accept": request.headers.get("Accept") || "*/*" }
-      }), {}, 15000);
+      const asset = await env.ASSETS.fetch(request);
       const assetHeaders = new Headers(asset.headers);
-      assetHeaders.set("Cache-Control", asset.headers.get("Cache-Control") || "public, max-age=60");
+      assetHeaders.set("Cache-Control", "private, no-store");
+      assetHeaders.set("Pragma", "no-cache");
+      assetHeaders.set("X-Content-Type-Options", "nosniff");
       return new Response(asset.body, {
         status: asset.status,
         statusText: asset.statusText,

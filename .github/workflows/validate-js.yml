@@ -12,6 +12,8 @@ on:
       - "market-calendar.js"
       - "sw.js"
       - "cloudflare/worker.js"
+      - "cloudflare/public/**"
+      - "scripts/audit-private-assets.mjs"
       - "cloudflare/wrangler.toml"
       - "market-math.js"
       - "multi-market-config.js"
@@ -47,6 +49,8 @@ on:
       - "styles.css"
       - "sw.js"
       - "cloudflare/worker.js"
+      - "cloudflare/public/**"
+      - "scripts/audit-private-assets.mjs"
       - "market-math.js"
       - "multi-market-config.js"
       - "multi-market-scanner.js"
@@ -110,6 +114,8 @@ jobs:
         run: node --check scripts/audit-cloudflare-access.mjs
       - name: Audit private authentication configuration
         run: node scripts/audit-cloudflare-access.mjs
+      - name: Audit bundled private app assets
+        run: node scripts/audit-private-assets.mjs
       - name: Run indicator unit tests
         run: node --test tests/market-math.test.cjs tests/multi-market-config.test.cjs tests/multi-market-scanner.test.cjs tests/multi-index-option-engine.test.cjs tests/multi-index-paper-trading.test.cjs tests/multi-index-price-action.test.cjs tests/multi-index-breadth.test.cjs tests/worker-option-expiry.test.cjs tests/worker-upstream-timeout.test.cjs tests/websocket-stream.test.cjs tests/market-calendar.test.cjs tests/pwa-offline.test.cjs
       - name: Install PDF text utilities

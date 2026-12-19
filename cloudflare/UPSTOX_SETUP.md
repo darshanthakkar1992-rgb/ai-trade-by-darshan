@@ -44,7 +44,7 @@ The earlier instruction below to build a live-data adapter was written before th
 - The browser uses Upstox Market Data Feed V3 over WebSocket and Protobuf. It falls back to the existing quote polling path if the WebSocket is not connected, and retries a disconnected socket.
 - The NIFTY option-chain panel refreshes every 30 seconds. The total PCR shown is total Put OI divided by total Call OI. Highest-OI strikes are reference levels only, not guaranteed support/resistance.
 - NIFTY index feed does not provide traded volume in the same way as an equity/derivative contract. Do not fabricate index volume or claim a volume-based VWAP is valid when the source volume is zero.
-- GitHub Pages deployment does not deploy this Worker. Deploy `cloudflare/worker.js` separately in Cloudflare Workers & Pages. Live WebSocket and option-chain data must be tested after that deployment.
+- The GitHub Action deploys `cloudflare/worker.js` together with the bundled `cloudflare/public/` dashboard assets. The Worker authenticates each dashboard and asset request before serving it. Use the Worker URL directly for mobile and PC testing; GitHub Pages is no longer required for app hosting. Live WebSocket and option-chain data must still be tested after each deployment.
 
 
 ## NIFTY futures volume feed
