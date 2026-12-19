@@ -1,7 +1,11 @@
 "use strict";
 
 (function (root) {
-  function summarizeChain(chain) {
+  function summarizeChain(chain, now = Date.now()) {
+    const receivedAt = Date.parse(chain?.receivedAt || "");
+    if (!Number.isFinite(receivedAt) || receivedAt > now + 30000 || now - receivedAt > 120000) {
+      return { valid: false, reason: "OPTION_CHAIN_STALE_OR_UNVERIFIED" };
+    }
     const rows = Array.isArray(chain?.data) ? chain.data : [];
     if (rows.length < 5) return { valid: false, reason: "OPTION_CHAIN_TOO_SMALL" };
     const expiry = String(chain.expiry || rows[0]?.expiry || "");
@@ -51,6 +55,12 @@
     if (futures !== (side === "BULLISH" ? "BULLISH VWAP CONFIRM" : "BEARISH VWAP CONFIRM")) {
       return { action: "WAIT", reason: "FUTURES_CONFIRMATION_MISSING_OR_CONFLICTING" };
     }
+    const now = Date.now();
+    const futuresReceivedAt = Date.parse(input.futuresReceivedAt || "");
+    if (!Number.isFinite(futuresReceivedAt) ||
+        futuresReceivedAt > now + 30000 || now - futuresReceivedAt > 120000) {
+      return { action: "WAIT", reason: "FUTURES_CONFIRMATION_STALE_OR_UNVERIFIED" };
+    }
     const breadth = input.breadth;
     const expectedWeightedBreadth = side === "BULLISH" ? "BULLISH BREADTH CONFIRM" : "BEARISH BREADTH CONFIRM";
     const breadthReceivedAt = Date.parse(breadth?.receivedAt || "");
@@ -65,20 +75,24 @@
     const weightedMode = breadth?.mode === "WEIGHTED_CONSTITUENT" &&
       breadth?.status === expectedWeightedBreadth &&
       breadth?.weightSource === expectedWeightSource &&
-      Number.isFinite(weightAsOf) && weightAsOf <= Date.now() + 86400000 &&
-      Date.now() - weightAsOf <= maxWeightAgeDays * 86400000 &&
+      Number.isFinite(weightAsOf) && weightAsOf <= now + 86400000 &&
+      now - weightAsOf <= maxWeightAgeDays * 86400000 &&
       Number.isFinite(Number(breadth?.totalWeight)) &&
       Math.abs(Number(breadth.totalWeight) - 100) <= 0.5 &&
       Number(breadth?.constituentCount) >= 5;
     // Heavyweight confirmation requires verified constituent weights; unweighted breadth is never enough.
     if (!breadth?.valid || !weightedMode || !allowedBreadthSources ||
-        !Number.isFinite(breadthReceivedAt) || Date.now() - breadthReceivedAt > 60000 ||
-        breadthReceivedAt - Date.now() > 30000 ||
+        !Number.isFinite(breadthReceivedAt) || now - breadthReceivedAt > 60000 ||
+        breadthReceivedAt - now > 30000 ||
         (technical.index && String(breadth.index || "").toUpperCase() !== String(technical.index).toUpperCase())) {
       return { action: "WAIT", reason: "OFFICIAL_CONSTITUENT_BREADTH_MISSING_STALE_OR_CONFLICTING" };
     }
     const chains = Array.isArray(input.chains) ? input.chains : [];
-    const summaries = chains.map(summarizeChain).filter(item => item.valid);
+    const chainSummaries = chains.map(chain => summarizeChain(chain, now));
+    if (chainSummaries.some(item => item.reason === "OPTION_CHAIN_STALE_OR_UNVERIFIED")) {
+      return { action: "WAIT", reason: "OPTION_CHAIN_STALE_OR_UNVERIFIED" };
+    }
+    const summaries = chainSummaries.filter(item => item.valid);
     if (!summaries.length) return { action: "WAIT", reason: "VALID_OPTION_CHAIN_NOT_READY" };
     if (new Set(summaries.map(item => item.expiry)).size < 2) {
       return { action: "WAIT", reason: "TWO_DISTINCT_OPTION_EXPIRIES_REQUIRED" };
