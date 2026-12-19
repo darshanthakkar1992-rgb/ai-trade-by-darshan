@@ -3,44 +3,106 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AI TRADE BY DARSHAN — Dashboard Design Preview</title>
+<title>AI TRADE BY DARSHAN — Dashboard Preview</title>
 <style>
-:root{color-scheme:dark;--bg:#07111f;--surface:#0e1c2e;--surface2:#13253b;--line:#233a55;--text:#edf4ff;--muted:#93a8c2;--blue:#49a7ff;--green:#27c77a;--red:#ff6574;--amber:#f2bd55;--shadow:0 14px 36px #0003}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 Inter,Segoe UI,Arial,sans-serif}.app{max-width:1180px;margin:auto;padding:22px}.top{display:flex;align-items:center;gap:14px;justify-content:space-between}.brand{display:flex;align-items:center;gap:12px}.logo{width:44px;height:44px;border-radius:13px;display:grid;place-items:center;background:linear-gradient(135deg,#1769aa,#153b68);font-size:23px}.brand h1{font-size:19px;letter-spacing:.3px;margin:0}.brand p{margin:3px 0 0;color:var(--muted);font-size:12px}.actions{display:flex;align-items:center;gap:8px}.iconbtn,.tab,.indexrow,.toggle{border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:11px;cursor:pointer}.iconbtn{padding:10px 12px;font-size:16px}.statusbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:20px 0 14px;padding:12px 14px;border:1px solid var(--line);border-radius:13px;background:var(--surface)}.status{display:flex;align-items:center;gap:8px;font-weight:700}.dot{width:8px;height:8px;border-radius:50%;background:var(--amber)}.status small{color:var(--muted);font-weight:500}.mode{font-size:11px;letter-spacing:.6px;font-weight:800;color:var(--amber);border:1px solid #71562b;background:#352916;padding:6px 9px;border-radius:8px}.tabs{display:flex;gap:8px;overflow:auto;padding:2px 0 12px}.tab{white-space:nowrap;padding:10px 15px;color:var(--muted);font-weight:700}.tab.active{color:var(--text);background:#17375a;border-color:#3479b5}.heading{display:flex;justify-content:space-between;align-items:end;gap:12px;margin:12px 0}.heading h2{font-size:18px;margin:0}.heading p{margin:4px 0 0;color:var(--muted);font-size:12px}.chip{color:var(--muted);font-size:11px;border:1px solid var(--line);padding:5px 8px;border-radius:7px}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.indexrow{padding:14px;text-align:left;display:grid;grid-template-columns:1fr auto;gap:8px;transition:.15s}.indexrow:hover,.indexrow.selected{border-color:var(--blue);background:var(--surface2)}.name{font-weight:800;font-size:14px}.price{font-weight:800;font-size:17px;text-align:right}.change{font-size:11px;color:var(--muted);margin-top:3px}.trend{font-size:11px;font-weight:800;letter-spacing:.3px}.up{color:var(--green)}.down{color:var(--red)}.flat{color:var(--amber)}.signal{justify-self:end;font-size:11px;font-weight:900;letter-spacing:.4px;padding:5px 8px;border-radius:7px;background:#1b2d40;color:var(--muted)}.signal.wait{color:var(--amber);background:#382d19}.signal.buy{color:var(--green);background:#123629}.signal.sell{color:var(--red);background:#3a2028}.panel{margin-top:14px;padding:15px;border:1px solid var(--line);border-radius:14px;background:var(--surface);box-shadow:var(--shadow)}.panelhead{display:flex;justify-content:space-between;align-items:center;gap:10px}.panelhead h3{font-size:14px;margin:0}.muted{color:var(--muted);font-size:11px}.chartplaceholder{height:190px;margin-top:12px;border-radius:10px;border:1px dashed #34506e;background:linear-gradient(180deg,#10233a,#0b192a);display:grid;place-items:center;color:var(--muted);text-align:center}.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-top:12px}.metric{padding:11px;background:var(--surface2);border-radius:10px}.metric small{display:block;color:var(--muted);font-size:10px}.metric strong{display:block;margin-top:4px;font-size:16px}.hidden{display:none!important}.tablewrap{overflow:auto;margin-top:12px}table{width:100%;border-collapse:collapse;min-width:570px}th,td{text-align:left;padding:11px 9px;border-bottom:1px solid var(--line);font-size:12px}th{color:var(--muted);font-weight:700}td{font-weight:600}.empty{text-align:center;color:var(--muted);padding:24px}.notice{margin-top:14px;color:var(--muted);font-size:11px}.preview{font-size:10px;color:var(--amber);letter-spacing:.7px;font-weight:800}.light{color-scheme:light;--bg:#f2f6fb;--surface:#fff;--surface2:#f3f7fc;--line:#d9e3ef;--text:#15243a;--muted:#63758d;--blue:#2879c7;--shadow:0 10px 28px #24415c12}.light .chartplaceholder{background:linear-gradient(180deg,#f2f7fc,#e8f0f8);border-color:#b7c9dc}.light .tab.active{background:#e5f1ff;color:#155b9d}.light .mode{background:#fff7e6;color:#8a5b00;border-color:#e8d19d}
-@media(max-width:760px){.app{padding:14px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.brand h1{font-size:16px}.brand p{font-size:10px}.statusbar{align-items:flex-start;flex-direction:column}}
-@media(max-width:420px){.grid{grid-template-columns:1fr}.app{padding:10px}.actions{gap:5px}.iconbtn{padding:9px}.indexrow{padding:12px}}
+:root{color-scheme:light;--bg:#f3f6fb;--surface:#fff;--surface2:#f7f9fc;--line:#dce4ee;--text:#15243a;--muted:#65758b;--blue:#2878c8;--green:#138653;--green-bg:#e7f6ee;--red:#c53f50;--red-bg:#fdecef;--amber:#966400;--amber-bg:#fff4d9;--shadow:0 5px 18px #1d35510c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 Inter,Segoe UI,Arial,sans-serif}
+.app{max-width:1120px;margin:auto;padding:24px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.brand h1{font-size:21px;letter-spacing:.2px;margin:0;font-weight:850}
+.brand p{margin:4px 0 0;color:var(--muted);font-size:13px}
+.actions{display:flex;align-items:center;gap:9px}
+.iconbtn{height:40px;min-width:42px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text);font-size:17px;cursor:pointer}
+.bell{position:relative}.count{position:absolute;right:-5px;top:-6px;min-width:18px;height:18px;border-radius:20px;background:#df4b57;color:white;font-size:10px;font-weight:800;display:grid;place-items:center;border:2px solid var(--bg)}
+.tabs{display:flex;gap:8px;margin:22px 0 24px;overflow:auto;padding-bottom:3px}
+.tab{border:1px solid var(--line);background:var(--surface);color:var(--muted);border-radius:10px;padding:10px 17px;font-weight:750;white-space:nowrap;cursor:pointer}
+.tab.active{background:#e8f2ff;border-color:#b6d4f2;color:#155e9e}
+.heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.heading h2{font-size:18px;margin:0}
+.demo{font-size:10px;font-weight:850;letter-spacing:.8px;border:1px solid #e8d39e;color:#875900;background:#fff6df;padding:6px 9px;border-radius:8px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.index{background:var(--surface);border:1px solid var(--line);border-radius:15px;padding:16px;box-shadow:var(--shadow);min-width:0}
+.name{font-size:13px;font-weight:850;letter-spacing:.35px;color:var(--muted)}
+.price{font-size:25px;font-weight:850;letter-spacing:-.4px;margin:7px 0 2px;font-variant-numeric:tabular-nums}
+.change{font-size:13px;font-weight:750}
+.positive{color:var(--green)}.negative{color:var(--red)}
+.signal{display:inline-flex;margin-top:13px;padding:6px 10px;border-radius:8px;font-size:11px;font-weight:900;letter-spacing:.4px}
+.ce{background:var(--green-bg);color:var(--green)}.pe{background:var(--red-bg);color:var(--red)}.wait{background:var(--amber-bg);color:var(--amber)}
+.accuracy{margin-top:22px}
+.accuracy h2{font-size:17px;margin:0 0 12px}
+.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.metric{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;box-shadow:var(--shadow)}
+.metric span{display:block;color:var(--muted);font-size:12px;font-weight:700}
+.metric strong{display:block;font-size:25px;line-height:1.2;margin-top:7px;font-variant-numeric:tabular-nums}
+.footer{margin-top:22px;padding:15px 16px;background:var(--surface);border:1px solid var(--line);border-radius:13px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.source{font-weight:850;font-size:12px;letter-spacing:.45px}
+.caption{color:var(--muted);font-size:12px;margin-top:4px}
+.demoMode{font-size:11px;font-weight:900;letter-spacing:.55px;color:#875900;background:#fff4d9;border:1px solid #ead49b;border-radius:8px;padding:7px 10px}
+.hidden{display:none!important}
+.notice{font-size:11px;color:var(--muted);margin:12px 2px 0}
+.dark{color-scheme:dark;--bg:#091321;--surface:#111f31;--surface2:#16273b;--line:#263b53;--text:#edf4ff;--muted:#9aadc4;--blue:#63b5ff;--green:#42d392;--green-bg:#123a2c;--red:#ff7d8a;--red-bg:#41242c;--amber:#ffd071;--amber-bg:#3d3019;--shadow:0 6px 20px #0002}
+.dark .tab.active{background:#17395c;border-color:#315f8a;color:#eaf4ff}
+.dark .demo,.dark .demoMode{background:#3d3019;border-color:#705a2b;color:#ffd071}
+@media(max-width:720px){.app{padding:16px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.brand h1{font-size:18px}.price{font-size:22px}}
+@media(max-width:420px){.app{padding:12px}.grid{gap:8px}.index{padding:12px}.price{font-size:20px}.metrics{gap:8px}.metric{padding:12px}.metric strong{font-size:22px}.tab{padding:9px 13px}}
 </style>
 </head>
 <body>
 <div class="app" id="app">
 <header class="top">
-  <div class="brand"><div class="logo">↗</div><div><h1>AI TRADE BY DARSHAN</h1><p>Smart Analysis • Smart Signals</p></div></div>
-  <div class="actions"><button class="iconbtn" id="themeBtn" aria-label="Switch theme">☀️</button><button class="iconbtn" aria-label="Notifications">♧</button></div>
-</header>
-<div class="statusbar"><div class="status"><span class="dot"></span><div>SERVER STATUS <small> • Design preview only — not connected to live market data</small></div></div><span class="mode">PAPER MODE • NO REAL ORDERS</span></div>
-<nav class="tabs" aria-label="Main navigation"><button class="tab active" data-tab="dashboard">Dashboard</button><button class="tab" data-tab="signals">Live Signals</button><button class="tab" data-tab="orders">Orders</button><button class="tab" data-tab="history">History</button></nav>
-<section id="dashboard">
-  <div class="heading"><div><h2>Market Watch</h2><p>Six indices • Select an index to open its chart and details</p></div><span class="chip">SAMPLE LAYOUT</span></div>
-  <div class="grid">
-    <button class="indexrow selected" data-index="NIFTY"><div><div class="name">NIFTY</div><div class="change up">▲ 0.42% • BULLISH</div></div><div><div class="price">23,850.20</div><div class="signal wait">WAIT</div></div></button>
-    <button class="indexrow" data-index="BANKNIFTY"><div><div class="name">BANKNIFTY</div><div class="change up">▲ 0.28% • BULLISH</div></div><div><div class="price">51,240.60</div><div class="signal buy">BUY CE</div></div></button>
-    <button class="indexrow" data-index="FINNIFTY"><div><div class="name">FINNIFTY</div><div class="change flat">• 0.03% • SIDEWAYS</div></div><div><div class="price">24,110.15</div><div class="signal wait">WAIT</div></div></button>
-    <button class="indexrow" data-index="MIDCPNIFTY"><div><div class="name">MIDCPNIFTY</div><div class="change down">▼ 0.31% • BEARISH</div></div><div><div class="price">12,640.80</div><div class="signal sell">BUY PE</div></div></button>
-    <button class="indexrow" data-index="SENSEX"><div><div class="name">SENSEX</div><div class="change up">▲ 0.17% • BULLISH</div></div><div><div class="price">78,420.30</div><div class="signal wait">WAIT</div></div></button>
-    <button class="indexrow" data-index="BANKEX"><div><div class="name">BANKEX</div><div class="change flat">• 0.00% • SIDEWAYS</div></div><div><div class="price">59,110.00</div><div class="signal wait">WAIT</div></div></button>
+  <div class="brand"><h1>AI TRADE BY DARSHAN</h1><p>Smart Analysis • Smart Signals</p></div>
+  <div class="actions">
+    <button class="iconbtn" id="themeBtn" aria-label="Switch to dark mode" title="Switch theme">🌙</button>
+    <button class="iconbtn bell" aria-label="3 notifications" title="Notifications">♧<span class="count">3</span></button>
   </div>
-  <section class="panel"><div class="panelhead"><h3 id="chartTitle">NIFTY • Chart & Analysis</h3><span class="chip">OPENED FROM INDEX ROW</span></div><div class="chartplaceholder">Chart area<br><small>Live candles will be connected to the existing market feed</small></div><div class="metrics"><div class="metric"><small>LAST PRICE</small><strong>--</strong></div><div class="metric"><small>TREND</small><strong>WAIT</strong></div><div class="metric"><small>TIMEFRAME</small><strong>5 MIN</strong></div><div class="metric"><small>DATA STATUS</small><strong>--</strong></div></div></section>
+</header>
+<nav class="tabs" aria-label="Main navigation">
+  <button class="tab active" data-tab="dashboard">Dashboard</button>
+  <button class="tab" data-tab="signals">Live Signals</button>
+  <button class="tab" data-tab="orders">Orders</button>
+  <button class="tab" data-tab="history">History</button>
+</nav>
+<section id="dashboard">
+  <div class="heading"><h2>Market Overview</h2><span class="demo">DEMO PREVIEW</span></div>
+  <div class="grid">
+    <article class="index"><div class="name">NIFTY</div><div class="price">23,520.75</div><div class="change positive">+0.82%</div><span class="signal ce">BUY CE</span></article>
+    <article class="index"><div class="name">BANKNIFTY</div><div class="price">51,240.60</div><div class="change positive">+1.12%</div><span class="signal ce">BUY CE</span></article>
+    <article class="index"><div class="name">FINNIFTY</div><div class="price">24,180.30</div><div class="change negative">-0.27%</div><span class="signal wait">WAIT</span></article>
+    <article class="index"><div class="name">MIDCPNIFTY</div><div class="price">12,620.45</div><div class="change positive">+0.56%</div><span class="signal pe">BUY PE</span></article>
+    <article class="index"><div class="name">SENSEX</div><div class="price">77,985.20</div><div class="change positive">+0.68%</div><span class="signal wait">WAIT</span></article>
+    <article class="index"><div class="name">BANKEX</div><div class="price">59,770.15</div><div class="change negative">-0.21%</div><span class="signal wait">WAIT</span></article>
+  </div>
+  <section class="accuracy">
+    <h2>Signal Accuracy</h2>
+    <div class="metrics">
+      <div class="metric"><span>Profit %</span><strong>--</strong></div>
+      <div class="metric"><span>Loss %</span><strong>--</strong></div>
+      <div class="metric"><span>Accuracy</span><strong>--</strong></div>
+    </div>
+  </section>
+  <footer class="footer">
+    <div><div class="source">DATA SOURCE: UPSTOX</div><div class="caption">Signal Only • Live Validation Pending</div></div>
+    <span class="demoMode">DEMO MODE</span>
+  </footer>
+  <p class="notice">Illustrative sample prices and signals only. Not connected to live market data.</p>
 </section>
-<section id="signals" class="hidden"><div class="heading"><div><h2>Live Signals</h2><p>Only validated signals from the live signal engine</p></div></div><div class="panel empty">No validated live signals in this design preview.</div></section>
-<section id="orders" class="hidden"><div class="heading"><div><h2>Paper Orders</h2><p>Virtual positions only • No broker orders</p></div></div><div class="metrics"><div class="metric"><small>OPEN POSITIONS</small><strong>0</strong></div><div class="metric"><small>CLOSED TRADES</small><strong>0</strong></div><div class="metric"><small>NET P&amp;L</small><strong>--</strong></div><div class="metric"><small>WIN RATE</small><strong>--</strong></div></div><div class="panel empty">No active paper positions in this design preview.</div></section>
-<section id="history" class="hidden"><div class="heading"><div><h2>Trade History</h2><p>Completed paper trades and exit reasons</p></div></div><div class="panel tablewrap"><table><thead><tr><th>INDEX</th><th>SIDE</th><th>ENTRY</th><th>EXIT</th><th>REASON</th><th>P&amp;L</th></tr></thead><tbody><tr><td colspan="6" class="empty">No completed trades in this design preview.</td></tr></tbody></table></div></section>
-<p class="notice"><span class="preview">DESIGN PREVIEW ONLY</span> • Sample prices and signals are illustrative placeholders. This file is not connected to Upstox, the Worker, login, or paper-trading storage.</p>
+<section id="signals" class="hidden"><div class="heading"><h2>Live Signals</h2><span class="demo">DEMO PREVIEW</span></div><div class="metric"><span>STATUS</span><strong>Live Validation Pending</strong></div></section>
+<section id="orders" class="hidden"><div class="heading"><h2>Orders</h2><span class="demo">PAPER ONLY</span></div><div class="metric"><span>ACTIVE PAPER POSITIONS</span><strong>--</strong></div></section>
+<section id="history" class="hidden"><div class="heading"><h2>History</h2><span class="demo">DEMO PREVIEW</span></div><div class="metric"><span>COMPLETED TRADES</span><strong>--</strong></div></section>
 </div>
 <script>
 const app=document.getElementById('app');
-document.getElementById('themeBtn').addEventListener('click',()=>{app.classList.toggle('light');document.getElementById('themeBtn').textContent=app.classList.contains('light')?'🌙':'☀️';});
-document.querySelectorAll('.tab').forEach(button=>button.addEventListener('click',()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===button));['dashboard','signals','orders','history'].forEach(id=>document.getElementById(id).classList.toggle('hidden',id!==button.dataset.tab));}));
-document.querySelectorAll('.indexrow').forEach(button=>button.addEventListener('click',()=>{document.querySelectorAll('.indexrow').forEach(x=>x.classList.toggle('selected',x===button));document.getElementById('chartTitle').textContent=button.dataset.index+' • Chart & Analysis';}));
+const themeBtn=document.getElementById('themeBtn');
+themeBtn.addEventListener('click',()=>{
+  const dark=app.classList.toggle('dark');
+  themeBtn.textContent=dark?'☀️':'🌙';
+  themeBtn.setAttribute('aria-label',dark?'Switch to light mode':'Switch to dark mode');
+});
+document.querySelectorAll('.tab').forEach(button=>button.addEventListener('click',()=>{
+  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===button));
+  ['dashboard','signals','orders','history'].forEach(id=>document.getElementById(id).classList.toggle('hidden',id!==button.dataset.tab));
+}));
 </script>
 </body>
 </html>
