@@ -617,6 +617,7 @@
       return {
         status: quality.futureClose > quality.vwap ? "BULLISH VWAP CONFIRM" : "FUTURES DIRECTION CONFLICT",
         dataResponseReceived: true,
+        receivedAt: payload.receivedAt,
         diagnosticsText
       };
     }
@@ -624,12 +625,14 @@
       return {
         status: quality.futureClose < quality.vwap ? "BEARISH VWAP CONFIRM" : "FUTURES DIRECTION CONFLICT",
         dataResponseReceived: true,
+        receivedAt: payload.receivedAt,
         diagnosticsText
       };
     }
     return {
       status: "FUTURES VWAP READY • NO CLEAR SPOT TREND",
       dataResponseReceived: true,
+      receivedAt: payload.receivedAt,
       diagnosticsText
     };
   }
@@ -776,7 +779,8 @@
     return {
       status: "TWO EXPIRIES READY • " + coverage,
       chains: available.map(item => ({
-        expiry: item.expiry, expectedSpot: item.expectedSpot, data: item.rows
+        expiry: item.expiry, expectedSpot: item.expectedSpot,
+        receivedAt: item.receivedAt, data: item.rows
       }))
     };
   }
@@ -813,7 +817,15 @@
     return map[Number(interval)] || [];
   }
 
-  function evaluateMultiTimeframeAlignment(results, index, side, interval = 5) {
+  function isFreshCandleRow(row, now = Date.now()) {
+    const interval = Number(row?.interval);
+    const candleAt = Date.parse(row?.lastCandleAt || "");
+    if (!Number.isFinite(interval) || interval <= 0 || !Number.isFinite(candleAt)) return false;
+    const ageMs = now - candleAt;
+    return ageMs >= -30000 && ageMs <= Math.max(10, interval * 2) * 60000;
+  }
+
+  function evaluateMultiTimeframeAlignment(results, index, side, interval = 5, now = Date.now()) {
     if (!["BULLISH", "BEARISH"].includes(side)) {
       return { valid: false, reason: "NO_CONFIRMED_DIRECTION" };
     }
@@ -826,6 +838,9 @@
       const row = results.find(item => item.index === index && item.interval === timeframe);
       if (!row || !["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(row.status)) {
         return { valid: false, reason: timeframe + "M_DATA_NOT_READY" };
+      }
+      if (!isFreshCandleRow(row, now)) {
+        return { valid: false, reason: timeframe + "M_CANDLE_STALE_OR_UNVERIFIED" };
       }
       if (row.status !== expected) {
         return { valid: false, reason: timeframe + "M_DIRECTION_NOT_ALIGNED" };
@@ -878,7 +893,7 @@
     return progressRows;
   }
 
-  function applyCandidateAnalysis(item, results, optionMap, futuresMap, breadthMap) {
+  function applyCandidateAnalysis(item, results, optionMap, futuresMap, breadthMap, now = Date.now()) {
     const side = item.status === "BULLISH BIAS" ? "BULLISH" :
       item.status === "BEARISH BIAS" ? "BEARISH" : null;
     item.optionAnalysis = null;
@@ -894,6 +909,11 @@
       item.selectedContract = "--";
       return false;
     }
+    if (!isFreshCandleRow(item, now)) {
+      item.signalStatus = "WAIT • SIGNAL CANDLE STALE OR UNVERIFIED";
+      item.selectedContract = "--";
+      return false;
+    }
     for (const timeframe of required) {
       const confirmation = results.find(row => row.index === item.index && row.interval === timeframe);
       if (!confirmation || !["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(confirmation.status)) {
@@ -901,6 +921,20 @@
         item.selectedContract = "--";
         return false;
       }
+      if (!isFreshCandleRow(confirmation, now)) {
+        item.signalStatus = "WAIT • " + timeframe + "M_CANDLE_STALE_OR_UNVERIFIED";
+        item.selectedContract = "--";
+        return false;
+      }
+    }
+
+    const fiveMinute = results.find(row => row.index === item.index && row.interval === 5);
+    if (!fiveMinute ||
+        !["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(fiveMinute.status) ||
+        !Number.isFinite(fiveMinute.close) || !isFreshCandleRow(fiveMinute, now)) {
+      item.signalStatus = "WAIT • FRESH 5M SPOT CANDLE REQUIRED";
+      item.selectedContract = "--";
+      return false;
     }
 
     const optionData = optionMap.get(item.index) || { status: "OPTIONS NOT READY", chains: [] };
@@ -910,20 +944,20 @@
     const futuresEntry = futuresMap.get(item.index);
     const futuresData = typeof futuresEntry === "string" ? { status: futuresEntry } : (futuresEntry || {});
     const futuresStatus = futuresData.status || "FUTURES DATA NOT READY";
-    const fiveMinute = results.find(row => row.index === item.index && row.interval === 5);
     const analysis = root.MultiIndexOptionEngine?.evaluate({
       technical: item,
       futuresStatus,
+      futuresReceivedAt: futuresData.receivedAt,
       breadth: breadthData,
       chains: optionData.chains,
-      spot: Number.isFinite(fiveMinute?.close) ? fiveMinute.close : item.close,
+      spot: fiveMinute.close,
       priceAction: root.MultiIndexPriceAction?.analyze(
         item.candles, side, { interval: item.interval, maxRiskPct: 1, rewardRisk: 1.5 }
       )
     }) || { action: "WAIT", reason: "OPTION_ENGINE_NOT_LOADED" };
 
     if (analysis.action === "PRELIMINARY_CANDIDATE") {
-      const alignment = evaluateMultiTimeframeAlignment(results, item.index, analysis.side, item.interval);
+      const alignment = evaluateMultiTimeframeAlignment(results, item.index, analysis.side, item.interval, now);
       if (!alignment.valid) {
         item.signalStatus = "WAIT • " + alignment.reason;
         item.selectedContract = "--";
@@ -1605,7 +1639,8 @@
     start, startHistorical, stop, refresh, refreshHistorical, fetchBreadth, evaluateFutureVwap,
     formatFutureQualityStatus,
     getResults: () => lastResults, getLastScanAt: () => lastScanAt, getMode: () => scannerMode,
-    analyzeCandles: biasFromCandles, isRegularCashSessionCandle, evaluateMultiTimeframeAlignment,
+    analyzeCandles: biasFromCandles, isRegularCashSessionCandle, isFreshCandleRow,
+    evaluateMultiTimeframeAlignment, applyCandidateAnalysis,
     makeUnavailableRows, countGatedSetups, formatCandleFailure,
     applyValidationToProgressRows,
     isUpstoxRateLimited
