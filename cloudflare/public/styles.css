@@ -488,6 +488,7 @@ body.ui-light .brand p{font-size:13px;color:var(--dashboard-muted);font-weight:6
   cursor:pointer;line-height:1;
 }
 .dashboard-icon-btn:active{transform:scale(.97)}
+.dashboard-bell-svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .dashboard-alert-state{
   position:absolute;right:-5px;top:-6px;min-width:17px;height:17px;padding:0 4px;
   display:grid;place-items:center;border:2px solid var(--dashboard-bg);border-radius:20px;
