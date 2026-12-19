@@ -955,6 +955,9 @@ body.ui-dark .dashboard-index-ident .dashboard-index-price-label{color:#a2b6ce}
   .dashboard-previous-levels-grid{grid-template-columns:1fr}
 }
 
+/* Hide the technical mode badge from the main Dashboard; diagnostics remain available in the Advanced panel. */
+.dashboard-header-mode{display:none!important}
+
 /* Server, session and feed diagnostics stay inside the collapsed Advanced panel. */
 #dashboardRawFeedMount #darshanServerPanel,
 #dashboardRawFeedMount .demo-status-strip{display:block!important}
