@@ -32,6 +32,31 @@ async function main() {
     throw new Error("Private owner login page was not served correctly");
   }
 
+  const directIndex = await fetch(BASE + "/index.html", {
+    headers: { Accept: "text/html" },
+    signal: AbortSignal.timeout(30000),
+    cache: "no-store"
+  });
+  const directIndexHtml = await directIndex.text();
+  if (directIndex.status !== 200 || !directIndexHtml.includes("Owner password") ||
+      !directIndexHtml.includes("api/auth/login")) {
+    throw new Error("Direct index.html request did not return the protected login page");
+  }
+
+  for (const path of ["/script.js", "/styles.css"]) {
+    const assetProbe = await fetch(BASE + path, {
+      headers: { Accept: "*/*" },
+      redirect: "manual",
+      signal: AbortSignal.timeout(30000),
+      cache: "no-store"
+    });
+    const assetText = await assetProbe.text();
+    if (assetProbe.status !== 302 || assetText.includes("function ") || assetText.includes("AI TRADE BY DARSHAN")) {
+      throw new Error("Anonymous dashboard asset was not blocked by the private session gate: " +
+        path + " • HTTP " + assetProbe.status);
+    }
+  }
+
   const originProbe = await fetch(BASE + "/api/auth/login", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -44,7 +69,7 @@ async function main() {
   }
 
 
-  console.log("PRIVATE AUTH GATE: PASS • anonymous APIs denied • login page served • untrusted login origin denied");
+  console.log("PRIVATE AUTH GATE: PASS • anonymous APIs and dashboard assets denied • login page served • untrusted login origin denied");
   console.log("AUTHENTICATED MARKET DATA: NOT TESTED BY CI • requires a private owner session");
   console.log("OWNER PASSWORD CHECK: SKIPPED • CI does not consume the production login-attempt limiter");
 }

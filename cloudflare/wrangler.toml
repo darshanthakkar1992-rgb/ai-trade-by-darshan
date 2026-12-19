@@ -3,6 +3,12 @@ main = "worker.js"
 compatibility_date = "2026-12-16"
 workers_dev = true
 
+# Static dashboard files are bundled with the Worker and routed through its login gate.
+[assets]
+directory = "./public/"
+binding = "ASSETS"
+run_worker_first = true
+
 # Private owner-login throttling uses one SQLite-backed Durable Object instance.
 
 [[durable_objects.bindings]]

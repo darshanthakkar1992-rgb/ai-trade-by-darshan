@@ -43,12 +43,14 @@ test("Worker pauses Upstox upstream calls after a 429 and maps candle failures t
   assert.ok(worker.includes("Retry-After"));
 });
 
-test("Upstox rate-limit cooldown does not block GitHub static assets or independent sources", () => {
+test("bundled dashboard assets are served by the Worker after authentication, without a public GitHub Pages fetch", () => {
   assert.ok(worker.includes("function isUpstoxApiRequest(input)"));
   assert.ok(worker.includes('new URL(requestUrl).hostname === "api.upstox.com"'));
   assert.ok(worker.includes("if (upstreamRateLimitUntil > Date.now())"));
   assert.ok(worker.includes("if (response.status === 429)"));
-  assert.ok(worker.includes("const asset = await fetchUpstream(new Request(assetUrl.toString()"));
+  assert.ok(worker.includes("const asset = await env.ASSETS.fetch(request)"));
+  assert.ok(worker.includes('assetHeaders.set("Cache-Control", "private, no-store")'));
+  assert.ok(!worker.includes("const asset = await fetchUpstream(new Request(assetUrl.toString()"));
 });
 
 test("historical Upstox candle responses are cached while intraday responses remain fresh", () => {

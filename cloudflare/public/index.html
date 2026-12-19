@@ -1,0 +1,751 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<script>
+(function () {
+  if (location.hostname === "darshanthakkar1992-rgb.github.io" &&
+      location.pathname.startsWith("/ai-trade-by-darshan")) {
+    location.replace("https://ai-trade-by-darshan-server.darshanthakkar1992.workers.dev/");
+  }
+})();
+</script>
+
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#080e1c">
+<meta name="description" content="AI TRADE BY DARSHAN - Upstox market data dashboard">
+
+<title>AI TRADE BY DARSHAN</title>
+
+<link rel="manifest" href="./manifest.json">
+<link rel="stylesheet" href="./styles.css?v=20261217-13">
+
+<style>
+.signal-card[hidden],
+.test-panel[hidden],
+.install-btn[hidden] {
+  display: none !important;
+}
+
+.signal-row {
+  align-items: stretch;
+}
+
+.mode-panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+  padding: 15px;
+  background: #081b30;
+  border: 1px solid #294563;
+  border-radius: 12px;
+}
+
+.mode-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.mode-buttons button {
+  padding: 10px 16px;
+  border-radius: 8px;
+  border: 1px solid #34516e;
+  background: #10243b;
+  color: #fff;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.mode-buttons button.active {
+  background: #087fba;
+  border-color: #35a9ff;
+}
+
+.mode-status {
+  font-size: 12px;
+  font-weight: 800;
+  margin-top: 5px;
+}
+
+.mode-status.demo {
+  color: #19e65c;
+}
+
+.mode-status.live {
+  color: #ffb52e;
+}
+
+.live-notice {
+  margin-top: 8px;
+  padding: 10px;
+  border-radius: 8px;
+  background: #302414;
+  color: #ffd58a;
+  font-size: 12px;
+}
+
+.signal-view-control {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin: 0 0 12px;
+  color: #a9c0da;
+  font-size: 13px;
+}
+
+.signal-view-control select,
+.time-box select {
+  background: #10243b;
+  color: white;
+  border: 1px solid #294563;
+  border-radius: 7px;
+  padding: 8px 12px;
+}
+
+.time-box select {
+  font-weight: 700;
+}
+
+.install-btn {
+  background: linear-gradient(135deg, #087fba, #0756a0);
+  color: white;
+  border: 1px solid #269bd2;
+  border-radius: 10px;
+  padding: 11px 16px;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.demo-status-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 12px 0;
+}
+
+.demo-status-item {
+  background: #0b1e33;
+  border: 1px solid #294563;
+  border-radius: 10px;
+  padding: 12px;
+  min-width: 0;
+}
+
+.demo-status-item small {
+  display: block;
+  color: #9eb6ce;
+  font-size: 11px;
+  margin-bottom: 6px;
+}
+
+.demo-status-item strong {
+  display: block;
+  color: #19e65c;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.chart-status {
+  color: #35a9ff !important;
+}
+
+.scenario-status {
+  color: #ffd323 !important;
+}
+
+.history-item {
+  overflow-wrap: anywhere;
+}
+
+@media(max-width:600px) {
+  .mode-panel {
+    align-items: flex-start;
+  }
+
+  .mode-buttons {
+    width: 100%;
+  }
+
+  .mode-buttons button {
+    flex: 1;
+  }
+
+  .install-btn {
+    width: 100%;
+  }
+
+  .signal-view-control {
+    justify-content: space-between;
+  }
+
+  .demo-status-strip {
+    grid-template-columns: 1fr;
+  }
+}
+</style>
+</head>
+
+<body>
+<div class="app">
+
+<header class="topbar">
+  <div class="logo">📈</div>
+
+  <div class="brand">
+    <h1>AI TRADE BY <span>DARSHAN</span></h1>
+    <p>Market Data Analysis • Demo and Read-only Live</p>
+  </div>
+
+  <div class="demo-tag" id="headerMode">🎓 DEMO MODE</div>
+
+  <button class="settings" id="settingsBtn" title="Pause / Resume Demo">
+    ⚙
+  </button>
+</header>
+
+<section id="darshanServerPanel" style="margin:12px 0;padding:14px;border:1px solid #294563;border-radius:12px;background:#0b1e33;text-align:center">
+  <div style="font-size:12px;color:#9eb6ce;font-weight:800;letter-spacing:1px">AI TRADE BY DARSHAN</div>
+  <div id="darshanServerStatus" style="margin-top:7px;color:#ffb52e;font-weight:900;font-size:16px">CHECKING SERVER...</div>
+  <div id="darshanServerDetail" style="margin-top:5px;color:#a9c0da;font-size:11px">Checking AI TRADE BY DARSHAN Cloud Server</div>
+</section>
+
+
+<section style="display:flex;justify-content:flex-end;margin:10px 0">
+  <button class="install-btn" id="installBtn" hidden>
+    ⬇ INSTALL APP
+  </button>
+</section>
+
+<section class="mode-panel">
+  <div>
+    <strong>DATA MODE</strong>
+
+    <div class="mode-status demo" id="modeStatus">
+      DEMO CONNECTED • SYNTHETIC DATA
+    </div>
+
+    <div class="live-notice" id="liveNotice" hidden>
+      Read-only Upstox 5-minute NIFTY and option-chain data. Option BUY signals are experimental and paper-only.
+    </div>
+  </div>
+
+  <div class="mode-buttons">
+    <button id="demoModeBtn" class="active" type="button">DEMO</button>
+    <button id="liveModeBtn" type="button">LIVE</button>
+  </div>
+</section>
+
+<section class="demo-status-strip">
+  <div class="demo-status-item">
+    <small>DATA SOURCE</small>
+    <strong id="dataSourceStatus">SYNTHETIC DATA</strong>
+  </div>
+
+  <div class="demo-status-item">
+    <small>CHART STATUS</small>
+    <strong class="chart-status" id="chartStatus">CHART RUNNING</strong>
+  </div>
+
+  <div class="demo-status-item">
+    <small>SCENARIO STATUS</small>
+    <strong class="scenario-status" id="scenarioStatus">WAITING</strong>
+  </div>
+</section>
+
+<section class="panel" id="feedDiagnostics" style="margin:12px 0;padding:14px;border:1px solid #294563;border-radius:12px;background:#0b1e33">
+  <h2 style="margin:0 0 12px;font-size:15px;color:#d8eaff">LIVE DATA CONNECTION</h2>
+  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
+    <div><small style="display:block;color:#9eb6ce">PLANNED PROVIDER</small><strong style="color:#fff">Upstox Analytics</strong></div>
+    <div><small style="display:block;color:#9eb6ce">CONNECTION</small><strong id="liveConnectionState" style="color:#ffb52e">NOT STARTED</strong></div>
+    <div><small style="display:block;color:#9eb6ce">CANDLE DATA AVAILABLE</small><strong id="liveDataReceived" style="color:#ffb52e">WAITING FOR LIVE MODE</strong></div>
+    <div><small style="display:block;color:#9eb6ce">LAST DATA FETCH</small><strong id="liveLastUpdate" style="color:#fff">--</strong></div>
+  </div>
+  <p style="margin:12px 0 0;color:#ffd58a;font-size:12px">The main chart remains NIFTY-first. A separate background scanner checks six index families across ten minute intervals where official instrument, candle, futures and option-chain feeds resolve and pass freshness checks. The selected index’s nearest Futures 5-minute candles provide a typical-price VWAP estimate (not tick-by-tick VWAP). All signals remain read-only and paper-only.</p>
+  <div style="margin-top:12px;padding:12px;background:#10243b;border:1px solid #294563;border-radius:9px">
+    <div id="futureFeedHeading" style="font-size:12px;color:#9eb6ce;font-weight:800;margin-bottom:9px">SELECTED INDEX FUTURES • VOLUME / VWAP SOURCE</div>
+    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px">
+      <div><small style="display:block;color:#9eb6ce">FEED STATUS</small><strong id="futureFeedStatus" style="color:#ffb52e">WAITING</strong></div>
+      <div><small style="display:block;color:#9eb6ce">INSTRUMENT KEY</small><strong id="futureFeedInstrument" style="color:#fff">--</strong></div>
+      <div><small style="display:block;color:#9eb6ce">LAST FETCH</small><strong id="futureFeedLastUpdate" style="color:#fff">--</strong></div>
+      <div><small style="display:block;color:#9eb6ce">CANDLE / VOLUME COUNT</small><strong id="futureFeedCandles" style="color:#fff">--</strong></div>
+    </div>
+  </div>
+</section>
+
+<section class="panel" id="indexBoard" style="margin:12px 0;padding:14px;border:1px solid #294563;border-radius:12px;background:#0b1e33">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+    <h2 style="margin:0;font-size:15px;color:#d8eaff">INDEX DATA COVERAGE • 5-MIN</h2>
+    <span id="indexCoverageStatus" style="font-size:11px;font-weight:800;color:#ffb52e">NIFTY FEED WAITING</span>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px">
+    <div class="index-coverage-card" data-chart-index="NIFTY" role="button" tabindex="0" aria-label="Open NIFTY chart" aria-pressed="true" style="padding:11px;background:#10243b;border:1px solid #294563;border-radius:9px"><small style="color:#9eb6ce">NIFTY</small><strong id="coverageNiftyPrice" style="display:block;color:#fff;font-size:18px">--</strong><small id="coverageNiftyState" style="color:#ffb52e">Waiting for Live mode</small></div>
+    <div class="index-coverage-card" data-chart-index="BANKNIFTY" role="button" tabindex="0" aria-label="Open BANKNIFTY chart" aria-pressed="false" style="padding:11px;background:#10243b;border:1px solid #294563;border-radius:9px"><small style="color:#9eb6ce">BANKNIFTY</small><strong id="coverageBankniftyPrice" style="display:block;color:#fff;font-size:18px">--</strong><small id="coverageBankniftyState" style="color:#ffb52e">Waiting for 5-minute candles</small></div>
+    <div class="index-coverage-card" data-chart-index="FINNIFTY" role="button" tabindex="0" aria-label="Open FINNIFTY chart" aria-pressed="false" style="padding:11px;background:#10243b;border:1px solid #294563;border-radius:9px"><small style="color:#9eb6ce">FINNIFTY</small><strong id="coverageFinniftyPrice" style="display:block;color:#fff;font-size:18px">--</strong><small id="coverageFinniftyState" style="color:#ffb52e">Waiting for 5-minute candles</small></div>
+    <div class="index-coverage-card" data-chart-index="MIDCPNIFTY" role="button" tabindex="0" aria-label="Open MIDCPNIFTY chart" aria-pressed="false" style="padding:11px;background:#10243b;border:1px solid #294563;border-radius:9px"><small style="color:#9eb6ce">MIDCPNIFTY</small><strong id="coverageMidcpniftyPrice" style="display:block;color:#fff;font-size:18px">--</strong><small id="coverageMidcpniftyState" style="color:#ffb52e">Waiting for 5-minute candles</small></div>
+    <div class="index-coverage-card" data-chart-index="SENSEX" role="button" tabindex="0" aria-label="Open SENSEX chart" aria-pressed="false" style="padding:11px;background:#10243b;border:1px solid #294563;border-radius:9px"><small style="color:#9eb6ce">SENSEX</small><strong id="coverageSensexPrice" style="display:block;color:#fff;font-size:18px">--</strong><small id="coverageSensexState" style="color:#ffb52e">Waiting for 5-minute candles</small></div>
+    <div class="index-coverage-card" data-chart-index="BANKEX" role="button" tabindex="0" aria-label="Open BANKEX chart" aria-pressed="false" style="padding:11px;background:#10243b;border:1px solid #294563;border-radius:9px"><small style="color:#9eb6ce">BANKEX</small><strong id="coverageBankexPrice" style="display:block;color:#fff;font-size:18px">--</strong><small id="coverageBankexState" style="color:#ffb52e">Waiting for 5-minute candles</small></div>
+  </div>
+  <p style="margin:11px 0 0;color:#a9c0da;font-size:11px">The background scanner checks all six indexes across ten minute intervals. Its trend bias is monitoring only; full CE/PE trade signals remain locked until each index's options, liquidity and risk filters are verified.</p>
+
+</section>
+
+<section class="panel" id="multiIndexScannerPanel" style="margin:12px 0;padding:14px;border:1px solid #294563;border-radius:12px;background:#0b1e33">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+    <h2 style="margin:0;font-size:15px;color:#d8eaff">MULTI-INDEX • MULTI-TIMEFRAME SCANNER</h2>
+    <strong id="multiIndexScanStatus" style="font-size:11px;color:#ffb52e">WAITING FOR LIVE MODE</strong>
+  </div>
+  <p id="multiIndexScanSummary" style="margin:9px 0;color:#a9c0da;font-size:11px">6 indexes × 10 timeframes • Data monitoring only until full strategy and options validation are connected.</p>
+  <div style="overflow:auto;max-height:420px">
+    <table style="width:100%;border-collapse:collapse;font-size:11px;color:#d8eaff;text-align:left">
+      <thead style="position:sticky;top:0;background:#10243b;color:#9eb6ce">
+        <tr><th style="padding:8px">INDEX</th><th>TIMEFRAME</th><th>TECHNICAL BIAS</th><th>RSI</th><th>LAST CLOSE</th><th>DATA CHECK</th><th>OPTION CHAIN</th><th>FUTURES VWAP</th>
+      <th>MARKET BREADTH</th><th>OPTION SETUP (GATED)</th><th>BEST CONTRACT</th></tr>
+      </thead>
+      <tbody id="multiIndexScanRows"><tr><td colspan="11" style="padding:12px;text-align:center">Scanner starts in Live mode after Worker endpoint deployment.</td></tr></tbody>
+    </table>
+  </div>
+  <p id="multiIndexScannerNote" style="margin:10px 0 0;color:#ffd58a;font-size:10px">CE/PE watchlist remains LOCKED until verified weighted constituent breadth, completed 5-minute breakout/breakdown → retest → confirmation candles, liquid option quotes, index-price risk below 1% and minimum 1.5R target all pass. Unweighted advance/decline is monitoring only. Paper signals only; no broker orders.</p>
+</section>
+
+<section class="panel" id="multiIndexPaperPanel" style="margin:12px 0;padding:14px;border:1px solid #294563;border-radius:12px;background:#0b1e33">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+    <h2 style="margin:0;font-size:15px;color:#d8eaff">SIX-INDEX OPTION PAPER POSITIONS</h2>
+    <strong id="multiIndexPaperStatus" style="font-size:11px;color:#ffb52e">WAIT • NO ACTIVE PAPER POSITIONS</strong>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0">
+    <div style="background:#10243b;padding:9px;border-radius:8px"><small style="color:#9eb6ce">OPEN POSITIONS</small><strong id="multiIndexPaperOpenCount" style="display:block;color:#fff">0</strong></div>
+    <div style="background:#10243b;padding:9px;border-radius:8px"><small style="color:#9eb6ce">CLOSED PAPER TRADES</small><strong id="multiIndexPaperClosedCount" style="display:block;color:#fff">0</strong></div>
+    <div style="background:#10243b;padding:9px;border-radius:8px"><small style="color:#9eb6ce">WIN RATE</small><strong id="multiIndexPaperWinRate" style="display:block;color:#fff">--</strong></div>
+    <div style="background:#10243b;padding:9px;border-radius:8px"><small style="color:#9eb6ce">GROSS P&amp;L • 1 LOT</small><strong id="multiIndexPaperNetPnl" style="display:block;color:#fff">--</strong></div>
+  </div>
+  <h3 style="margin:12px 0 7px;font-size:12px;color:#9eb6ce">ACTIVE POSITIONS • FRESH BID MONITOR</h3>
+  <div style="overflow-x:auto">
+    <table style="width:100%;border-collapse:collapse;font-size:11px;color:#d8eaff;text-align:right">
+      <thead><tr style="color:#9eb6ce"><th>INDEX</th><th>SIDE / TF</th><th>CONTRACT</th><th>ENTRY → BID</th><th>TARGET</th><th>SL</th><th>LAST BID</th><th>STATUS</th></tr></thead>
+      <tbody id="multiIndexPaperOpenRows"><tr><td colspan="8" style="text-align:center;padding:12px">No active six-index paper positions.</td></tr></tbody>
+    </table>
+  </div>
+  <h3 style="margin:14px 0 7px;font-size:12px;color:#9eb6ce">MULTI-INDEX PAPER JOURNAL</h3>
+  <div style="overflow-x:auto">
+    <table style="width:100%;border-collapse:collapse;font-size:11px;color:#d8eaff;text-align:right">
+      <thead><tr style="color:#9eb6ce"><th>INDEX / SIDE</th><th>CONTRACT</th><th>ENTRY → EXIT</th><th>REASON</th><th>POINTS</th><th>GROSS P&amp;L</th></tr></thead>
+      <tbody id="multiIndexPaperHistoryRows"><tr><td colspan="6" style="text-align:center;padding:12px">No completed multi-index paper trades yet.</td></tr></tbody>
+    </table>
+  </div>
+  <p style="font-size:10px;color:#9eb6ce;margin:9px 0 0">Independent positions for all six indices • entry at verified ask • exit at fresh executable bid • experimental 20% premium SL / 1.5R target • early exit on confirmed underlying reversal • official Upstox lot size • browser-local history • no broker orders. Strategy and fills remain unvalidated.</p>
+</section>
+
+<section class="top-grid">
+
+  <div class="panel index-box">
+    <div class="small-label" id="indexName">NIFTY</div>
+    <div class="big-price" id="indexPrice">23,500.00</div>
+    <div class="positive" id="indexChange">▲ +0.00 (+0.00%)</div>
+  </div>
+
+  <div class="panel trend-box" id="trendBox">
+    <div class="bull-icon">📊</div>
+
+    <div>
+      <div class="small-label">Technical Bias</div>
+      <div class="trend-value" id="trendValue">SIDEWAYS</div>
+    </div>
+  </div>
+
+  <div class="panel time-box">
+    <div>
+      <div class="small-label">◷ Timeframe Display</div>
+
+      <select id="timeframe">
+        <option value="1">1 Min</option>
+        <option value="2">2 Min</option>
+        <option value="3">3 Min</option>
+        <option value="5" selected>5 Min</option>
+        <option value="10">10 Min</option>
+        <option value="15">15 Min</option>
+        <option value="30">30 Min</option>
+        <option value="60">1 Hour</option>
+        <option value="120">2 Hours</option>
+        <option value="240">4 Hours</option>
+      </select>
+    </div>
+
+    <div class="time-divider"></div>
+
+    <div>
+      <div class="small-label">⟳ Last Update</div>
+      <strong id="lastUpdate">--:--:--</strong>
+    </div>
+  </div>
+
+</section>
+
+<section class="panel chart-panel">
+
+  <div class="chart-head">
+    <div>
+      <h2>INDEX CANDLESTICK CHART</h2>
+      <p>Demo chart in Demo mode • Upstox candles in Live mode</p>
+      <div class="candle-countdown">CANDLE CLOSES IN <strong id="candleCountdown">05:00</strong></div>
+    </div>
+
+    <div class="chart-actions">
+      <select id="indexSelect">
+      <option value="NIFTY">NIFTY</option>
+      <option value="BANKNIFTY">BANKNIFTY</option>
+      <option value="FINNIFTY">FINNIFTY</option>
+      <option value="MIDCPNIFTY">MIDCPNIFTY</option>
+      <option value="SENSEX">SENSEX</option>
+      <option value="BANKEX">BANKEX</option>
+    </select>
+      <button type="button" id="chartFullscreenBtn" class="chart-fullscreen-btn">⛶ FULL SCREEN</button>
+    </div>
+  </div>
+
+  <div class="chart-wrap">
+    <canvas id="chart"></canvas>
+  </div>
+
+  <div id="chartOhlc" class="chart-ohlc" aria-live="polite">O: -- &nbsp; H: -- &nbsp; L: -- &nbsp; C: --</div>
+
+
+  <div class="chart-legend">
+    <span><i class="dot green"></i> Bullish Candle</span>
+    <span><i class="dot red"></i> Bearish Candle</span>
+    <span><i class="dot yellow"></i> Upper Marker</span>
+    <span><i class="dot orange"></i> Lower Marker</span>
+  </div>
+
+</section>
+
+
+<section class="panel" id="optionChainPanel" style="margin:12px 0;padding:14px;border:1px solid #294563;border-radius:12px;background:#0b1e33">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+    <h2 style="margin:0;font-size:15px;color:#d8eaff">NIFTY OPTION CHAIN • OI / PCR</h2>
+    <strong id="optionChainStatus" style="font-size:11px;color:#ffb52e">CONNECTING • LOADING LIVE OPTION CHAIN</strong>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0">
+    <div style="background:#10243b;padding:9px;border-radius:8px"><small style="color:#9eb6ce">TOTAL PCR</small><strong id="optionChainPcr" style="display:block;color:#fff">--</strong></div>
+    <div style="background:#10243b;padding:9px;border-radius:8px"><small style="color:#9eb6ce">CALL OI</small><strong id="optionChainCallOi" style="display:block;color:#fff">--</strong></div>
+    <div style="background:#10243b;padding:9px;border-radius:8px"><small style="color:#9eb6ce">PUT OI</small><strong id="optionChainPutOi" style="display:block;color:#fff">--</strong></div>
+    <div style="background:#10243b;padding:9px;border-radius:8px"><small style="color:#9eb6ce">NEAR-SPOT CALL OI MAX</small><strong id="optionChainResistance" style="display:block;color:#fff">--</strong></div>
+    <div style="background:#10243b;padding:9px;border-radius:8px"><small style="color:#9eb6ce">NEAR-SPOT PUT OI MAX</small><strong id="optionChainSupport" style="display:block;color:#fff">--</strong></div>
+    <div style="background:#10243b;padding:9px;border-radius:8px"><small style="color:#9eb6ce">UPDATED</small><strong id="optionChainUpdated" style="display:block;color:#fff;font-size:11px">--</strong></div>
+  </div>
+  <div style="overflow-x:auto">
+    <table style="width:100%;border-collapse:collapse;font-size:11px;color:#d8eaff;text-align:right">
+      <thead><tr style="color:#9eb6ce"><th>CE OI</th><th>CE ΔOI*</th><th style="text-align:center">STRIKE</th><th>PE OI</th><th>PE ΔOI*</th></tr></thead>
+      <tbody id="optionChainRows"><tr><td colspan="5" style="text-align:center;padding:12px">Waiting for live option-chain data</td></tr></tbody>
+    </table>
+  </div>
+  <p style="font-size:10px;color:#9eb6ce;margin:8px 0 0">*ΔOI is current OI minus previous OI returned by Upstox. PCR is calculated from total put OI / total call OI. Highest OI strikes are reference levels, not guaranteed support/resistance.</p>
+  <div id="optionBuyerPanel" style="margin-top:12px;padding:12px;background:#081b30;border:1px solid #34516e;border-radius:10px">
+    <div style="font-size:12px;color:#9eb6ce;font-weight:900;letter-spacing:.5px">OPTION BUYER ENGINE • CURRENT + NEXT EXPIRY • PAPER ONLY</div>
+    <strong id="optionBuyerStatus" style="display:block;margin-top:7px;color:#ffb52e">WAIT • OPTION CONTRACT VALIDATION PENDING</strong>
+    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px">
+      <div><small style="color:#9eb6ce">SELECTED CONTRACT</small><strong id="optionBuyerContract" style="display:block;color:#fff">--</strong></div>
+      <div><small style="color:#9eb6ce">EXPIRY</small><strong id="optionBuyerExpiry" style="display:block;color:#fff">--</strong></div>
+      <div><small style="color:#9eb6ce">BID / ASK</small><strong id="optionBuyerBidAsk" style="display:block;color:#fff">--</strong></div>
+      <div><small style="color:#9eb6ce">PREMIUM LTP</small><strong id="optionBuyerPremium" style="display:block;color:#fff">--</strong></div>
+      <div><small style="color:#9eb6ce">SPREAD</small><strong id="optionBuyerSpread" style="display:block;color:#fff">--</strong></div>
+      <div><small style="color:#9eb6ce">VOLUME / OI</small><strong id="optionBuyerLiquidity" style="display:block;color:#fff">--</strong></div>
+    </div>
+    <p id="optionBuyerReason" style="margin:9px 0 0;color:#ffd58a;font-size:11px">A CE/PE contract appears only after strike, premium, bid/ask, spread, volume and OI checks. Paper risk model: 20% premium stop / 1.5R target; experimental.</p>
+  </div>
+  <div style="margin-top:12px;padding:10px;background:#10243b;border-radius:8px"><small style="color:#9eb6ce">NIFTY TOP-10 HEAVYWEIGHT CONFIRMATION</small><strong id="heavyweightStatus" style="display:block;color:#fff">WAITING</strong><small id="heavyweightBreadth" style="color:#9eb6ce">--</small></div>
+</section>
+
+<section class="panel" id="paperJournalPanel" style="margin:12px 0;padding:14px;border:1px solid #294563;border-radius:12px;background:#0b1e33">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+    <h2 style="margin:0;font-size:15px;color:#d8eaff">PAPER TRADING JOURNAL</h2>
+    <strong style="font-size:11px;color:#ffb52e">LOCAL DEVICE HISTORY • NO REAL ORDERS</strong>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0">
+    <div style="background:#10243b;padding:9px;border-radius:8px"><small style="color:#9eb6ce">CLOSED TRADES</small><strong id="paperTradeCount" style="display:block;color:#fff">0</strong></div>
+    <div style="background:#10243b;padding:9px;border-radius:8px"><small style="color:#9eb6ce">WIN RATE</small><strong id="paperWinRate" style="display:block;color:#fff">--</strong></div>
+    <div style="background:#10243b;padding:9px;border-radius:8px"><small style="color:#9eb6ce">NET POINTS*</small><strong id="paperNetPoints" style="display:block;color:#fff">--</strong></div>
+    <div style="background:#10243b;padding:9px;border-radius:8px"><small style="color:#9eb6ce">WINS • LOSSES</small><strong id="paperWinLoss" style="display:block;color:#fff">--</strong></div>
+  </div>
+  <div style="overflow-x:auto">
+    <table style="width:100%;border-collapse:collapse;font-size:11px;color:#d8eaff;text-align:right">
+      <thead><tr style="color:#9eb6ce"><th>EXIT TIME</th><th>SIDE</th><th>ENTRY → EXIT</th><th>REASON</th><th>POINTS*</th><th>GROSS P&L • 1 LOT</th></tr></thead>
+      <tbody id="paperJournalRows"><tr><td colspan="6" style="text-align:center;padding:12px">No completed paper trades recorded yet.</td></tr></tbody>
+    </table>
+  </div>
+  <p style="font-size:10px;color:#9eb6ce;margin:8px 0 0">*POINTS are premium points per unit. Gross P&L multiplies premium change by the official Upstox lot size for 1 lot; brokerage, taxes and slippage are excluded. Older trades without verified lot size show “--” for gross P&L. Experimental paper model uses a 20% premium stop and 1.5R target; not validated. History is stored in this browser only.</p>
+</section>
+
+<section class="panel" id="indicatorLearningPanel" style="margin:12px 0;padding:14px;border:1px solid #294563;border-radius:12px;background:#0b1e33">
+  <h2 style="margin:0 0 6px;font-size:15px;color:#d8eaff">INDICATOR LEARNING PANEL</h2>
+  <p style="margin:0 0 12px;color:#a9c0da;font-size:11px">Indicator readings use the selected data mode. Live signals remain disabled until required data is available.</p>
+  <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px">
+    <div style="padding:10px;background:#10243b;border-radius:8px"><small style="color:#9eb6ce">EMA 9</small><strong id="indEma9" style="display:block;color:#fff">--</strong></div>
+    <div style="padding:10px;background:#10243b;border-radius:8px"><small style="color:#9eb6ce">EMA 20</small><strong id="indEma20" style="display:block;color:#fff">--</strong></div>
+    <div style="padding:10px;background:#10243b;border-radius:8px"><small style="color:#9eb6ce">EMA 50</small><strong id="indEma50" style="display:block;color:#fff">--</strong></div>
+    <div style="padding:10px;background:#10243b;border-radius:8px"><small style="color:#9eb6ce">RSI 14</small><strong id="indRsi" style="display:block;color:#fff">--</strong></div>
+    <div style="padding:10px;background:#10243b;border-radius:8px"><small style="color:#9eb6ce">MACD HISTOGRAM</small><strong id="indMacd" style="display:block;color:#fff">--</strong></div>
+    <div style="padding:10px;background:#10243b;border-radius:8px"><small style="color:#9eb6ce">ADX 14</small><strong id="indAdx" style="display:block;color:#fff">--</strong></div>
+    <div style="padding:10px;background:#10243b;border-radius:8px"><small style="color:#9eb6ce">FUTURES-BASED VWAP EST.</small><strong id="indVwap" style="display:block;color:#fff">--</strong></div>
+    <div style="padding:10px;background:#10243b;border-radius:8px"><small style="color:#9eb6ce">VOLUME CHECK</small><strong id="indVolume" style="display:block;color:#fff">--</strong></div>
+    <div style="padding:10px;background:#10243b;border-radius:8px"><small style="color:#9eb6ce">DATA TYPE</small><strong id="indDataType" style="display:block;color:#ffb52e">SYNTHETIC</strong></div>
+  </div>
+</section>
+
+<section class="panel">
+
+  <div class="signal-view-control">
+    <label for="signalView">Dashboard View</label>
+
+    <select id="signalView">
+      <option value="BOTH">All Events</option>
+      <option value="BULLISH">Bullish Events</option>
+      <option value="BEARISH">Bearish Events</option>
+    </select>
+  </div>
+
+  <section class="signal-row">
+
+    <article class="panel signal-card ce-card" id="ceCard">
+      <div class="signal-title">
+        <span>🐂</span> BUY SETUP • CALL
+      </div>
+
+      <div class="status-pill" id="ceStatus">NO SIGNAL</div>
+
+      <div class="signal-line">
+        Entry <b id="ceEntry">--</b>
+      </div>
+
+      <div class="signal-line target-text">
+        Target <b id="ceTarget">--</b>
+      </div>
+
+      <div class="signal-line sl-text">
+        Stop Loss <b id="ceSL">--</b>
+      </div>
+    </article>
+
+    <article class="panel early-card">
+      <div class="early-title" id="mainEvent">
+        ◉ DEMO MONITORING
+      </div>
+
+      <div class="early-message" id="mainMessage">
+        Waiting for a demo confirmation
+      </div>
+
+      <div class="early-detail" id="mainDetail">
+        Calculating indicators from synthetic candles.
+      </div>
+    </article>
+
+    <article class="panel signal-card pe-card" id="peCard">
+      <div class="signal-title">
+        <span>🐻</span> SELL SETUP • PUT
+      </div>
+
+      <div class="status-pill" id="peStatus">NO SIGNAL</div>
+
+      <div class="signal-line">
+        Entry <b id="peEntry">--</b>
+      </div>
+
+      <div class="signal-line target-text">
+        Target <b id="peTarget">--</b>
+      </div>
+
+      <div class="signal-line sl-text">
+        Stop Loss <b id="peSL">--</b>
+      </div>
+    </article>
+
+  </section>
+</section>
+
+<section class="panel overview">
+
+  <div class="overview-title">▥ MARKET OVERVIEW</div>
+
+  <div class="overview-grid">
+
+    <div>
+      <small>Session High</small>
+      <strong id="dayHigh">--</strong>
+    </div>
+
+    <div>
+      <small>Session Low</small>
+      <strong id="dayLow">--</strong>
+    </div>
+
+    <div>
+      <small>Change</small>
+      <strong id="dayChange">--</strong>
+    </div>
+
+    <div class="monitoring">
+      <span class="check">✓</span>
+
+      <div>
+        <b id="monitorStatus">Demo monitoring</b>
+        <small id="monitorSource">Synthetic Simulator</small>
+      </div>
+    </div>
+
+    <button class="alerts-btn" id="notifyBtn" type="button">
+      🔔<br>Alerts <b id="alertState">OFF</b>
+    </button>
+
+  </div>
+</section>
+
+<section class="panel test-panel">
+
+  <div class="test-heading">
+    <h2>DEMO TEST CONTROLS</h2>
+    <span>Test imaginary interface scenarios</span>
+  </div>
+
+  <div class="test-buttons">
+    <button class="test-ce" id="testCE" type="button">▲ TEST BULLISH</button>
+    <button class="test-pe" id="testPE" type="button">▼ TEST BEARISH</button>
+    <button class="test-exit" id="testEarly" type="button">EARLY EXIT</button>
+    <button class="test-target" id="testTarget" type="button">UPPER MARKER</button>
+    <button class="test-sl" id="testSL" type="button">LOWER MARKER</button>
+    <button class="test-reset" id="resetDemo" type="button">↻ RESET</button>
+  </div>
+
+  <p class="test-note">
+    These controls create imaginary scenarios for checking the interface.
+    They do not represent real market instructions.
+  </p>
+
+</section>
+
+<section class="panel history-panel">
+
+  <h2>🔔 LATEST DEMO EVENTS</h2>
+
+  <div id="eventHistory">
+    <p class="muted">No demo events yet.</p>
+  </div>
+
+</section>
+
+<footer>
+  <b>AI TRADE BY DARSHAN</b>
+
+  <p>Read-only market data dashboard. Signals are experimental and not trading advice.</p>
+
+  <p>Upstox market data connection • No orders are placed.</p>
+</footer>
+
+</div>
+
+<script defer src="https://cdn.jsdelivr.net/npm/protobufjs@7.4.0/dist/protobuf.min.js"></script>
+<script defer src="./market-math.js?v=20261218-06"></script>
+<script defer src="./multi-market-config.js?v=20261216-11"></script>
+<script defer src="./multi-index-price-action.js?v=20261216-11"></script>
+<script defer src="./multi-index-breadth.js?v=20261216-11"></script>
+<script defer src="./multi-index-option-engine.js?v=20261216-11"></script>
+<script defer src="./multi-index-paper-trading.js?v=20261218-05"></script>
+<script defer src="./multi-market-scanner.js?v=20261218-36"></script>
+<script defer src="./market-calendar.js?v=20261216-19"></script>
+<script defer src="./script.js?v=20261219-36"></script>
+
+<script>
+
+/* DARSHAN CLOUD SERVER STATUS */
+(function () {
+  const status = document.getElementById("darshanServerStatus");
+  const detail = document.getElementById("darshanServerDetail");
+  const endpoint = "/health";
+
+  async function checkDarshanServer() {
+    try {
+      const response = await fetch(endpoint, { cache: "no-store", credentials: "same-origin" });
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      const data = await response.json();
+      if (data && data.status === "SERVER RUNNING" && data.server === "CLOUD") {
+        status.textContent = "AI TRADE BY DARSHAN SERVER RUNNING";
+        status.style.color = "#19e65c";
+        detail.textContent = "Connected to Cloud Server • Signal-only mode";
+      } else {
+        throw new Error("Unexpected server response");
+      }
+    } catch (error) {
+      status.textContent = "SERVER NOT CONNECTED";
+      status.style.color = "#ffb52e";
+      detail.textContent = "Cloud Server connection unavailable";
+    }
+  }
+
+  checkDarshanServer();
+  window.setInterval(checkDarshanServer, 15000);
+})();
+ 
+/* SIGNAL VIEW */
+
+(function() {
+  const selector = document.getElementById("signalView");
+  const ceCard = document.getElementById("ceCard");
+  const peCard = document.getElementById("peCard");
+
+  function updateSignalView() {
+    const value = selector.value;
+
+    ceCard.hidden = value === "BEARISH";
+    peCard.hidden = value === "BULLISH";
+  }
+
+  selector.addEventListener("change", updateSignalView);
+  updateSignalView();
+})();
+
+/* APP INSTALL */
+
+let installPrompt = null;
+
+const installButton = document.getElementById("installBtn");
+
+window.addEventListener("beforeinstallprompt", event => {
+  event.preventDefault();
+  installPrompt = event;
+  installButton.hidden = false;
+});
+
+installButton.addEventListener("click", async () => {
+  if (!installPrompt) return;
+
+  installPrompt.prompt();
+  await installPrompt.userChoice;
+
+  installPrompt = null;
+  installButton.hidden = true;
+});
+
+window.addEventListener("appinstalled", () => {
+  installButton.hidden = true;
+  installPrompt = null;
+});
+
+/* SERVICE WORKER */
+
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js?v=20261219-49")
+      .catch(error => {
+        console.warn("Service worker unavailable:", error);
+      });
+  });
+}
+</script>
+
+</body>
+</html>

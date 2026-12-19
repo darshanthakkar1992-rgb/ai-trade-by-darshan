@@ -5,6 +5,8 @@ on:
     paths:
       - "cloudflare/worker.js"
       - "cloudflare/wrangler.toml"
+      - "cloudflare/public/**"
+      - "scripts/audit-private-assets.mjs"
       - "scripts/prepare-nse-weights.mjs"
       - "scripts/audit-cloudflare-access.mjs"
       - ".github/workflows/deploy-cloudflare-worker.yml"
@@ -17,6 +19,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Audit bundled private app assets
+        run: node scripts/audit-private-assets.mjs
       - name: Install PDF utilities
         run: |
           sudo apt-get update
