@@ -962,3 +962,31 @@ body.ui-dark .dashboard-index-ident .dashboard-index-price-label{color:#a2b6ce}
 #dashboardRawFeedMount #darshanServerPanel,
 #dashboardRawFeedMount .demo-status-strip{display:block!important}
 #dashboardRawFeedMount .demo-status-strip{display:grid!important}
+
+
+/* Standalone index chart detail page inside Dashboard (separate from Live Signals tab). */
+.dashboard-index-detail[hidden],
+#dashboardMarketOverviewContent[hidden]{display:none!important}
+.dashboard-detail-heading{
+  display:flex;flex-direction:column;align-items:flex-start;gap:12px;
+  margin:4px 0 15px;padding:14px;background:var(--dashboard-card);
+  border:1px solid var(--dashboard-line);border-radius:13px;
+}
+.dashboard-detail-heading>div h2{margin:0;color:var(--dashboard-text);font-size:20px;font-weight:950}
+.dashboard-detail-heading>div p{margin:4px 0 0;color:var(--dashboard-muted);font-size:11px}
+.dashboard-back-btn{
+  padding:8px 11px;border:1px solid var(--dashboard-line);border-radius:8px;
+  background:transparent;color:var(--dashboard-text);font-size:10px;font-weight:900;
+  letter-spacing:.35px;cursor:pointer;
+}
+.dashboard-back-btn:hover{border-color:#1478d4;color:#1478d4}
+.dashboard-index-detail #dashboardChartMount{min-width:0}
+.dashboard-index-detail #dashboardOptionMount,
+.dashboard-index-detail #dashboardOverviewMount{margin-top:12px}
+.dashboard-index-detail #dashboardChartMount .chart-panel{max-width:100%}
+body.ui-dark .dashboard-detail-heading{background:#10233a;border-color:#294563}
+body.ui-dark .dashboard-back-btn{border-color:#35516e;color:#edf5ff}
+@media(max-width:620px){
+  .dashboard-detail-heading{padding:11px}
+  .dashboard-detail-heading>div h2{font-size:18px}
+}

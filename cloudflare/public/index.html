@@ -19,7 +19,7 @@
 <title>AI TRADE BY DARSHAN</title>
 
 <link rel="manifest" href="./manifest.json">
-<link rel="stylesheet" href="./styles.css?v=20261219-03">
+<link rel="stylesheet" href="./styles.css?v=20261219-04">
 
 <style>
 .signal-card[hidden],
@@ -643,7 +643,6 @@
 
   <p>Read-only market data dashboard. Signals are experimental and not trading advice.</p>
 
-  <p>Upstox market data • Signal-only mode • No orders placed.</p>
 </footer>
 
 </div>
@@ -659,7 +658,7 @@
 <script defer src="./market-calendar.js?v=20261216-19"></script>
 <script defer src="./script.js?v=20261219-36"></script>
 <script defer src="./dashboard-market-levels.js?v=20261219-01"></script>
-<script defer src="./dashboard-layout.js?v=20261219-03"></script>
+<script defer src="./dashboard-layout.js?v=20261219-04"></script>
 
 <script>
 
@@ -741,7 +740,7 @@ window.addEventListener("appinstalled", () => {
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js?v=20261219-51")
+    navigator.serviceWorker.register("./sw.js?v=20261219-52")
       .catch(error => {
         console.warn("Service worker unavailable:", error);
       });
