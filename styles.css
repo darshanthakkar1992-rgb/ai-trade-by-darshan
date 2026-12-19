@@ -765,3 +765,33 @@ body.ui-dark #dashboardLegacyStatusMount .demo-status-item strong{color:#edf5ff}
   .dashboard-index-signal{font-size:8px}
   .app-nav-tab{font-size:9px}
 }
+
+
+/* Functional header settings and correctly separated demo-simulator control. */
+.dashboard-settings-svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.dashboard-pause-demo-btn{min-width:42px;min-height:38px;padding:8px 13px;border-radius:8px;border:1px solid #34516e;background:#10243b;color:#fff;font-weight:900;cursor:pointer}
+.dashboard-pause-demo-btn:disabled{opacity:.45;cursor:not-allowed}
+body.ui-light .dashboard-pause-demo-btn{background:#f5f8fc;color:#20334c;border-color:#d5e1ef}
+body.ui-dark .dashboard-pause-demo-btn{background:#10243b;color:#edf5ff;border-color:#294563}
+.dashboard-settings-layer{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;padding:16px;background:rgba(7,17,31,.58);backdrop-filter:blur(4px)}
+.dashboard-settings-layer[hidden]{display:none!important}
+.dashboard-settings-dialog{width:min(100%,510px);max-height:min(88vh,760px);overflow:auto;padding:18px;background:var(--dashboard-card,#fff);color:var(--dashboard-text,#1b2b42);border:1px solid var(--dashboard-line,#d9e4f0);border-radius:16px;box-shadow:0 24px 70px rgba(0,0,0,.28)}
+.dashboard-settings-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--dashboard-line,#d9e4f0)}
+.dashboard-settings-heading h2{margin:0;font-size:20px;font-weight:950}
+.dashboard-settings-heading p{margin:4px 0 0;color:var(--dashboard-muted,#65768d);font-size:10px;font-weight:800;letter-spacing:.7px}
+.dashboard-settings-heading>button{width:36px;height:36px;border-radius:9px;border:1px solid var(--dashboard-line,#d9e4f0);background:transparent;color:inherit;font-size:23px;cursor:pointer}
+.dashboard-settings-section{padding:13px 0;border-bottom:1px solid var(--dashboard-line,#d9e4f0)}
+.dashboard-settings-section h3{margin:0 0 8px;font-size:13px;font-weight:900}
+.dashboard-settings-section p{margin:7px 0 0;color:var(--dashboard-muted,#65768d);font-size:11px;line-height:1.5}
+.dashboard-settings-section strong{font-size:12px}
+.dashboard-settings-theme{display:flex;gap:8px}
+.dashboard-settings-theme button{flex:1;padding:10px;border:1px solid var(--dashboard-line,#d9e4f0);border-radius:9px;background:transparent;color:inherit;font-size:12px;font-weight:850;cursor:pointer}
+.dashboard-settings-theme button.active{background:#e7f2ff;border-color:#7eb6e9;color:#145a96}
+body.ui-dark .dashboard-settings-theme button.active{background:#183b5d;border-color:#3986c4;color:#e8f4ff}
+.dashboard-settings-footer{display:flex;justify-content:flex-end;padding-top:13px}
+.dashboard-settings-footer button{min-width:94px;padding:10px 16px;border:0;border-radius:9px;background:#126fc0;color:#fff;font-weight:900;cursor:pointer}
+@media(max-width:620px){
+  .dashboard-settings-dialog{padding:14px;border-radius:13px}
+  .dashboard-settings-heading h2{font-size:18px}
+  .dashboard-settings-section p{font-size:10px}
+}
