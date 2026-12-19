@@ -21,7 +21,10 @@ const hasBinding = /name\s*=\s*"LOGIN_RATE_LIMITER"/.test(wrangler) &&
   /class_name\s*=\s*"LoginRateLimiter"/.test(wrangler);
 const hasSqliteExport = /\[exports\.LoginRateLimiter\][\s\S]*?storage\s*=\s*"sqlite"/.test(wrangler);
 const stillRequiresAccess = worker.includes("if (!ctx?.access)");
-const hasAssetBinding = /\[assets\][\\s\\S]*?directory\\s*=\\s*"\\.\\/public\\/"[\\s\\S]*?binding\\s*=\\s*"ASSETS"[\\s\\S]*?run_worker_first\\s*=\\s*true/.test(wrangler);
+const hasAssetBinding = wrangler.includes("[assets]") &&
+  wrangler.includes('directory = "./public/"') &&
+  wrangler.includes('binding = "ASSETS"') &&
+  wrangler.includes("run_worker_first = true");
 const stillUsesPublicPagesForAssets = worker.includes('new URL(relativePath, "https://darshanthakkar1992-rgb.github.io/ai-trade-by-darshan/")');
 
 if (missing.length || !hasBinding || !hasSqliteExport || !hasAssetBinding || stillUsesPublicPagesForAssets || stillRequiresAccess) {
