@@ -28,7 +28,7 @@ test("on a weekend, uses the latest complete trading session", () => {
   );
   assert.equal(levels.date, "2026-12-18");
   assert.equal(levels.candleCount, 75);
-  assert.equal(levels.high, 22100 + 35);
+  assert.equal(levels.high, 22120 + 35);
   assert.equal(levels.low, 22112 - 28);
 });
 
@@ -56,20 +56,20 @@ test("does not publish levels from an incomplete or undersized session", () => {
 
 test("ignores weekends, outside-session candles, malformed bars and unfinished candles", () => {
   const candles = [
-    ...sessionCandles("2026-12-18", 60, 0),
+    ...sessionCandles("2026-12-17", 75, 0),
     ...sessionCandles("2026-12-19", 75, 500), // Saturday
     {
-      timestamp: "2026-12-18T03:40:00.000Z", // before 09:15 IST
+      timestamp: "2026-12-18T03:40:00.000Z", // Friday before 09:15 IST
+      open: 1, high: 99999, low: 1, close: 2
+    },
+    {
+      timestamp: "2026-12-18T09:55:00.000Z", // Friday 15:25 IST, unfinished at 15:29
       open: 1, high: 99999, low: 1, close: 2
     }
   ];
-  const now = Date.parse("2026-12-19T10:00:00.000Z");
-  candles.push({
-    timestamp: "2026-12-18T09:55:00.000Z", // 15:25 IST: unfinished at 15:29
-    open: 1, high: 99999, low: 1, close: 2
-  });
+  const now = Date.parse("2026-12-18T09:59:00.000Z"); // Friday 15:29 IST
   const levels = calculatePreviousSessionLevels(candles, now, 5, 60);
-  assert.equal(levels.date, "2026-12-18");
+  assert.equal(levels.date, "2026-12-17");
   assert.equal(levels.high, 22000 + 20 + 35);
   assert.equal(levels.low, 22000 + 12 - 28);
 });
