@@ -121,7 +121,7 @@
         '<div class="dashboard-subheading"><h3>Previous Day High / Low</h3><span>Verified Upstox 5-minute candles</span></div>' +
         '<div class="dashboard-previous-levels-grid" id="dashboardPreviousDayLevels"></div>' +
       '</section>' +
-      '<section class="dashboard-accuracy-panel">'
+      '<section class="dashboard-accuracy-panel">' +
         '<div class="dashboard-subheading"><h3>Signal Accuracy</h3><span>Closed paper trades only</span></div>' +
         '<div class="dashboard-accuracy-grid">' +
           '<div><small>Profit %</small><strong id="dashboardProfitPct">--</strong></div>' +
