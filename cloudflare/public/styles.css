@@ -702,6 +702,9 @@ body.ui-dark .dashboard-advanced>summary,
 body.ui-dark .dashboard-diagnostics-subdetails>summary{color:#edf5ff}
 body.ui-dark .dashboard-data-heading .dashboard-demo-pill{background:#123d2c;border-color:#236f4a;color:#7aefb5}
 body.ui-dark .dashboard-data-heading .dashboard-demo-pill:before{background:#16cc7a}
+body.ui-dark #dashboardLegacyStatusMount .demo-status-item{background:#172d47;border-color:#294563}
+body.ui-dark #dashboardLegacyStatusMount .demo-status-item small{color:#a2b6ce}
+body.ui-dark #dashboardLegacyStatusMount .demo-status-item strong{color:#edf5ff}
 
 @media(max-width:850px){
   body.ui-light .app{padding:12px}
