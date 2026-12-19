@@ -351,7 +351,7 @@
     }
     const unrealized = root.document?.getElementById("paperWalletUnrealized");
     if (unrealized) unrealized.textContent =
-      (wallet.unrealizedPnl > 0 ? "+" : wallet.unrealizedPnl < 0 ? "-₹" : "₹") +
+      (wallet.unrealizedPnl > 0 ? "+₹" : wallet.unrealizedPnl < 0 ? "-₹" : "₹") +
       money(Math.abs(wallet.unrealizedPnl));
   }
 
