@@ -268,3 +268,16 @@ test("BANKEX diagnostics compare same-contract candle volume with the V3 full-qu
   assert.ok(route.includes("QUOTE_RATE_LIMITED"),
     "quote diagnostic failure must be reported without failing candle data");
 });
+
+
+test("full expiry-specific option chain exposes actual expiry list, close prices and all displayed quote metrics", () => {
+  const start = worker.indexOf('if (url.pathname === "/api/index-option-chain")');
+  const end = worker.indexOf('if (url.pathname === "/api/option-chain")', start);
+  const route = worker.slice(start, end);
+  assert.ok(route.includes("availableExpiries: availableExpiries.slice(0, 24)"),
+    "response must expose the actual instrument-master expiry dates for the selector");
+  for (const field of ["closePrice:", "bidPrice:", "bidQty:", "askPrice:", "askQty:",
+    "previousOi:", "volume:", "oi:", "delta:", "theta:", "gamma:", "vega:", "iv:"]) {
+    assert.ok(route.includes(field), "option-chain response must include " + field);
+  }
+});
