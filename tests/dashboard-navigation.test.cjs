@@ -6,6 +6,7 @@ const fs = require("node:fs");
 
 const layout = fs.readFileSync("dashboard-layout.js", "utf8");
 const html = fs.readFileSync("index.html", "utf8");
+const styles = fs.readFileSync("styles.css", "utf8");
 
 test("main Dashboard does not show the Upstox provider/read-only banner", () => {
   assert.doesNotMatch(layout, /UPSTOX DATA\s*•\s*READ-ONLY/i);
@@ -62,5 +63,5 @@ test("Orders active and completed sections are hidden independently when empty",
   assert.match(layout, /dashboard-completed-orders-block/);
   assert.match(layout, /activeBlock\.hidden = !hasActiveOrders/);
   assert.match(layout, /completedBlock\.hidden = !hasMultiHistory/);
-  assert.match(layout, /\.orders-empty-state\[hidden\]/);
+  assert.match(styles, /\.orders-empty-state\[hidden\]/);
 });
