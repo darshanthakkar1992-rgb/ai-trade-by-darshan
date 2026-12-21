@@ -19,7 +19,7 @@
 <title>AI TRADE BY DARSHAN</title>
 
 <link rel="manifest" href="./manifest.json">
-<link rel="stylesheet" href="./styles.css?v=20261221-07">
+<link rel="stylesheet" href="./styles.css?v=20261221-08">
 
 <style>
 .signal-card[hidden],
@@ -454,13 +454,25 @@
     <div><small>MAX PUT OI STRIKE</small><strong id="optionChainSupport">--</strong></div>
     <div><small>LAST UPDATED</small><strong id="optionChainUpdated">--</strong></div>
   </div>
+  <div class="option-chain-view-toolbar" aria-label="Option chain display mode">
+    <div class="option-chain-view-heading">
+      <strong>CHAIN VIEW</strong>
+      <small id="optionChainViewHint">Live option prices and volume by strike</small>
+    </div>
+    <div class="option-chain-view-buttons" role="group" aria-label="Choose option chain data">
+      <button type="button" class="option-chain-view-btn is-active" data-option-view="ltp" aria-pressed="true">LTP</button>
+      <button type="button" class="option-chain-view-btn" data-option-view="oi" aria-pressed="false">OI</button>
+      <button type="button" class="option-chain-view-btn" data-option-view="greeks" aria-pressed="false">GREEKS</button>
+      <button type="button" class="option-chain-view-btn" data-option-view="full" aria-pressed="false">FULL CHAIN</button>
+    </div>
+  </div>
   <div class="option-chain-table-wrap">
-    <table class="option-chain-table" id="optionChainTable">
+    <table class="option-chain-table" id="optionChainTable" data-view="ltp" aria-label="Option chain LTP view">
       <thead>
         <tr class="option-chain-group-head">
-          <th colspan="11" class="option-ce-group">CALL OPTIONS • CE</th>
-          <th class="option-strike-group">STRIKE</th>
-          <th colspan="11" class="option-pe-group">PUT OPTIONS • PE</th>
+          <th colspan="2" class="option-ce-group" data-option-group="ce">CALL OPTIONS • CE</th>
+          <th colspan="1" class="option-strike-group">STRIKE</th>
+          <th colspan="2" class="option-pe-group" data-option-group="pe">PUT OPTIONS • PE</th>
         </tr>
         <tr class="option-chain-column-head">
           <th>OI</th><th>CHG OI</th><th>VOLUME</th><th>IV %</th><th>LTP ₹</th><th>CHG ₹</th><th>BID QTY</th><th>BID ₹</th><th>ASK ₹</th><th>ASK QTY</th><th>GREEKS<br>Δ / Θ / Γ / V</th>
@@ -676,7 +688,7 @@
 <script defer src="./multi-index-paper-trading.js?v=20261219-01"></script>
 <script defer src="./multi-market-scanner.js?v=20261218-36"></script>
 <script defer src="./market-calendar.js?v=20261216-19"></script>
-<script defer src="./script.js?v=20261221-02"></script>
+<script defer src="./script.js?v=20261221-03"></script>
 <script defer src="./dashboard-market-levels.js?v=20261219-01"></script>
 <script defer src="./dashboard-layout.js?v=20261221-06"></script>
 
