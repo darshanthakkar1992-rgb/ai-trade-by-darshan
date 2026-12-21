@@ -498,7 +498,7 @@ body.ui-light .brand p{font-size:13px;color:var(--dashboard-muted);font-weight:6
 .dashboard-bell:has(.dashboard-alert-state:not(:empty)) .dashboard-alert-state{color:#41536a}
 .dashboard-settings{font-size:20px}
 .dashboard-header-mode{font-size:10px!important;padding:8px 9px!important;border-width:1px!important;border-radius:9px!important}
-.app-main-navigation{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:16px 0 18px}
+.app-main-navigation{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:16px 0 18px}
 .app-nav-tab{
   min-height:45px;border:1px solid var(--dashboard-line);border-radius:11px;
   background:#fff;color:#41536d;font-size:13px;font-weight:800;cursor:pointer;
@@ -1016,3 +1016,34 @@ body.ui-dark .dashboard-back-btn{border-color:#35516e;color:#edf5ff}
 
 /* Keep advanced feed/scanner diagnostics and demo test controls out of the user-facing Live Signals view. */
 #dashboardSignalCompatibility{display:none!important}
+
+
+/* Orders contain order records only; wallet and P&L summaries live on Paper Trading. */
+.orders-hide-pnl th:nth-child(n+5),
+.orders-hide-pnl td:nth-child(n+5){display:none!important}
+.paper-performance-panel{
+  margin-top:13px;padding:13px 15px;background:var(--dashboard-card);
+  border:1px solid var(--dashboard-line);border-radius:13px;box-shadow:0 3px 12px #193d600c;
+}
+.paper-performance-panel .dashboard-subheading{margin-bottom:10px}
+.paper-performance-grid{
+  display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;
+  gap:8px!important;margin:0!important;
+}
+.paper-performance-grid>div{
+  min-width:0;padding:10px!important;background:var(--dashboard-card)!important;
+  border:1px solid var(--dashboard-line)!important;border-radius:9px!important;
+}
+.paper-performance-grid small{display:block;color:var(--dashboard-muted)!important;font-size:10px!important}
+.paper-performance-grid strong{
+  display:block;margin-top:5px;color:var(--dashboard-text)!important;
+  font-size:15px!important;font-weight:900;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;
+}
+.paper-wallet-grid .wallet-total-pnl{background:#eaf4ff;border-color:#c8e0fa}
+.paper-wallet-grid .wallet-total-pnl strong{color:#135fa5}
+body.ui-dark .paper-wallet-grid .wallet-total-pnl{background:#14385b;border-color:#2d6696}
+body.ui-dark .paper-wallet-grid .wallet-total-pnl strong{color:#80c5ff}
+@media(max-width:600px){
+  .paper-performance-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .paper-performance-grid strong{font-size:13px!important}
+}
