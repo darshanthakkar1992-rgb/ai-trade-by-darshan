@@ -154,6 +154,7 @@
     '</section>' +
     '<section class="dashboard-view" id="view-orders" data-view-panel="orders" hidden>' +
       '<div class="dashboard-section-head"><div><h2>Orders</h2><p>Open orders and completed order history • Paper only</p></div><span class="dashboard-preview-tag dashboard-paper-tag">PAPER ORDERS</span></div>' +
+      '<div id="dashboardOrdersEmpty" class="orders-empty-state" role="status" aria-live="polite" hidden>NO ACTIVE ORDERS</div>' +
       '<div id="dashboardOrdersMount"></div>' +
       '<div id="dashboardLegacyOrdersMount"></div>' +
     '</section>' +
@@ -238,6 +239,18 @@
   if (paperPanel) {
     const panelTitle = paperPanel.querySelector("h2");
     if (panelTitle) panelTitle.textContent = "OPEN & COMPLETED PAPER ORDERS";
+
+    const activeHeading = [...paperPanel.querySelectorAll("h3")]
+      .find(node => /ACTIVE POSITIONS/i.test(node.textContent));
+    if (activeHeading) {
+      const tableWrapper = activeHeading.nextElementSibling;
+      const activeBlock = document.createElement("section");
+      activeBlock.className = "dashboard-active-orders-block";
+      activeBlock.append(activeHeading);
+      if (tableWrapper) activeBlock.appendChild(tableWrapper);
+      paperPanel.insertBefore(activeBlock, paperPanel.querySelector("h3"));
+    }
+
     const journalHeading = [...paperPanel.querySelectorAll("h3")]
       .find(node => /MULTI-INDEX PAPER JOURNAL/i.test(node.textContent));
     if (journalHeading) {
@@ -249,7 +262,13 @@
       if (statusHeader) statusHeader.textContent = "COMPLETED STATUS";
       const note = tableWrapper?.nextElementSibling;
       if (note) note.textContent =
-        "Open and completed paper orders only. Profit and loss summaries are shown separately on the Paper Trading page. No broker orders are placed.";
+        "Paper orders only. Profit and loss summaries are shown separately on the Paper Trading page. No broker orders are placed.";
+      const historyBlock = document.createElement("section");
+      historyBlock.className = "dashboard-completed-orders-block";
+      historyBlock.append(journalHeading);
+      if (tableWrapper) historyBlock.appendChild(tableWrapper);
+      if (note) historyBlock.appendChild(note);
+      paperPanel.appendChild(historyBlock);
     }
   }
 
@@ -827,12 +846,45 @@
     }
   }
 
+  function renderOrdersState() {
+    const positions = window.MultiIndexPaperTrading?.getPositions?.() || [];
+    const multiHistory = window.MultiIndexPaperTrading?.getHistory?.() || [];
+    const legacyCount = Number.parseInt(byId("paperTradeCount")?.textContent || "0", 10) || 0;
+    const hasActiveOrders = positions.length > 0;
+    const hasMultiHistory = multiHistory.length > 0;
+    const hasAnyOrders = hasActiveOrders || hasMultiHistory || legacyCount > 0;
+
+    const empty = byId("dashboardOrdersEmpty");
+    if (empty) empty.hidden = hasActiveOrders;
+
+    const multiPanel = byId("multiIndexPaperPanel");
+    if (multiPanel) multiPanel.hidden = !hasActiveOrders && !hasMultiHistory;
+
+    const activeBlock = multiPanel?.querySelector(".dashboard-active-orders-block");
+    if (activeBlock) activeBlock.hidden = !hasActiveOrders;
+
+    const completedBlock = multiPanel?.querySelector(".dashboard-completed-orders-block");
+    if (completedBlock) completedBlock.hidden = !hasMultiHistory;
+
+    const legacyPanel = byId("paperJournalPanel");
+    if (legacyPanel) legacyPanel.hidden = legacyCount === 0;
+
+    // With no paper trades ever placed, the Orders view contains only this one
+    // empty-state message. Existing completed records remain visible as history.
+    if (empty) empty.hidden = hasActiveOrders || hasAnyOrders;
+    if (empty && hasAnyOrders && !hasActiveOrders) {
+      empty.hidden = false;
+      empty.textContent = "NO ACTIVE ORDERS";
+    }
+  }
+
   function refresh() {
     renderDashboardCards();
     renderPreviousDayLevels();
     renderLiveSignalCards();
     renderAccuracy();
     renderWallet();
+    renderOrdersState();
     syncSettingsDialog();
   }
 
