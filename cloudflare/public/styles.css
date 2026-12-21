@@ -990,3 +990,19 @@ body.ui-dark .dashboard-back-btn{border-color:#35516e;color:#edf5ff}
   .dashboard-detail-heading{padding:11px}
   .dashboard-detail-heading>div h2{font-size:18px}
 }
+
+
+/* BUY/SELL setup cards removed from Dashboard and Chart views. Keep the central live/status panel. */
+.signal-card {
+  display: none !important;
+}
+.signal-row {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+.signal-view-control {
+  display: none !important;
+}
+.signal-row .early-card {
+  grid-column: 1 / -1 !important;
+  grid-row: auto !important;
+}

@@ -19,7 +19,7 @@
 <title>AI TRADE BY DARSHAN</title>
 
 <link rel="manifest" href="./manifest.json">
-<link rel="stylesheet" href="./styles.css?v=20261219-04">
+<link rel="stylesheet" href="./styles.css?v=20261221-02">
 
 <style>
 .signal-card[hidden],
@@ -499,15 +499,6 @@
 
 <section class="panel">
 
-  <div class="signal-view-control">
-    <label for="signalView">Dashboard View</label>
-
-    <select id="signalView">
-      <option value="BOTH">All Events</option>
-      <option value="BULLISH">Bullish Events</option>
-      <option value="BEARISH">Bearish Events</option>
-    </select>
-  </div>
 
   <section class="signal-row">
 
@@ -691,23 +682,6 @@
   window.setInterval(checkDarshanServer, 15000);
 })();
  
-/* SIGNAL VIEW */
-
-(function() {
-  const selector = document.getElementById("signalView");
-  const ceCard = document.getElementById("ceCard");
-  const peCard = document.getElementById("peCard");
-
-  function updateSignalView() {
-    const value = selector.value;
-
-    ceCard.hidden = value === "BEARISH";
-    peCard.hidden = value === "BULLISH";
-  }
-
-  selector.addEventListener("change", updateSignalView);
-  updateSignalView();
-})();
 
 /* APP INSTALL */
 
