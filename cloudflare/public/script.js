@@ -2085,6 +2085,21 @@ function switchToDemo() {
     expiryPicker.appendChild(waitingOption);
     expiryPicker.disabled = true;
   }
+  $("optionChainStatus").textContent = "LIVE OPTION CHAIN • NOT AVAILABLE IN DEMO";
+  ["optionChainPcr", "optionChainCallOi", "optionChainPutOi", "optionChainResistance",
+    "optionChainSupport", "optionChainUpdated", "optionChainSpot", "optionChainStrikeCount"]
+    .forEach(id => setIndicatorText(id, "--"));
+  const optionRows = $("optionChainRows");
+  if (optionRows) {
+    optionRows.replaceChildren();
+    const emptyRow = document.createElement("tr");
+    const emptyCell = document.createElement("td");
+    emptyCell.colSpan = 23;
+    emptyCell.className = "option-chain-empty";
+    emptyCell.textContent = "LIVE OPTION CHAIN IS AVAILABLE IN LIVE MODE ONLY";
+    emptyRow.appendChild(emptyCell);
+    optionRows.appendChild(emptyRow);
+  }
   heavyweightSnapshot = null;
   setIndicatorText("heavyweightStatus", "CONNECTING");
   setIndicatorText("heavyweightBreadth", "--");
