@@ -3332,6 +3332,15 @@ function renderOptionChainRows(rows, spot) {
       atm.textContent = "ATM";
       strike.appendChild(atm);
     }
+    const callOiForPcr = Number(call.oi);
+    const putOiForPcr = Number(put.oi);
+    const pcrLabel = document.createElement("small");
+    pcrLabel.className = "option-strike-pcr";
+    pcrLabel.textContent = Number.isFinite(callOiForPcr) && callOiForPcr > 0 &&
+      Number.isFinite(putOiForPcr) && putOiForPcr >= 0
+      ? "PCR " + (putOiForPcr / callOiForPcr).toFixed(2)
+      : "PCR --";
+    strike.appendChild(pcrLabel);
     tr.appendChild(strike);
 
     appendOptionChainCell(tr, putGreeks.text, "option-greeks-cell", putGreeks.title);
@@ -3350,6 +3359,48 @@ function renderOptionChainRows(rows, spot) {
     for (const [value, css] of putCells) appendOptionChainCell(tr, value, css);
     body.appendChild(tr);
   }
+}
+
+function setOptionChainView(view) {
+  const table = $("optionChainTable");
+  if (!table) return;
+  const options = {
+    ltp: {
+      callSpan: 2, putSpan: 2,
+      hint: "Live option prices and volume by strike",
+      label: "Option chain LTP view"
+    },
+    oi: {
+      callSpan: 2, putSpan: 2,
+      hint: "Open interest and change in OI by strike",
+      label: "Option chain open interest view"
+    },
+    greeks: {
+      callSpan: 1, putSpan: 1,
+      hint: "Delta, Theta, Gamma and Vega for CE and PE",
+      label: "Option chain Greeks view"
+    },
+    full: {
+      callSpan: 11, putSpan: 11,
+      hint: "All available CE and PE option-chain fields",
+      label: "Full option chain view"
+    }
+  };
+  const selected = Object.prototype.hasOwnProperty.call(options, view) ? view : "ltp";
+  const config = options[selected];
+  table.dataset.view = selected;
+  table.setAttribute("aria-label", config.label);
+  const callGroup = table.querySelector('[data-option-group="ce"]');
+  const putGroup = table.querySelector('[data-option-group="pe"]');
+  if (callGroup) callGroup.colSpan = config.callSpan;
+  if (putGroup) putGroup.colSpan = config.putSpan;
+  const hint = $("optionChainViewHint");
+  if (hint) hint.textContent = config.hint;
+  document.querySelectorAll("[data-option-view]").forEach(button => {
+    const active = button.dataset.optionView === selected;
+    button.classList.toggle("is-active", active);
+    button.setAttribute("aria-pressed", String(active));
+  });
 }
 
 function updateOptionExpiryPicker(index, expiries, activeExpiry) {
@@ -3617,6 +3668,11 @@ async function refreshOptionChain() {
     }
   }
 }
+
+document.querySelectorAll("[data-option-view]").forEach(button => {
+  button.addEventListener("click", () => setOptionChainView(button.dataset.optionView));
+});
+setOptionChainView("ltp");
 
 $("optionExpirySelect")?.addEventListener("change", event => {
   const selected = String(event.target?.value || "");
