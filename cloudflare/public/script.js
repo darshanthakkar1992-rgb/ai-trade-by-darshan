@@ -2074,17 +2074,17 @@ function switchToDemo() {
   marketOverviewPreviousClose = null;
   marketOverviewPendingIndex = null;
   optionChainSnapshot = null;
-    optionChainSelectedExpiry = "";
-    optionChainExpiryIndex = indexName;
-    const expiryPicker = $("optionExpirySelect");
-    if (expiryPicker) {
-      expiryPicker.replaceChildren();
-      const waitingOption = document.createElement("option");
-      waitingOption.value = "";
-      waitingOption.textContent = "WAITING FOR LIVE EXPIRIES";
-      expiryPicker.appendChild(waitingOption);
-      expiryPicker.disabled = true;
-    }
+  optionChainSelectedExpiry = "";
+  optionChainExpiryIndex = indexName;
+  const expiryPicker = $("optionExpirySelect");
+  if (expiryPicker) {
+    expiryPicker.replaceChildren();
+    const waitingOption = document.createElement("option");
+    waitingOption.value = "";
+    waitingOption.textContent = "WAITING FOR LIVE EXPIRIES";
+    expiryPicker.appendChild(waitingOption);
+    expiryPicker.disabled = true;
+  }
   heavyweightSnapshot = null;
   setIndicatorText("heavyweightStatus", "CONNECTING");
   setIndicatorText("heavyweightBreadth", "--");
@@ -3812,6 +3812,17 @@ function changeIndex(value) {
     marketOverviewPreviousClose = null;
     marketOverviewPendingIndex = null;
     optionChainSnapshot = null;
+    optionChainSelectedExpiry = "";
+    optionChainExpiryIndex = indexName;
+    const expiryPicker = $("optionExpirySelect");
+    if (expiryPicker) {
+      expiryPicker.replaceChildren();
+      const waitingOption = document.createElement("option");
+      waitingOption.value = "";
+      waitingOption.textContent = "WAITING FOR LIVE EXPIRIES";
+      expiryPicker.appendChild(waitingOption);
+      expiryPicker.disabled = true;
+    }
     heavyweightSnapshot = null;
     futureCandles = [];
     futureIndex = null;
@@ -3842,11 +3853,21 @@ function changeIndex(value) {
     $("chartOhlc").textContent = "O: --   H: --   L: --   C: --";
     $("optionChainStatus").textContent = "WAITING FOR " + indexName + " OPTION CHAIN";
     const optionHeading = $("optionChainPanel")?.querySelector("h2");
-    if (optionHeading) optionHeading.textContent = indexName + " OPTION CHAIN • OI / PCR";
+    if (optionHeading) optionHeading.textContent = indexName + " OPTION CHAIN • FULL STRIKE LADDER";
     ["optionChainPcr", "optionChainCallOi", "optionChainPutOi", "optionChainResistance",
-      "optionChainSupport", "optionChainUpdated"].forEach(id => setIndicatorText(id, "--"));
+      "optionChainSupport", "optionChainUpdated", "optionChainSpot", "optionChainStrikeCount"]
+      .forEach(id => setIndicatorText(id, "--"));
     const chainRows = $("optionChainRows");
-    if (chainRows) chainRows.replaceChildren();
+    if (chainRows) {
+      chainRows.replaceChildren();
+      const waitingRow = document.createElement("tr");
+      const waitingCell = document.createElement("td");
+      waitingCell.colSpan = 23;
+      waitingCell.className = "option-chain-empty";
+      waitingCell.textContent = "WAITING FOR " + indexName + " OPTION CHAIN";
+      waitingRow.appendChild(waitingCell);
+      chainRows.appendChild(waitingRow);
+    }
     updateIndicatorPanel({});
     setIndicatorText("futureFeedStatus", futureFeedError);
     setIndicatorText("futureFeedInstrument", "--");
