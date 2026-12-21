@@ -19,7 +19,7 @@
 <title>AI TRADE BY DARSHAN</title>
 
 <link rel="manifest" href="./manifest.json">
-<link rel="stylesheet" href="./styles.css?v=20261221-06">
+<link rel="stylesheet" href="./styles.css?v=20261221-07">
 
 <style>
 .signal-card[hidden],
@@ -427,24 +427,53 @@
 
 <section class="panel" id="optionChainPanel" style="margin:12px 0;padding:14px;border:1px solid #294563;border-radius:12px;background:#0b1e33">
   <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-    <h2 style="margin:0;font-size:15px;color:#d8eaff">NIFTY OPTION CHAIN • OI / PCR</h2>
+    <h2 style="margin:0;font-size:15px;color:#d8eaff">NIFTY OPTION CHAIN • FULL STRIKE LADDER</h2>
     <strong id="optionChainStatus" style="font-size:11px;color:#ffb52e">CONNECTING • LOADING LIVE OPTION CHAIN</strong>
   </div>
-  <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0">
-    <div style="background:#10243b;padding:9px;border-radius:8px"><small style="color:#9eb6ce">TOTAL PCR</small><strong id="optionChainPcr" style="display:block;color:#fff">--</strong></div>
-    <div style="background:#10243b;padding:9px;border-radius:8px"><small style="color:#9eb6ce">CALL OI</small><strong id="optionChainCallOi" style="display:block;color:#fff">--</strong></div>
-    <div style="background:#10243b;padding:9px;border-radius:8px"><small style="color:#9eb6ce">PUT OI</small><strong id="optionChainPutOi" style="display:block;color:#fff">--</strong></div>
-    <div style="background:#10243b;padding:9px;border-radius:8px"><small style="color:#9eb6ce">NEAR-SPOT CALL OI MAX</small><strong id="optionChainResistance" style="display:block;color:#fff">--</strong></div>
-    <div style="background:#10243b;padding:9px;border-radius:8px"><small style="color:#9eb6ce">NEAR-SPOT PUT OI MAX</small><strong id="optionChainSupport" style="display:block;color:#fff">--</strong></div>
-    <div style="background:#10243b;padding:9px;border-radius:8px"><small style="color:#9eb6ce">UPDATED</small><strong id="optionChainUpdated" style="display:block;color:#fff;font-size:11px">--</strong></div>
+  <div class="option-chain-toolbar">
+    <label class="option-expiry-picker">
+      <span>EXPIRY DATE</span>
+      <select id="optionExpirySelect" disabled>
+        <option value="">WAITING FOR LIVE EXPIRIES</option>
+      </select>
+    </label>
+    <div class="option-underlying-spot">
+      <small>UNDERLYING SPOT</small>
+      <strong id="optionChainSpot">--</strong>
+    </div>
+    <div class="option-strike-count">
+      <small>STRIKES</small>
+      <strong id="optionChainStrikeCount">--</strong>
+    </div>
   </div>
-  <div style="overflow-x:auto">
-    <table style="width:100%;border-collapse:collapse;font-size:11px;color:#d8eaff;text-align:right">
-      <thead><tr style="color:#9eb6ce"><th>CE OI</th><th>CE ΔOI*</th><th style="text-align:center">STRIKE</th><th>PE OI</th><th>PE ΔOI*</th></tr></thead>
-      <tbody id="optionChainRows"><tr><td colspan="5" style="text-align:center;padding:12px">Waiting for live option-chain data</td></tr></tbody>
+  <div class="option-chain-summary-grid">
+    <div><small>TOTAL PCR</small><strong id="optionChainPcr">--</strong></div>
+    <div><small>CALL OI</small><strong id="optionChainCallOi">--</strong></div>
+    <div><small>PUT OI</small><strong id="optionChainPutOi">--</strong></div>
+    <div><small>MAX CALL OI STRIKE</small><strong id="optionChainResistance">--</strong></div>
+    <div><small>MAX PUT OI STRIKE</small><strong id="optionChainSupport">--</strong></div>
+    <div><small>LAST UPDATED</small><strong id="optionChainUpdated">--</strong></div>
+  </div>
+  <div class="option-chain-table-wrap">
+    <table class="option-chain-table" id="optionChainTable">
+      <thead>
+        <tr class="option-chain-group-head">
+          <th colspan="11" class="option-ce-group">CALL OPTIONS • CE</th>
+          <th class="option-strike-group">STRIKE</th>
+          <th colspan="11" class="option-pe-group">PUT OPTIONS • PE</th>
+        </tr>
+        <tr class="option-chain-column-head">
+          <th>OI</th><th>CHG OI</th><th>VOLUME</th><th>IV %</th><th>LTP ₹</th><th>CHG ₹</th><th>BID QTY</th><th>BID ₹</th><th>ASK ₹</th><th>ASK QTY</th><th>GREEKS<br>Δ / Θ / Γ / V</th>
+          <th>STRIKE PRICE</th>
+          <th>GREEKS<br>Δ / Θ / Γ / V</th><th>ASK QTY</th><th>ASK ₹</th><th>BID ₹</th><th>BID QTY</th><th>CHG ₹</th><th>LTP ₹</th><th>IV %</th><th>VOLUME</th><th>CHG OI</th><th>OI</th>
+        </tr>
+      </thead>
+      <tbody id="optionChainRows">
+        <tr><td colspan="23" class="option-chain-empty">Waiting for verified live option-chain data</td></tr>
+      </tbody>
     </table>
   </div>
-  <p style="font-size:10px;color:#9eb6ce;margin:8px 0 0">*ΔOI is current OI minus previous OI returned by Upstox. PCR is calculated from total put OI / total call OI. Highest OI strikes are reference levels, not guaranteed support/resistance.</p>
+  <p class="option-chain-footnote">Full strike ladder for the selected expiry. LTP, close price, bid/ask, quantities, OI, volume and Greeks are from the Upstox option-chain snapshot. CHG = LTP − previous close. CHG OI = current OI − previous OI. ATM strike is highlighted. No prices are estimated or filled with synthetic data.</p>
   <div id="optionBuyerPanel" style="margin-top:12px;padding:12px;background:#081b30;border:1px solid #34516e;border-radius:10px">
     <div style="font-size:12px;color:#9eb6ce;font-weight:900;letter-spacing:.5px">OPTION BUYER ENGINE • CURRENT + NEXT EXPIRY • PAPER ONLY</div>
     <strong id="optionBuyerStatus" style="display:block;margin-top:7px;color:#ffb52e">WAIT • OPTION CONTRACT VALIDATION PENDING</strong>
@@ -647,7 +676,7 @@
 <script defer src="./multi-index-paper-trading.js?v=20261219-01"></script>
 <script defer src="./multi-market-scanner.js?v=20261218-36"></script>
 <script defer src="./market-calendar.js?v=20261216-19"></script>
-<script defer src="./script.js?v=20261221-01"></script>
+<script defer src="./script.js?v=20261221-02"></script>
 <script defer src="./dashboard-market-levels.js?v=20261219-01"></script>
 <script defer src="./dashboard-layout.js?v=20261221-06"></script>
 

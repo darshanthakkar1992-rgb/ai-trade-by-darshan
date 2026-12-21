@@ -78,6 +78,8 @@ let optionChainTimer = null;
 let optionChainInFlight = false;
 let optionChainRefreshPending = false;
 let optionChainSnapshot = null;
+let optionChainSelectedExpiry = "";
+let optionChainExpiryIndex = "";
 let heavyweightTimer = null;
 let heavyweightInFlight = false;
 let heavyweightSnapshot = null;
@@ -2072,6 +2074,32 @@ function switchToDemo() {
   marketOverviewPreviousClose = null;
   marketOverviewPendingIndex = null;
   optionChainSnapshot = null;
+  optionChainSelectedExpiry = "";
+  optionChainExpiryIndex = indexName;
+  const expiryPicker = $("optionExpirySelect");
+  if (expiryPicker) {
+    expiryPicker.replaceChildren();
+    const waitingOption = document.createElement("option");
+    waitingOption.value = "";
+    waitingOption.textContent = "WAITING FOR LIVE EXPIRIES";
+    expiryPicker.appendChild(waitingOption);
+    expiryPicker.disabled = true;
+  }
+  $("optionChainStatus").textContent = "LIVE OPTION CHAIN • NOT AVAILABLE IN DEMO";
+  ["optionChainPcr", "optionChainCallOi", "optionChainPutOi", "optionChainResistance",
+    "optionChainSupport", "optionChainUpdated", "optionChainSpot", "optionChainStrikeCount"]
+    .forEach(id => setIndicatorText(id, "--"));
+  const optionRows = $("optionChainRows");
+  if (optionRows) {
+    optionRows.replaceChildren();
+    const emptyRow = document.createElement("tr");
+    const emptyCell = document.createElement("td");
+    emptyCell.colSpan = 23;
+    emptyCell.className = "option-chain-empty";
+    emptyCell.textContent = "LIVE OPTION CHAIN IS AVAILABLE IN LIVE MODE ONLY";
+    emptyRow.appendChild(emptyCell);
+    optionRows.appendChild(emptyRow);
+  }
   heavyweightSnapshot = null;
   setIndicatorText("heavyweightStatus", "CONNECTING");
   setIndicatorText("heavyweightBreadth", "--");
@@ -3174,15 +3202,205 @@ async function refreshHeavyweights() {
   }
 }
 
+function optionChainNumber(value, decimals = 0) {
+  if (value == null || value === "" || !Number.isFinite(Number(value))) return "--";
+  return Number(value).toLocaleString("en-IN", {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals
+  });
+}
+
+function optionChainPrice(value) {
+  const amount = Number(value);
+  return Number.isFinite(amount) && amount > 0 ? "₹" + optionChainNumber(amount, 2) : "--";
+}
+
+function optionChainSigned(value, decimals = 0) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return "--";
+  return (number > 0 ? "+" : "") + optionChainNumber(number, decimals);
+}
+
+function optionChainChange(side) {
+  const ltp = Number(side?.ltp);
+  const close = Number(side?.closePrice);
+  if (!Number.isFinite(ltp) || ltp <= 0 || !Number.isFinite(close) || close <= 0) return "--";
+  const change = ltp - close;
+  const percentage = change / close * 100;
+  return (change > 0 ? "+" : "") + optionChainNumber(change, 2) +
+    " (" + (percentage > 0 ? "+" : "") + optionChainNumber(percentage, 2) + "%)";
+}
+
+function optionChainOiChange(side) {
+  const oi = Number(side?.oi);
+  const previous = Number(side?.previousOi);
+  return Number.isFinite(oi) && Number.isFinite(previous)
+    ? optionChainSigned(oi - previous) : "--";
+}
+
+function optionChainGreeks(side) {
+  const values = [
+    ["Δ", side?.delta, 2],
+    ["Θ", side?.theta, 2],
+    ["Γ", side?.gamma, 4],
+    ["V", side?.vega, 2]
+  ];
+  const label = values.map(([name, value, digits]) =>
+    name + " " + (Number.isFinite(Number(value)) ? optionChainNumber(value, digits) : "--")
+  ).join("  ");
+  const pop = Number.isFinite(Number(side?.pop)) ? " • POP " + optionChainNumber(side.pop, 1) + "%" : "";
+  return { text: values.map(([, value, digits]) =>
+    Number.isFinite(Number(value)) ? optionChainNumber(value, digits) : "--"
+  ).join(" / "), title: label + pop };
+}
+
+function appendOptionChainCell(row, value, className = "", title = "") {
+  const cell = document.createElement("td");
+  cell.textContent = value == null ? "--" : String(value);
+  if (className) cell.className = className;
+  if (title) cell.title = title;
+  row.appendChild(cell);
+}
+
+function renderOptionChainRows(rows, spot) {
+  const body = $("optionChainRows");
+  if (!body) return;
+  body.replaceChildren();
+  const sorted = [...rows].sort((a, b) => Number(a.strikePrice) - Number(b.strikePrice));
+  if (!sorted.length) {
+    const empty = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 23;
+    cell.className = "option-chain-empty";
+    cell.textContent = "NO STRIKE DATA FOR THIS EXPIRY";
+    empty.appendChild(cell);
+    body.appendChild(empty);
+    return;
+  }
+
+  let atmIndex = 0;
+  for (let i = 1; i < sorted.length; i++) {
+    if (Math.abs(Number(sorted[i].strikePrice) - spot) <
+        Math.abs(Number(sorted[atmIndex].strikePrice) - spot)) atmIndex = i;
+  }
+
+  for (let i = 0; i < sorted.length; i++) {
+    const item = sorted[i];
+    const call = item.call || {};
+    const put = item.put || {};
+    const tr = document.createElement("tr");
+    if (i === atmIndex) tr.classList.add("option-atm-row");
+
+    const callGreeks = optionChainGreeks(call);
+    const putGreeks = optionChainGreeks(put);
+    const callChange = Number(call.ltp) - Number(call.closePrice);
+    const putChange = Number(put.ltp) - Number(put.closePrice);
+    const callChangeClass = Number.isFinite(callChange) && Number(call.ltp) > 0 && Number(call.closePrice) > 0
+      ? callChange > 0 ? "option-positive" : callChange < 0 ? "option-negative" : "" : "";
+    const putChangeClass = Number.isFinite(putChange) && Number(put.ltp) > 0 && Number(put.closePrice) > 0
+      ? putChange > 0 ? "option-positive" : putChange < 0 ? "option-negative" : "" : "";
+    const callOiChange = Number(call.oi) - Number(call.previousOi);
+    const putOiChange = Number(put.oi) - Number(put.previousOi);
+    const callOiClass = Number.isFinite(callOiChange) && callOiChange > 0 ? "option-positive" :
+      Number.isFinite(callOiChange) && callOiChange < 0 ? "option-negative" : "";
+    const putOiClass = Number.isFinite(putOiChange) && putOiChange > 0 ? "option-positive" :
+      Number.isFinite(putOiChange) && putOiChange < 0 ? "option-negative" : "";
+
+    const callCells = [
+      [optionChainNumber(call.oi), ""],
+      [optionChainOiChange(call), callOiClass],
+      [optionChainNumber(call.volume), ""],
+      [optionChainNumber(call.iv, 1), ""],
+      [optionChainPrice(call.ltp), "option-ltp-cell"],
+      [optionChainChange(call), callChangeClass],
+      [optionChainNumber(call.bidQty), ""],
+      [optionChainPrice(call.bidPrice), ""],
+      [optionChainPrice(call.askPrice), ""],
+      [optionChainNumber(call.askQty), ""]
+    ];
+    for (const [value, css] of callCells) appendOptionChainCell(tr, value, css);
+    appendOptionChainCell(tr, callGreeks.text, "option-greeks-cell", callGreeks.title);
+
+    const strike = document.createElement("td");
+    strike.className = "option-strike-cell";
+    const strikeValue = document.createElement("strong");
+    strikeValue.textContent = optionChainNumber(item.strikePrice);
+    strike.appendChild(strikeValue);
+    if (i === atmIndex) {
+      const atm = document.createElement("span");
+      atm.className = "option-atm-tag";
+      atm.textContent = "ATM";
+      strike.appendChild(atm);
+    }
+    tr.appendChild(strike);
+
+    appendOptionChainCell(tr, putGreeks.text, "option-greeks-cell", putGreeks.title);
+    const putCells = [
+      [optionChainNumber(put.askQty), ""],
+      [optionChainPrice(put.askPrice), ""],
+      [optionChainPrice(put.bidPrice), ""],
+      [optionChainNumber(put.bidQty), ""],
+      [optionChainChange(put), putChangeClass],
+      [optionChainPrice(put.ltp), "option-ltp-cell"],
+      [optionChainNumber(put.iv, 1), ""],
+      [optionChainNumber(put.volume), ""],
+      [optionChainOiChange(put), putOiClass],
+      [optionChainNumber(put.oi), ""]
+    ];
+    for (const [value, css] of putCells) appendOptionChainCell(tr, value, css);
+    body.appendChild(tr);
+  }
+}
+
+function updateOptionExpiryPicker(index, expiries, activeExpiry) {
+  const picker = $("optionExpirySelect");
+  if (!picker) return;
+  const available = [...new Set((Array.isArray(expiries) ? expiries : [])
+    .map(value => String(value || ""))
+    .filter(value => /^\d{4}-\d{2}-\d{2}$/.test(value)))]
+    .sort();
+  if (optionChainExpiryIndex !== index) {
+    optionChainSelectedExpiry = "";
+    optionChainExpiryIndex = index;
+  }
+  const selected = available.includes(optionChainSelectedExpiry)
+    ? optionChainSelectedExpiry
+    : available.includes(activeExpiry) ? activeExpiry : available[0] || "";
+  const oldValues = [...picker.options].map(option => option.value);
+  if (oldValues.length !== available.length ||
+      oldValues.some((value, i) => value !== available[i])) {
+    picker.replaceChildren();
+    for (const date of available) {
+      const option = document.createElement("option");
+      option.value = date;
+      const parsed = new Date(date + "T12:00:00+05:30");
+      const label = new Intl.DateTimeFormat("en-IN", {
+        weekday: "short", day: "2-digit", month: "short", year: "numeric",
+        timeZone: "Asia/Kolkata"
+      }).format(parsed);
+      option.textContent = label.toUpperCase();
+      picker.appendChild(option);
+    }
+  }
+  picker.disabled = available.length === 0;
+  if (selected) picker.value = selected;
+  optionChainSelectedExpiry = selected;
+  return selected;
+}
+
 async function refreshOptionChain() {
   if (!isLiveMode || !isIndianMarketSession()) {
     if (isLiveMode && !isIndianMarketSession()) {
-      $("optionChainStatus").textContent = hasFreshUpstoxMarketStatus() && upstoxMarketStatus.open === false
+      const closed = hasFreshUpstoxMarketStatus() && upstoxMarketStatus.open === false;
+      $("optionChainStatus").textContent = closed
         ? "MARKET CLOSED • LIVE CHAIN PAUSED"
         : "UPSTOX STATUS UNKNOWN • LIVE CHAIN PAUSED";
-      renderOptionBuyerCandidate(null, hasFreshUpstoxMarketStatus() && upstoxMarketStatus.open === false
-        ? "WAIT • MARKET CLOSED" : "WAIT • STATUS UNKNOWN",
+      renderOptionBuyerCandidate(null, closed ? "WAIT • MARKET CLOSED" : "WAIT • STATUS UNKNOWN",
         "Live option-chain polling requires a fresh verified NORMAL_OPEN status from Upstox.");
+      const rows = $("optionChainRows");
+      if (rows) rows.replaceChildren();
+      if ($("optionChainSpot")) $("optionChainSpot").textContent = "--";
+      if ($("optionChainStrikeCount")) $("optionChainStrikeCount").textContent = "--";
     }
     return;
   }
@@ -3190,7 +3408,9 @@ async function refreshOptionChain() {
     optionChainRefreshPending = true;
     return;
   }
+
   const selectedIndex = indexName;
+  const requestedExpiry = optionChainSelectedExpiry || "current_week";
   optionChainInFlight = true;
   try {
     const fetchExpiry = async expiry => {
@@ -3198,9 +3418,21 @@ async function refreshOptionChain() {
         const response = await fetch(LIVE_API + "/api/index-option-chain?index=" +
           encodeURIComponent(selectedIndex) + "&expiry=" + encodeURIComponent(expiry), liveRequestOptions(18000));
         const payload = await response.json().catch(() => ({}));
+        const returnedExpiries = Array.isArray(payload.availableExpiries)
+          ? payload.availableExpiries.filter(value => /^\d{4}-\d{2}-\d{2}$/.test(String(value))).sort()
+          : [];
         if (!response.ok || !payload.ok || payload.provider !== "UPSTOX" ||
             payload.index !== selectedIndex || !Array.isArray(payload.data) || payload.data.length < 5) {
-          throw new Error(payload.details?.message || payload.error || "Invalid " + selectedIndex + " " + expiry + " option-chain response");
+          return {
+            requested: expiry, ready: false,
+            availableExpiries: returnedExpiries,
+            reason: payload.details?.message || payload.error || "Invalid " + selectedIndex + " " + expiry + " option-chain response"
+          };
+        }
+        const resolvedExpiry = String(payload.expiry || payload.data[0]?.expiry || "");
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(resolvedExpiry) ||
+            (/^\d{4}-\d{2}-\d{2}$/.test(expiry) && resolvedExpiry !== expiry)) {
+          throw new Error(expiry + " option-chain expiry identity mismatch");
         }
         const receivedAtMs = Date.parse(payload.receivedAt || "");
         if (!Number.isFinite(receivedAtMs) || Date.now() - receivedAtMs > 120000 ||
@@ -3214,23 +3446,33 @@ async function refreshOptionChain() {
           call: {
             ...row.call,
             oi: Number(row.call?.oi), previousOi: Number(row.call?.previousOi),
-            ltp: Number(row.call?.ltp), volume: Number(row.call?.volume),
-            bidPrice: Number(row.call?.bidPrice), bidQty: Number(row.call?.bidQty),
-            askPrice: Number(row.call?.askPrice), askQty: Number(row.call?.askQty)
+            closePrice: Number(row.call?.closePrice), ltp: Number(row.call?.ltp),
+            volume: Number(row.call?.volume), bidPrice: Number(row.call?.bidPrice),
+            bidQty: Number(row.call?.bidQty), askPrice: Number(row.call?.askPrice),
+            askQty: Number(row.call?.askQty), iv: row.call?.iv == null ? NaN : Number(row.call.iv),
+            delta: row.call?.delta == null ? NaN : Number(row.call.delta), theta: row.call?.theta == null ? NaN : Number(row.call.theta),
+            gamma: row.call?.gamma == null ? NaN : Number(row.call.gamma), vega: row.call?.vega == null ? NaN : Number(row.call.vega),
+            pop: row.call?.pop == null ? NaN : Number(row.call.pop)
           },
           put: {
             ...row.put,
             oi: Number(row.put?.oi), previousOi: Number(row.put?.previousOi),
-            ltp: Number(row.put?.ltp), volume: Number(row.put?.volume),
-            bidPrice: Number(row.put?.bidPrice), bidQty: Number(row.put?.bidQty),
-            askPrice: Number(row.put?.askPrice), askQty: Number(row.put?.askQty)
+            closePrice: Number(row.put?.closePrice), ltp: Number(row.put?.ltp),
+            volume: Number(row.put?.volume), bidPrice: Number(row.put?.bidPrice),
+            bidQty: Number(row.put?.bidQty), askPrice: Number(row.put?.askPrice),
+            askQty: Number(row.put?.askQty), iv: row.put?.iv == null ? NaN : Number(row.put.iv),
+            delta: row.put?.delta == null ? NaN : Number(row.put.delta), theta: row.put?.theta == null ? NaN : Number(row.put.theta),
+            gamma: row.put?.gamma == null ? NaN : Number(row.put.gamma), vega: row.put?.vega == null ? NaN : Number(row.put.vega),
+            pop: row.put?.pop == null ? NaN : Number(row.put.pop)
           }
         }));
         if (rows.some(row =>
           !Number.isFinite(row.strikePrice) || row.strikePrice <= 0 ||
           !Number.isFinite(row.underlyingSpotPrice) || row.underlyingSpotPrice <= 0 ||
-          ![row.call.oi, row.call.previousOi, row.call.ltp, row.call.volume,
-            row.put.oi, row.put.previousOi, row.put.ltp, row.put.volume]
+          ![row.call.oi, row.call.previousOi, row.call.closePrice, row.call.ltp, row.call.volume,
+            row.call.bidPrice, row.call.bidQty, row.call.askPrice, row.call.askQty,
+            row.put.oi, row.put.previousOi, row.put.closePrice, row.put.ltp, row.put.volume,
+            row.put.bidPrice, row.put.bidQty, row.put.askPrice, row.put.askQty]
             .every(value => Number.isFinite(value) && value >= 0)
         )) throw new Error(expiry + " option-chain contains invalid market values");
         const spot = rows[0].underlyingSpotPrice;
@@ -3241,151 +3483,131 @@ async function refreshOptionChain() {
         if (nearestDistance > 1.25) {
           throw new Error(expiry + " option-chain strikes do not cover current " + selectedIndex + " spot");
         }
-        return { requested: expiry, payload, rows, spot, ready: true };
+        const availableExpiries = [...new Set([
+          ...returnedExpiries, resolvedExpiry,
+          ...rows.map(row => String(row.expiry || "")).filter(value => /^\d{4}-\d{2}-\d{2}$/.test(value))
+        ])].sort();
+        return { requested: expiry, payload, rows, spot, ready: true, expiry: resolvedExpiry, availableExpiries };
       } catch (error) {
         return { requested: expiry, ready: false, reason: String(error?.message || error).slice(0, 120) };
       }
     };
 
-    const distinctExpiries = snapshots => {
-      const byExpiry = new Map();
-      for (const item of snapshots.filter(row => row?.ready)) {
-        const expiry = String(item.payload?.expiry || item.rows?.[0]?.expiry || "");
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(expiry)) continue;
-        if (!byExpiry.has(expiry)) byExpiry.set(expiry, { ...item, expiry });
-      }
-      return [...byExpiry.values()].sort((a, b) => a.expiry.localeCompare(b.expiry));
-    };
-
-    const weeklySnapshots = distinctExpiries(await Promise.all(
-      ["current_week", "next_week"].map(fetchExpiry)
-    ));
-    let available = weeklySnapshots;
-    let coverageLabel = "WEEKLY";
-    if (weeklySnapshots.length < 2) {
-      // A single weekly result must not prevent trying a complete monthly pair.
-      const monthlySnapshots = distinctExpiries(await Promise.all(
-        ["current_month", "next_month"].map(fetchExpiry)
-      ));
-      if (monthlySnapshots.length >= 2) {
-        available = monthlySnapshots;
-        coverageLabel = "MONTHLY FALLBACK";
-      } else {
-        available = distinctExpiries([...weeklySnapshots, ...monthlySnapshots]);
-        coverageLabel = available.length >= 2 ? "WEEKLY + MONTHLY FALLBACK" : "EXPIRY FALLBACK";
-      }
-    }
-    if (available.length < 2) {
-      const farSnapshots = distinctExpiries(await Promise.all(
-        ["far_week", "far_month"].map(fetchExpiry)
-      ));
-      available = distinctExpiries([...available, ...farSnapshots]);
-      coverageLabel = "FAR-EXPIRY FALLBACK";
-    }
-    if (!available.length) {
-      throw new Error("No verified live option expiry is available for " + selectedIndex);
-    }
-    // Show a valid single-expiry OI/PCR snapshot for analysis, but keep automated
-    // paper entries locked until two distinct expiry dates are verified.
-    available = available.slice(0, 2);
-
+    let primary = await fetchExpiry(requestedExpiry);
     if (!isLiveMode || indexName !== selectedIndex) return;
-    const primary = available[0];
-    const spot = primary.spot;
-    if (available.some(item => Math.abs(item.spot - spot) / spot > 0.001)) {
-      throw new Error("Available expiry spot references do not match");
+    if (optionChainSelectedExpiry && optionChainSelectedExpiry !== requestedExpiry) return;
+    if (!primary.ready && /^\d{4}-\d{2}-\d{2}$/.test(requestedExpiry) &&
+        Array.isArray(primary.availableExpiries) &&
+        !primary.availableExpiries.includes(requestedExpiry)) {
+      optionChainSelectedExpiry = "";
+      primary = await fetchExpiry("current_week");
     }
-    const rows = primary.rows;
-    const contractRows = available.flatMap(item => item.rows);
-    const near = [...rows]
-      .sort((a, b) => Math.abs(a.strikePrice - spot) - Math.abs(b.strikePrice - spot))
-      .slice(0, 11)
-      .sort((a, b) => a.strikePrice - b.strikePrice);
-    const callOi = rows.reduce((sum, row) => sum + row.call.oi, 0);
-    const putOi = rows.reduce((sum, row) => sum + row.put.oi, 0);
-    const pcr = callOi > 0 ? putOi / callOi : null;
-    const nearCallDelta = near.reduce((sum, row) => sum + (row.call.oi - row.call.previousOi), 0);
-    const nearPutDelta = near.reduce((sum, row) => sum + (row.put.oi - row.put.previousOi), 0);
-    const comparedExpiries = available.map(item => item.payload.expiry || item.requested);
-    const expiryCoverageReady = comparedExpiries.length >= 2;
+    if (!primary.ready) throw new Error(primary.reason || "No verified live option expiry is available for " + selectedIndex);
 
-    if (!isLiveMode) return;
+    const primaryExpiry = primary.expiry;
+    const expiryOptions = primary.availableExpiries;
+    const nextExpiry = expiryOptions.find(value => value > primaryExpiry) ||
+      [...expiryOptions].filter(value => value < primaryExpiry).pop() || "";
+    const available = [primary];
+    if (nextExpiry) {
+      const comparison = await fetchExpiry(nextExpiry);
+      if (comparison.ready && comparison.expiry !== primaryExpiry) available.push(comparison);
+    }
+
+    if (!isLiveMode || indexName !== selectedIndex ||
+        (optionChainSelectedExpiry && optionChainSelectedExpiry !== requestedExpiry &&
+         optionChainSelectedExpiry !== primaryExpiry)) return;
     if (!isIndianMarketSession()) {
-      $("optionChainStatus").textContent = hasFreshUpstoxMarketStatus() && upstoxMarketStatus.open === false
-        ? "MARKET CLOSED • LIVE CHAIN PAUSED" : "UPSTOX STATUS UNKNOWN • LIVE CHAIN PAUSED";
       const closed = hasFreshUpstoxMarketStatus() && upstoxMarketStatus.open === false;
+      $("optionChainStatus").textContent = closed
+        ? "MARKET CLOSED • LIVE CHAIN PAUSED" : "UPSTOX STATUS UNKNOWN • LIVE CHAIN PAUSED";
       renderOptionBuyerCandidate(null, closed ? "WAIT • MARKET CLOSED" : "WAIT • STATUS UNKNOWN",
         "An option-chain request completed without a verified open session; its response is not treated as a live snapshot.");
       return;
     }
+
+    const rows = primary.rows;
+    const spot = primary.spot;
+    if (available.some(item => Math.abs(item.spot - spot) / spot > 0.001)) {
+      throw new Error("Available expiry spot references do not match");
+    }
+    optionChainSelectedExpiry = primaryExpiry;
+    updateOptionExpiryPicker(selectedIndex, expiryOptions, primaryExpiry);
+
+    const contractRows = available.flatMap(item => item.rows);
+    const callOi = rows.reduce((sum, row) => sum + row.call.oi, 0);
+    const putOi = rows.reduce((sum, row) => sum + row.put.oi, 0);
+    const pcr = callOi > 0 ? putOi / callOi : null;
+    const near = [...rows]
+      .sort((a, b) => Math.abs(a.strikePrice - spot) - Math.abs(b.strikePrice - spot))
+      .slice(0, 11);
+    const nearCallDelta = near.reduce((sum, row) => sum + (row.call.oi - row.call.previousOi), 0);
+    const nearPutDelta = near.reduce((sum, row) => sum + (row.put.oi - row.put.previousOi), 0);
+    const comparedExpiries = available.map(item => item.expiry);
+    const expiryCoverageReady = comparedExpiries.length >= 2;
+
     optionChainSnapshot = {
-      index: selectedIndex,
-      pcr, callDelta: nearCallDelta, putDelta: nearPutDelta, spot,
-      receivedAt: primary.payload.receivedAt,
-      expiry: primary.payload.expiry || primary.requested,
-      rows, contractRows, comparedExpiries, expiryCoverageReady
+      index: selectedIndex, pcr, callDelta: nearCallDelta, putDelta: nearPutDelta, spot,
+      receivedAt: primary.payload.receivedAt, expiry: primaryExpiry, rows, contractRows,
+      comparedExpiries, expiryCoverageReady
     };
     $("optionChainStatus").textContent = expiryCoverageReady
-      ? "LIVE • " + coverageLabel + " • TWO EXPIRIES"
-      : "LIVE • SINGLE EXPIRY • SIGNAL LOCKED";
+      ? "LIVE • " + primaryExpiry + " • NEXT EXPIRY VERIFIED"
+      : "LIVE • " + primaryExpiry + " • SINGLE EXPIRY";
     $("optionChainPcr").textContent = Number.isFinite(pcr) ? pcr.toFixed(2) : "--";
     $("optionChainCallOi").textContent = callOi.toLocaleString("en-IN");
     $("optionChainPutOi").textContent = putOi.toLocaleString("en-IN");
-    const maxCall = [...near].sort((a, b) => b.call.oi - a.call.oi)[0];
-    const maxPut = [...near].sort((a, b) => b.put.oi - a.put.oi)[0];
+    const maxCall = [...rows].sort((a, b) => b.call.oi - a.call.oi)[0];
+    const maxPut = [...rows].sort((a, b) => b.put.oi - a.put.oi)[0];
     $("optionChainResistance").textContent = maxCall ? String(maxCall.strikePrice) : "--";
     $("optionChainSupport").textContent = maxPut ? String(maxPut.strikePrice) : "--";
-    const body = $("optionChainRows");
-    body.replaceChildren();
-    for (const row of near) {
-      const tr = document.createElement("tr");
-      for (const value of [
-        row.call.oi.toLocaleString("en-IN"),
-        row.call.previousOi ? (row.call.oi - row.call.previousOi).toLocaleString("en-IN") : "--",
-        row.strikePrice.toLocaleString("en-IN"),
-        row.put.oi.toLocaleString("en-IN"),
-        row.put.previousOi ? (row.put.oi - row.put.previousOi).toLocaleString("en-IN") : "--"
-      ]) {
-        const td = document.createElement("td");
-        td.textContent = value;
-        tr.appendChild(td);
-      }
-      body.appendChild(tr);
-    }
+    if ($("optionChainSpot")) $("optionChainSpot").textContent = optionChainNumber(spot, 2);
+    if ($("optionChainStrikeCount")) $("optionChainStrikeCount").textContent = String(rows.length);
+    renderOptionChainRows(rows, spot);
+
     const optionHeading = $("optionChainPanel")?.querySelector("h2");
-    if (optionHeading) optionHeading.textContent = selectedIndex + " OPTION CHAIN • OI / PCR";
+    if (optionHeading) optionHeading.textContent = selectedIndex + " OPTION CHAIN • " + primaryExpiry;
     $("optionChainUpdated").textContent = new Date(primary.payload.receivedAt).toLocaleTimeString();
     if (!expiryCoverageReady) {
       renderOptionBuyerCandidate(null, "WAIT • EXPIRY COMPARISON INCOMPLETE",
-        coverageLabel + " option data is visible, but two separate expiry dates are required before any paper signal.");
+        "One selected expiry is visible, but a second distinct expiry is not available for signal validation.");
     }
     if (selectedIndex === "NIFTY" && timeframeMinutes === 5) {
       updateLiveAnalysis();
     } else {
       renderOptionBuyerCandidate(null, "WAIT • " + selectedIndex + " SIGNAL ENGINE NOT ENABLED",
-        "Option-chain data is displayed for the selected index. Automated paper entries remain limited to the validated NIFTY 5-minute engine.");
+        "The selected expiry's full chain is displayed. Automated paper entries remain limited to the validated NIFTY 5-minute engine.");
       updateScenarioStatus();
     }
   } catch (error) {
     if (!isLiveMode || indexName !== selectedIndex) return;
     if (!isIndianMarketSession()) {
-      $("optionChainStatus").textContent = hasFreshUpstoxMarketStatus() && upstoxMarketStatus.open === false
+      const closed = hasFreshUpstoxMarketStatus() && upstoxMarketStatus.open === false;
+      $("optionChainStatus").textContent = closed
         ? "MARKET CLOSED • LIVE CHAIN PAUSED" : "UPSTOX STATUS UNKNOWN • LIVE CHAIN PAUSED";
-      renderOptionBuyerCandidate(null, hasFreshUpstoxMarketStatus() && upstoxMarketStatus.open === false
-        ? "WAIT • MARKET CLOSED" : "WAIT • STATUS UNKNOWN", "No live option-chain status is shown outside a verified Upstox session.");
+      renderOptionBuyerCandidate(null, closed ? "WAIT • MARKET CLOSED" : "WAIT • STATUS UNKNOWN",
+        "No live option-chain status is shown outside a verified Upstox session.");
       return;
     }
     optionChainSnapshot = null;
     const optionError = String(error?.message || error).replace(/[^A-Z0-9 _.-]/gi, " ").slice(0, 54);
     $("optionChainStatus").textContent = "UNAVAILABLE • " + (optionError || "UPSTREAM DATA NOT READY");
-    $("optionChainPcr").textContent = "--";
-    $("optionChainCallOi").textContent = "--";
-    $("optionChainPutOi").textContent = "--";
-    $("optionChainResistance").textContent = "--";
-    $("optionChainSupport").textContent = "--";
-    $("optionChainRows").replaceChildren();
-    $("optionChainUpdated").textContent = "--";
-    renderOptionBuyerCandidate(null, "WAIT • EXPIRY COMPARISON FAILED", String(error?.message || error).slice(0, 160));
+    ["optionChainPcr", "optionChainCallOi", "optionChainPutOi", "optionChainResistance",
+      "optionChainSupport", "optionChainUpdated", "optionChainSpot", "optionChainStrikeCount"]
+      .forEach(id => setIndicatorText(id, "--"));
+    const body = $("optionChainRows");
+    if (body) {
+      body.replaceChildren();
+      const row = document.createElement("tr");
+      const cell = document.createElement("td");
+      cell.colSpan = 23;
+      cell.className = "option-chain-empty";
+      cell.textContent = "OPTION CHAIN DATA NOT AVAILABLE • " + (optionError || "WAITING FOR UPSTOX");
+      row.appendChild(cell);
+      body.appendChild(row);
+    }
+    renderOptionBuyerCandidate(null, "WAIT • EXPIRY COMPARISON FAILED",
+      String(error?.message || error).slice(0, 160));
     updateLiveAnalysis();
   } finally {
     optionChainInFlight = false;
@@ -3395,6 +3617,27 @@ async function refreshOptionChain() {
     }
   }
 }
+
+$("optionExpirySelect")?.addEventListener("change", event => {
+  const selected = String(event.target?.value || "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(selected)) return;
+  optionChainSelectedExpiry = selected;
+  optionChainExpiryIndex = indexName;
+  $("optionChainStatus").textContent = "LOADING • EXPIRY " + selected;
+  const body = $("optionChainRows");
+  if (body) {
+    body.replaceChildren();
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 23;
+    cell.className = "option-chain-empty";
+    cell.textContent = "LOADING " + selected + " OPTION CHAIN...";
+    row.appendChild(cell);
+    body.appendChild(row);
+  }
+  if (optionChainInFlight) optionChainRefreshPending = true;
+  refreshOptionChain();
+});
 
 function switchToLive() {
   if (window.MultiIndexPaperTrading) window.MultiIndexPaperTrading.stop();
@@ -3584,6 +3827,17 @@ function changeIndex(value) {
     marketOverviewPreviousClose = null;
     marketOverviewPendingIndex = null;
     optionChainSnapshot = null;
+    optionChainSelectedExpiry = "";
+    optionChainExpiryIndex = indexName;
+    const expiryPicker = $("optionExpirySelect");
+    if (expiryPicker) {
+      expiryPicker.replaceChildren();
+      const waitingOption = document.createElement("option");
+      waitingOption.value = "";
+      waitingOption.textContent = "WAITING FOR LIVE EXPIRIES";
+      expiryPicker.appendChild(waitingOption);
+      expiryPicker.disabled = true;
+    }
     heavyweightSnapshot = null;
     futureCandles = [];
     futureIndex = null;
@@ -3614,11 +3868,21 @@ function changeIndex(value) {
     $("chartOhlc").textContent = "O: --   H: --   L: --   C: --";
     $("optionChainStatus").textContent = "WAITING FOR " + indexName + " OPTION CHAIN";
     const optionHeading = $("optionChainPanel")?.querySelector("h2");
-    if (optionHeading) optionHeading.textContent = indexName + " OPTION CHAIN • OI / PCR";
+    if (optionHeading) optionHeading.textContent = indexName + " OPTION CHAIN • FULL STRIKE LADDER";
     ["optionChainPcr", "optionChainCallOi", "optionChainPutOi", "optionChainResistance",
-      "optionChainSupport", "optionChainUpdated"].forEach(id => setIndicatorText(id, "--"));
+      "optionChainSupport", "optionChainUpdated", "optionChainSpot", "optionChainStrikeCount"]
+      .forEach(id => setIndicatorText(id, "--"));
     const chainRows = $("optionChainRows");
-    if (chainRows) chainRows.replaceChildren();
+    if (chainRows) {
+      chainRows.replaceChildren();
+      const waitingRow = document.createElement("tr");
+      const waitingCell = document.createElement("td");
+      waitingCell.colSpan = 23;
+      waitingCell.className = "option-chain-empty";
+      waitingCell.textContent = "WAITING FOR " + indexName + " OPTION CHAIN";
+      waitingRow.appendChild(waitingCell);
+      chainRows.appendChild(waitingRow);
+    }
     updateIndicatorPanel({});
     setIndicatorText("futureFeedStatus", futureFeedError);
     setIndicatorText("futureFeedInstrument", "--");

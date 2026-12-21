@@ -230,14 +230,16 @@ test("daily percentage change uses a prior session close and is not based on old
 });
 
 
-test("single verified option expiry remains visible but does not enable a paper setup", () => {
+test("selected expiry remains visible but paper setup still requires a second verified expiry", () => {
   const start = script.indexOf("async function refreshOptionChain()");
   const end = script.indexOf("function switchToLive()", start);
   const body = script.slice(start, end);
-  assert.match(body, /if \(!available\.length\) \{[\s\S]*?No verified live option expiry/);
-  assert.match(body, /available = available\.slice\(0, 2\)/);
+  assert.match(body, /if \(!primary\.ready\) throw new Error\(primary\.reason \|\| "No verified live option expiry/);
+  assert.match(body, /const available = \[primary\]/);
+  assert.match(body, /if \(comparison\.ready && comparison\.expiry !== primaryExpiry\) available\.push\(comparison\)/);
   assert.match(body, /expiryCoverageReady = comparedExpiries\.length >= 2/);
-  assert.match(body, /LIVE • SINGLE EXPIRY • SIGNAL LOCKED/);
+  assert.match(body, /LIVE • " \+ primaryExpiry \+ " • SINGLE EXPIRY/);
+  assert.match(body, /updateOptionExpiryPicker\(selectedIndex, expiryOptions, primaryExpiry\)/);
 });
 
 test("Market Overview uses independent full-session 5-minute candles when chart timeframe is lower", () => {
@@ -634,4 +636,16 @@ test("browser WebSocket CONNECTING handshake has a bounded timeout and recovers"
   assert.match(body, /BROWSER_HANDSHAKE_TIMEOUT/);
   assert.match(body, /socket\.onopen = \(\) => \{[\s\S]*?clearTimeout\(liveWsHandshakeTimer\)/);
   assert.match(body, /socket\.onclose = event => \{[\s\S]*?clearTimeout\(liveWsHandshakeTimer\)/);
+});
+
+
+test("switching to Demo clears live option-chain data and disables the expiry picker", () => {
+  const start = script.indexOf("function switchToDemo()");
+  const end = script.indexOf("function switchToLive()", start);
+  const body = script.slice(start, end);
+  assert.match(body, /optionExpirySelect/);
+  assert.match(body, /expiryPicker\.disabled = true/);
+  assert.match(body, /LIVE OPTION CHAIN • NOT AVAILABLE IN DEMO/);
+  assert.match(body, /optionChainRows/);
+  assert.match(body, /LIVE OPTION CHAIN IS AVAILABLE IN LIVE MODE ONLY/);
 });

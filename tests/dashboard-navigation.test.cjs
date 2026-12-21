@@ -7,6 +7,7 @@ const fs = require("node:fs");
 const layout = fs.readFileSync("dashboard-layout.js", "utf8");
 const html = fs.readFileSync("index.html", "utf8");
 const styles = fs.readFileSync("styles.css", "utf8");
+const script = fs.readFileSync("script.js", "utf8");
 
 test("main Dashboard does not show the Upstox provider/read-only banner", () => {
   assert.doesNotMatch(layout, /UPSTOX DATA\s*•\s*READ-ONLY/i);
@@ -64,4 +65,23 @@ test("Orders active and completed sections are hidden independently when empty",
   assert.match(layout, /activeBlock\.hidden = !hasActiveOrders/);
   assert.match(layout, /completedBlock\.hidden = !hasMultiHistory/);
   assert.match(styles, /\.orders-empty-state\[hidden\]/);
+});
+
+
+test("Option Chain shows real expiry choices and the complete CE/PE strike ladder", () => {
+  assert.match(html, /id="optionExpirySelect"/);
+  assert.match(html, /id="optionChainSpot"/);
+  assert.match(html, /id="optionChainStrikeCount"/);
+  assert.match(html, /colspan="23"/);
+  for (const label of ["CALL OPTIONS • CE", "PUT OPTIONS • PE", "STRIKE PRICE",
+    "BID QTY", "ASK QTY", "CHG OI", "VOLUME", "IV %", "GREEKS"]) {
+    assert.ok(html.includes(label), "option-chain table must show " + label);
+  }
+  for (const field of ["availableExpiries", "closePrice", "optionChainSelectedExpiry",
+    "renderOptionChainRows", "optionChainExpiryIndex"]) {
+    assert.ok(script.includes(field), "option-chain runtime must support " + field);
+  }
+  assert.match(script, /optionExpirySelect.*addEventListener/);
+  assert.match(styles, /\.option-chain-table/);
+  assert.match(styles, /\.option-atm-row/);
 });
