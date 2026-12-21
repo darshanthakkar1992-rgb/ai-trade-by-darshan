@@ -34,38 +34,78 @@ self.addEventListener("install", event => {
 self.addEventListener("activate", event => {
   event.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys
-        .filter(key => key !== CACHE_NAME)
-        .map(key => caches.delete(key))))
+      .then(keys =>
+        Promise.all(
+          keys
+            .filter(key => key !== CACHE_NAME)
+            .map(key => caches.delete(key))
+        )
+      )
       .then(() => self.clients.claim())
   );
 });
 
-self.addEventListener("fetch", event => {
-  const request = event.request;
-  if (request.method !== "GET") return;
+self.addEventListener("notificationclick", event => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    for (const client of windows) {
+      if ("focus" in client) return client.focus();
+    }
+    if (self.clients.openWindow) return self.clients.openWindow("./");
+    return undefined;
+  })());
+});
 
-  const url = new URL(request.url);
+self.addEventListener("fetch", event => {
+  if (event.request.method !== "GET") return;
+
+  const url = new URL(event.request.url);
+
   if (url.origin !== self.location.origin) return;
 
-  const apiPath = url.pathname.startsWith("/api/");
-  const privatePath = url.pathname.startsWith("/owner/") ||
-    url.pathname.startsWith("/auth/") ||
-    url.pathname.startsWith("/session/");
-  if (apiPath || privatePath) return;
-
-  if (request.mode === "navigate") {
-    event.respondWith(fetch(request).catch(() => caches.match("./index.html")));
+  // Market APIs, health and authentication responses are network-only.
+  // Never serve an old quote, candle, option chain or breadth snapshot offline.
+  if (url.pathname.startsWith("/api/") || url.pathname === "/health") {
+    event.respondWith(
+      fetch(event.request).catch(() => new Response(
+        JSON.stringify({ ok: false, error: "LIVE_DATA_UNAVAILABLE_OFFLINE" }),
+        {
+          status: 503,
+          headers: {
+            "Content-Type": "application/json; charset=utf-8",
+            "Cache-Control": "no-store"
+          }
+        }
+      ))
+    );
     return;
   }
 
   event.respondWith(
-    caches.match(request).then(cached => cached || fetch(request).then(response => {
-      if (response.ok && response.type === "basic") {
-        const copy = response.clone();
-        caches.open(CACHE_NAME).then(cache => cache.put(request, copy));
-      }
-      return response;
-    }))
+    fetch(event.request)
+      .then(response => {
+        const cacheControl = response.headers.get("Cache-Control") || "";
+        const responseUrl = response.url || event.request.url;
+        if (response.ok &&
+            !/no-store|private/i.test(cacheControl) &&
+            new URL(responseUrl).origin === self.location.origin) {
+          const copy = response.clone();
+          event.waitUntil(
+            caches.open(CACHE_NAME).then(cache => cache.put(event.request, copy))
+          );
+        }
+        return response;
+      })
+      .catch(() =>
+        caches.match(event.request).then(cached => {
+          if (cached) return cached;
+          if (event.request.mode === "navigate") return caches.match("./index.html");
+          return new Response("Offline - Please reconnect.", {
+            status: 503,
+            headers: { "Content-Type": "text/plain" }
+          });
+        })
+      )
   );
 });
