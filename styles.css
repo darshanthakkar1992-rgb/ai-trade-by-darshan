@@ -1225,3 +1225,5 @@ body.ui-light .option-chain-table tbody tr.option-atm-row .option-strike-pcr{col
 @media(max-width:380px){
   .option-chain-view-buttons{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+.option-chain-table[data-view="full"]{width:max-content;min-width:2380px}
