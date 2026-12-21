@@ -6,6 +6,7 @@ const fs = require("node:fs");
 
 const layout = fs.readFileSync("dashboard-layout.js", "utf8");
 const html = fs.readFileSync("index.html", "utf8");
+const styles = fs.readFileSync("styles.css", "utf8");
 
 test("main Dashboard does not show the Upstox provider/read-only banner", () => {
   assert.doesNotMatch(layout, /UPSTOX DATA\s*•\s*READ-ONLY/i);
@@ -44,4 +45,23 @@ test("Live Signals remains a separate tab for live signal cards and diagnostics"
   assert.match(layout, /data-view="signals"/);
   assert.match(layout, /id="dashboardSignalCards"/);
   assert.match(layout, /Advanced feed and scanner diagnostics/);
+});
+
+
+test("Orders shows only NO ACTIVE ORDERS before any paper trade exists", () => {
+  assert.match(layout, /id="dashboardOrdersEmpty"[^>]*>NO ACTIVE ORDERS/);
+  assert.match(layout, /function renderOrdersState\(\)/);
+  assert.match(layout, /getPositions\?\.\(\)/);
+  assert.match(layout, /getHistory\?\.\(\)/);
+  assert.match(layout, /if \(empty\) empty\.hidden = hasActiveOrders/);
+  assert.match(layout, /multiPanel\.hidden = !hasActiveOrders && !hasMultiHistory/);
+  assert.match(layout, /legacyPanel\.hidden = legacyCount === 0/);
+});
+
+test("Orders active and completed sections are hidden independently when empty", () => {
+  assert.match(layout, /dashboard-active-orders-block/);
+  assert.match(layout, /dashboard-completed-orders-block/);
+  assert.match(layout, /activeBlock\.hidden = !hasActiveOrders/);
+  assert.match(layout, /completedBlock\.hidden = !hasMultiHistory/);
+  assert.match(styles, /\.orders-empty-state\[hidden\]/);
 });
