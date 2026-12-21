@@ -1006,3 +1006,9 @@ body.ui-dark .dashboard-back-btn{border-color:#35516e;color:#edf5ff}
   grid-column: 1 / -1 !important;
   grid-row: auto !important;
 }
+
+
+/* Remove the entire old setup/status card row from Dashboard and all Chart views. */
+.signal-row {
+  display: none !important;
+}
