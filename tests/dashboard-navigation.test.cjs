@@ -45,3 +45,22 @@ test("Live Signals remains a separate tab for live signal cards and diagnostics"
   assert.match(layout, /id="dashboardSignalCards"/);
   assert.match(layout, /Advanced feed and scanner diagnostics/);
 });
+
+
+test("Orders shows only NO ACTIVE ORDERS before any paper trade exists", () => {
+  assert.match(layout, /id="dashboardOrdersEmpty"[^>]*>NO ACTIVE ORDERS/);
+  assert.match(layout, /function renderOrdersState\(\)/);
+  assert.match(layout, /getPositions\?\.\(\)/);
+  assert.match(layout, /getHistory\?\.\(\)/);
+  assert.match(layout, /empty\.hidden = hasActiveOrders \|\| hasAnyOrders/);
+  assert.match(layout, /multiPanel\.hidden = !hasActiveOrders && !hasMultiHistory/);
+  assert.match(layout, /legacyPanel\.hidden = legacyCount === 0/);
+});
+
+test("Orders active and completed sections are hidden independently when empty", () => {
+  assert.match(layout, /dashboard-active-orders-block/);
+  assert.match(layout, /dashboard-completed-orders-block/);
+  assert.match(layout, /activeBlock\.hidden = !hasActiveOrders/);
+  assert.match(layout, /completedBlock\.hidden = !hasMultiHistory/);
+  assert.match(layout, /orders-empty-state\[hidden\]/);
+});
