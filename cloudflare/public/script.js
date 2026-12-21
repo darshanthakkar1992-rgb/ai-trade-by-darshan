@@ -700,7 +700,7 @@ function updateLiveAnalysis() {
       $("optionBuyerLiquidity").textContent = "--";
       $("optionBuyerReason").textContent = "No confirmed paper position. New entries require fresh executable option quotes, official lot size, current index quote, verified market status and all strategy risk gates.";
       $("mainEvent").textContent = "";
-      $("mainMessage").textContent = "NO CONFIRMED PAPER POSITION";
+      $("mainMessage").textContent = "";
       $("mainDetail").textContent = "";
       setDashboardStatus("UPSTOX ANALYTICS", "SIX-INDEX PAPER MONITOR",
         "WAIT • NO CONFIRMED ENTRY", "#ffb52e");
