@@ -852,7 +852,6 @@
     const legacyCount = Number.parseInt(byId("paperTradeCount")?.textContent || "0", 10) || 0;
     const hasActiveOrders = positions.length > 0;
     const hasMultiHistory = multiHistory.length > 0;
-    const hasAnyOrders = hasActiveOrders || hasMultiHistory || legacyCount > 0;
 
     const empty = byId("dashboardOrdersEmpty");
     if (empty) empty.hidden = hasActiveOrders;
@@ -869,13 +868,8 @@
     const legacyPanel = byId("paperJournalPanel");
     if (legacyPanel) legacyPanel.hidden = legacyCount === 0;
 
-    // With no paper trades ever placed, the Orders view contains only this one
-    // empty-state message. Existing completed records remain visible as history.
-    if (empty) empty.hidden = hasActiveOrders || hasAnyOrders;
-    if (empty && hasAnyOrders && !hasActiveOrders) {
-      empty.hidden = false;
-      empty.textContent = "NO ACTIVE ORDERS";
-    }
+    // With no open position, show NO ACTIVE ORDERS. If there are no past trades,
+    // this is the only content inside the Orders view; completed records stay below when present.
   }
 
   function refresh() {
