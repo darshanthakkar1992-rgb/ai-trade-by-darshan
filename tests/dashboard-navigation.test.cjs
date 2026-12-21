@@ -52,7 +52,7 @@ test("Orders shows only NO ACTIVE ORDERS before any paper trade exists", () => {
   assert.match(layout, /function renderOrdersState\(\)/);
   assert.match(layout, /getPositions\?\.\(\)/);
   assert.match(layout, /getHistory\?\.\(\)/);
-  assert.match(layout, /empty\.hidden = hasActiveOrders \|\| hasAnyOrders/);
+  assert.match(layout, /if \(empty\) empty\.hidden = hasActiveOrders/);
   assert.match(layout, /multiPanel\.hidden = !hasActiveOrders && !hasMultiHistory/);
   assert.match(layout, /legacyPanel\.hidden = legacyCount === 0/);
 });
