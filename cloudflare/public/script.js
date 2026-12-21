@@ -3434,10 +3434,10 @@ async function refreshOptionChain() {
             closePrice: Number(row.call?.closePrice), ltp: Number(row.call?.ltp),
             volume: Number(row.call?.volume), bidPrice: Number(row.call?.bidPrice),
             bidQty: Number(row.call?.bidQty), askPrice: Number(row.call?.askPrice),
-            askQty: Number(row.call?.askQty), iv: Number(row.call?.iv),
-            delta: Number(row.call?.delta), theta: Number(row.call?.theta),
-            gamma: Number(row.call?.gamma), vega: Number(row.call?.vega),
-            pop: Number(row.call?.pop)
+            askQty: Number(row.call?.askQty), iv: row.call?.iv == null ? NaN : Number(row.call.iv),
+            delta: row.call?.delta == null ? NaN : Number(row.call.delta), theta: row.call?.theta == null ? NaN : Number(row.call.theta),
+            gamma: row.call?.gamma == null ? NaN : Number(row.call.gamma), vega: row.call?.vega == null ? NaN : Number(row.call.vega),
+            pop: row.call?.pop == null ? NaN : Number(row.call.pop)
           },
           put: {
             ...row.put,
@@ -3445,10 +3445,10 @@ async function refreshOptionChain() {
             closePrice: Number(row.put?.closePrice), ltp: Number(row.put?.ltp),
             volume: Number(row.put?.volume), bidPrice: Number(row.put?.bidPrice),
             bidQty: Number(row.put?.bidQty), askPrice: Number(row.put?.askPrice),
-            askQty: Number(row.put?.askQty), iv: Number(row.put?.iv),
-            delta: Number(row.put?.delta), theta: Number(row.put?.theta),
-            gamma: Number(row.put?.gamma), vega: Number(row.put?.vega),
-            pop: Number(row.put?.pop)
+            askQty: Number(row.put?.askQty), iv: row.put?.iv == null ? NaN : Number(row.put.iv),
+            delta: row.put?.delta == null ? NaN : Number(row.put.delta), theta: row.put?.theta == null ? NaN : Number(row.put.theta),
+            gamma: row.put?.gamma == null ? NaN : Number(row.put.gamma), vega: row.put?.vega == null ? NaN : Number(row.put.vega),
+            pop: row.put?.pop == null ? NaN : Number(row.put.pop)
           }
         }));
         if (rows.some(row =>
