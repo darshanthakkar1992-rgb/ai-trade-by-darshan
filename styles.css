@@ -1012,3 +1012,7 @@ body.ui-dark .dashboard-back-btn{border-color:#35516e;color:#edf5ff}
 .signal-row {
   display: none !important;
 }
+
+
+/* Keep advanced feed/scanner diagnostics and demo test controls out of the user-facing Live Signals view. */
+#dashboardSignalCompatibility{display:none!important}
