@@ -637,3 +637,15 @@ test("browser WebSocket CONNECTING handshake has a bounded timeout and recovers"
   assert.match(body, /socket\.onopen = \(\) => \{[\s\S]*?clearTimeout\(liveWsHandshakeTimer\)/);
   assert.match(body, /socket\.onclose = event => \{[\s\S]*?clearTimeout\(liveWsHandshakeTimer\)/);
 });
+
+
+test("switching to Demo clears live option-chain data and disables the expiry picker", () => {
+  const start = script.indexOf("function switchToDemo()");
+  const end = script.indexOf("function switchToLive()", start);
+  const body = script.slice(start, end);
+  assert.match(body, /optionExpirySelect/);
+  assert.match(body, /expiryPicker\.disabled = true/);
+  assert.match(body, /LIVE OPTION CHAIN • NOT AVAILABLE IN DEMO/);
+  assert.match(body, /optionChainRows/);
+  assert.match(body, /LIVE OPTION CHAIN IS AVAILABLE IN LIVE MODE ONLY/);
+});
