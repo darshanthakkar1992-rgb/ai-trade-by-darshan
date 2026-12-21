@@ -78,10 +78,10 @@ test("Option Chain shows real expiry choices and the complete CE/PE strike ladde
     assert.ok(html.includes(label), "option-chain table must show " + label);
   }
   for (const field of ["availableExpiries", "closePrice", "optionChainSelectedExpiry",
-    "renderOptionChainRows", "optionChainExpirySelect"]) {
-    if (field === "optionChainExpirySelect") continue;
+    "renderOptionChainRows", "optionChainExpiryIndex"]) {
     assert.ok(script.includes(field), "option-chain runtime must support " + field);
   }
+  assert.match(script, /optionExpirySelect.*addEventListener/);
   assert.match(styles, /\.option-chain-table/);
   assert.match(styles, /\.option-atm-row/);
 });
