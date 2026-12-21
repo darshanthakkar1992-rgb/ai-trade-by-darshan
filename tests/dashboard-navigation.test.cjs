@@ -62,5 +62,5 @@ test("Orders active and completed sections are hidden independently when empty",
   assert.match(layout, /dashboard-completed-orders-block/);
   assert.match(layout, /activeBlock\.hidden = !hasActiveOrders/);
   assert.match(layout, /completedBlock\.hidden = !hasMultiHistory/);
-  assert.match(layout, /orders-empty-state\[hidden\]/);
+  assert.match(layout, /\.orders-empty-state\[hidden\]/);
 });
