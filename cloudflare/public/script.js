@@ -699,9 +699,9 @@ function updateLiveAnalysis() {
       $("optionBuyerSpread").textContent = "--";
       $("optionBuyerLiquidity").textContent = "--";
       $("optionBuyerReason").textContent = "No confirmed paper position. New entries require fresh executable option quotes, official lot size, current index quote, verified market status and all strategy risk gates.";
-      $("mainEvent").textContent = "MULTI-INDEX SCANNER ACTIVE";
+      $("mainEvent").textContent = "";
       $("mainMessage").textContent = "NO CONFIRMED PAPER POSITION";
-      $("mainDetail").textContent = "The six-index paper engine monitors each eligible index independently. WAIT remains active until every required gate passes.";
+      $("mainDetail").textContent = "";
       setDashboardStatus("UPSTOX ANALYTICS", "SIX-INDEX PAPER MONITOR",
         "WAIT • NO CONFIRMED ENTRY", "#ffb52e");
     }
