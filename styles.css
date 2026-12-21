@@ -1047,3 +1047,19 @@ body.ui-dark .paper-wallet-grid .wallet-total-pnl strong{color:#80c5ff}
   .paper-performance-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
   .paper-performance-grid strong{font-size:13px!important}
 }
+
+
+/* A clean Orders empty state before the first paper order exists. */
+.orders-empty-state{
+  margin:12px 0;padding:28px 16px;text-align:center;
+  color:var(--dashboard-muted);font-size:14px;font-weight:950;
+  letter-spacing:1px;background:var(--dashboard-card);
+  border:1px solid var(--dashboard-line);border-radius:13px;
+}
+.orders-empty-state[hidden],
+.dashboard-active-orders-block[hidden],
+.dashboard-completed-orders-block[hidden]{display:none!important}
+.dashboard-active-orders-block,
+.dashboard-completed-orders-block{margin-top:12px}
+.dashboard-active-orders-block h3,
+.dashboard-completed-orders-block h3{margin:12px 0 8px;font-size:12px;color:var(--dashboard-muted)}
