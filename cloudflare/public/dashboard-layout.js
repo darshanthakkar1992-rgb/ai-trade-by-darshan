@@ -39,6 +39,7 @@
     '<button type="button" class="app-nav-tab active" data-view="dashboard">⌂ <span>Dashboard</span></button>' +
     '<button type="button" class="app-nav-tab" data-view="signals">◉ <span>Live Signals</span></button>' +
     '<button type="button" class="app-nav-tab" data-view="orders">▣ <span>Orders</span></button>' +
+    '<button type="button" class="app-nav-tab" data-view="paper">₹ <span>Paper Trading</span></button>' +
     '<button type="button" class="app-nav-tab" data-view="history">◷ <span>History</span></button>';
   header.insertAdjacentElement("afterend", nav);
 
@@ -152,9 +153,14 @@
       '</section>' +
     '</section>' +
     '<section class="dashboard-view" id="view-orders" data-view-panel="orders" hidden>' +
-      '<div class="dashboard-section-head"><div><h2>Paper Trading Orders</h2><p>Virtual positions only • No real money or broker orders</p></div><span class="dashboard-preview-tag dashboard-paper-tag">PAPER ONLY</span></div>' +
+      '<div class="dashboard-section-head"><div><h2>Orders</h2><p>Open orders and completed order history • Paper only</p></div><span class="dashboard-preview-tag dashboard-paper-tag">PAPER ORDERS</span></div>' +
+      '<div id="dashboardOrdersMount"></div>' +
+      '<div id="dashboardLegacyOrdersMount"></div>' +
+    '</section>' +
+    '<section class="dashboard-view" id="view-paper" data-view-panel="paper" hidden>' +
+      '<div class="dashboard-section-head"><div><h2>Paper Trading</h2><p>Virtual wallet balance and paper-trade P&amp;L</p></div><span class="dashboard-preview-tag dashboard-paper-tag">VIRTUAL ONLY</span></div>' +
       '<section class="paper-wallet-panel" aria-label="Paper wallet balance">' +
-        '<div class="paper-wallet-heading"><div><h3>Paper Wallet</h3><p>Initial virtual balance: ₹1,00,000</p></div><span class="paper-wallet-safe">VIRTUAL WALLET</span></div>' +
+        '<div class="paper-wallet-heading"><div><h3>Paper Wallet</h3><p>Existing virtual starting balance: ₹1,00,000</p></div><span class="paper-wallet-safe">NO REAL MONEY</span></div>' +
         '<div class="paper-wallet-grid">' +
           '<div class="wallet-current"><small>Current Wallet Balance</small><strong id="paperWalletCurrent">₹1,00,000.00</strong></div>' +
           '<div><small>Initial Balance</small><strong id="paperWalletInitial">₹1,00,000.00</strong></div>' +
@@ -162,15 +168,17 @@
           '<div><small>Invested Amount</small><strong id="paperWalletInvested">₹0.00</strong></div>' +
           '<div><small>Realized P&amp;L</small><strong id="paperWalletRealized">₹0.00</strong></div>' +
           '<div><small>Unrealized P&amp;L</small><strong id="paperWalletUnrealized">₹0.00</strong></div>' +
+          '<div class="wallet-total-pnl"><small>Total P&amp;L</small><strong id="paperWalletTotalPnl">₹0.00</strong></div>' +
         '</div>' +
-        '<p class="paper-wallet-note">One-lot option premium × official lot size is reserved when a paper position opens. New positions are blocked when available balance is insufficient. Brokerage, taxes and slippage are not included.</p>' +
-        '<p class="paper-wallet-device-note">Wallet and paper history are stored in this browser on this device for now. Phone and PC balances do not sync yet.</p>' +
+        '<p class="paper-wallet-note">The existing paper model reserves one-lot option premium × official lot size when a paper position opens. New positions are blocked when available balance is insufficient. Brokerage, taxes and slippage are not included.</p>' +
+        '<p class="paper-wallet-device-note">Wallet and paper history are stored in this browser on this device for now. Phone and PC balances do not sync yet. No broker orders are placed.</p>' +
       '</section>' +
-      '<div id="dashboardOrdersMount"></div>' +
+      '<section class="paper-performance-panel"><div class="dashboard-subheading"><h3>Six-Index Paper Performance</h3><span>Closed and open paper positions</span></div><div id="dashboardMultiIndexMetricsMount"></div></section>' +
+      '<section class="paper-performance-panel"><div class="dashboard-subheading"><h3>NIFTY Legacy Paper Performance</h3><span>Existing NIFTY paper journal</span></div><div id="dashboardLegacyMetricsMount"></div></section>' +
     '</section>' +
     '<section class="dashboard-view" id="view-history" data-view-panel="history" hidden>' +
-      '<div class="dashboard-section-head"><div><h2>History</h2><p>Completed paper trades and recorded events</p></div><span class="dashboard-preview-tag">TRADE JOURNAL</span></div>' +
-      '<div id="dashboardPaperHistoryMount"></div><div id="dashboardLegacyHistoryMount"></div><div id="dashboardEventHistoryMount"></div>' +
+      '<div class="dashboard-section-head"><div><h2>History</h2><p>Demo events and recorded app activity</p></div><span class="dashboard-preview-tag">ACTIVITY</span></div>' +
+      '<div id="dashboardLegacyHistoryMount"></div><div id="dashboardEventHistoryMount"></div>' +
     '</section>';
   nav.insertAdjacentElement("afterend", views);
 
@@ -192,8 +200,19 @@
   move("#indicatorLearningPanel", "dashboardOptionMount");
   move(".overview", "dashboardOverviewMount");
   move("#multiIndexPaperPanel", "dashboardOrdersMount");
-  move("#paperJournalPanel", "dashboardPaperHistoryMount");
+  move("#paperJournalPanel", "dashboardLegacyOrdersMount");
   move(".history-panel", "dashboardEventHistoryMount");
+
+  const multiIndexMetrics = byId("multiIndexPaperOpenCount")?.parentElement?.parentElement;
+  if (multiIndexMetrics) {
+    multiIndexMetrics.classList.add("paper-performance-grid");
+    byId("dashboardMultiIndexMetricsMount")?.appendChild(multiIndexMetrics);
+  }
+  const legacyMetrics = byId("paperTradeCount")?.parentElement?.parentElement;
+  if (legacyMetrics) {
+    legacyMetrics.classList.add("paper-performance-grid");
+    byId("dashboardLegacyMetricsMount")?.appendChild(legacyMetrics);
+  }
 
   const diagnostics = document.createElement("div");
   diagnostics.className = "dashboard-diagnostics-stack";
@@ -217,18 +236,36 @@
 
   const paperPanel = byId("multiIndexPaperPanel");
   if (paperPanel) {
+    const panelTitle = paperPanel.querySelector("h2");
+    if (panelTitle) panelTitle.textContent = "OPEN & COMPLETED PAPER ORDERS";
     const journalHeading = [...paperPanel.querySelectorAll("h3")]
       .find(node => /MULTI-INDEX PAPER JOURNAL/i.test(node.textContent));
     if (journalHeading) {
+      journalHeading.textContent = "COMPLETED ORDERS • SIX INDEX";
       const tableWrapper = journalHeading.nextElementSibling;
+      const historyTable = tableWrapper?.querySelector("table");
+      historyTable?.classList.add("orders-hide-pnl");
+      const statusHeader = historyTable?.querySelector("thead th:nth-child(4)");
+      if (statusHeader) statusHeader.textContent = "COMPLETED STATUS";
       const note = tableWrapper?.nextElementSibling;
-      const historyWrapper = document.createElement("section");
-      historyWrapper.className = "dashboard-paper-history-block";
-      historyWrapper.appendChild(journalHeading);
-      if (tableWrapper) historyWrapper.appendChild(tableWrapper);
-      if (note) historyWrapper.appendChild(note);
-      byId("dashboardPaperHistoryMount").appendChild(historyWrapper);
+      if (note) note.textContent =
+        "Open and completed paper orders only. Profit and loss summaries are shown separately on the Paper Trading page. No broker orders are placed.";
     }
+  }
+
+  const legacyOrderPanel = byId("paperJournalPanel");
+  if (legacyOrderPanel) {
+    const title = legacyOrderPanel.querySelector("h2");
+    if (title) title.textContent = "COMPLETED ORDERS • NIFTY";
+    const status = legacyOrderPanel.querySelector("strong");
+    if (status) status.textContent = "LOCAL DEVICE HISTORY • PAPER ONLY";
+    const legacyTable = byId("paperJournalRows")?.closest("table");
+    legacyTable?.classList.add("orders-hide-pnl");
+    const statusHeader = legacyTable?.querySelector("thead th:nth-child(4)");
+    if (statusHeader) statusHeader.textContent = "COMPLETED STATUS";
+    const note = legacyOrderPanel.querySelector("p");
+    if (note) note.textContent =
+      "Completed NIFTY paper orders saved in this browser. Detailed profit and loss metrics are on the Paper Trading page. No real broker orders.";
   }
 
   const indexBoard = byId("indexBoard");
@@ -772,13 +809,18 @@
   function renderWallet() {
     const wallet = window.MultiIndexPaperTrading?.getWalletSnapshot?.();
     if (!wallet) return;
+    const realized = Number(wallet.realizedPnl);
+    const unrealized = wallet.unrealizedPnl == null ? null : Number(wallet.unrealizedPnl);
+    const totalPnl = Number.isFinite(realized) && Number.isFinite(unrealized)
+      ? realized + unrealized : null;
     const fields = {
       paperWalletCurrent: moneyRupees(wallet.currentBalance),
       paperWalletInitial: moneyRupees(wallet.initialBalance),
       paperWalletAvailable: moneyRupees(wallet.availableBalance),
       paperWalletInvested: moneyRupees(wallet.investedAmount),
       paperWalletRealized: formatSignedRupees(wallet.realizedPnl),
-      paperWalletUnrealized: formatSignedRupees(wallet.unrealizedPnl)
+      paperWalletUnrealized: formatSignedRupees(wallet.unrealizedPnl),
+      paperWalletTotalPnl: formatSignedRupees(totalPnl)
     };
     for (const [id, value] of Object.entries(fields)) {
       if (byId(id)) byId(id).textContent = value;
