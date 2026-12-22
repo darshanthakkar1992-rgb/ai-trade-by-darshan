@@ -2298,7 +2298,7 @@ window.AITradeGetOfficialIndexCloseDiagnostics = () => {
   const missing = indexes.filter(index => {
     const row = snapshot?.indices?.[index];
     return !(Number.isFinite(Number(row?.officialClose)) && Number(row.officialClose) > 0 &&
-      /^\\d{4}-\\d{2}-\\d{2}$/.test(String(row?.sessionDate || "")));
+      /^\d{4}-\d{2}-\d{2}$/.test(String(row?.sessionDate || "")));
   }).map(index => ({
     index,
     reason: String(snapshot?.indices?.[index]?.fallbackError ||
