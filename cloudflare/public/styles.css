@@ -1330,3 +1330,9 @@ body.ui-light #dashboardOptionChainModal #optionChainPanel{background:transparen
   #dashboardOptionChainModal .option-chain-table[data-view="ltp"],
   #dashboardOptionChainModal .option-chain-table[data-view="oi"]{min-width:620px}
 }
+
+/* The Option Chain control occupies the former OPEN CHART action slot. */
+.dashboard-index-card .dashboard-index-row{grid-template-columns:minmax(125px,1.12fr) minmax(82px,.8fr) minmax(78px,.85fr) minmax(80px,.7fr) 92px}
+@media(max-width:850px){.dashboard-index-card .dashboard-index-row{grid-template-columns:minmax(110px,1fr) 82px 76px 88px}}
+@media(max-width:620px){.dashboard-index-card .dashboard-index-row{grid-template-columns:minmax(95px,1fr) 74px 68px 78px}}
+#dashboardOptionChainModal .option-chain-heavyweight{display:none!important}
