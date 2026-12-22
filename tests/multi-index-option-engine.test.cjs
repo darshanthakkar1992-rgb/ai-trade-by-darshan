@@ -127,6 +127,53 @@ assert.equal(bearish.optionType, "PE");
 assert.equal(bearish.contract.optionType, "PE");
 assert.equal(bearish.underlyingPlan.rewardRisk, 1.5);
 
+// A bullish current expiry and bearish next expiry must lock the signal.
+const conflictingExpiries = globalThis.MultiIndexOptionEngine.evaluate({
+  technical: { status: "BULLISH BIAS", index: "NIFTY" },
+  breadth: bullishBreadth,
+  futuresStatus: "BULLISH VWAP CONFIRM",
+  futuresReceivedAt: new Date(fixtureNow).toISOString(),
+  spot: 25400,
+  priceAction: { valid: true, side: "BULLISH", level: 25420, entry: 25450, stopLoss: 25350, target: 25600, riskPct: 0.39, rewardRisk: 1.5 },
+  chains: [bullishChain, bearishNextChain]
+});
+assert.equal(conflictingExpiries.action, "WAIT");
+assert.equal(conflictingExpiries.reason, "OPTION_EXPIRIES_DIRECTION_CONFLICT");
+
+// One directional expiry plus one neutral expiry is also insufficient.
+const neutralNextChain = {
+  ...bullishNextChain,
+  data: bullishNextChain.data.map(row => ({
+    ...row,
+    call: { ...row.call, oi: 1200, previousOi: 1000 },
+    put: { ...row.put, oi: 1200, previousOi: 1000 }
+  }))
+};
+const oneDirectionalExpiry = globalThis.MultiIndexOptionEngine.evaluate({
+  technical: { status: "BULLISH BIAS", index: "NIFTY" },
+  breadth: bullishBreadth,
+  futuresStatus: "BULLISH VWAP CONFIRM",
+  futuresReceivedAt: new Date(fixtureNow).toISOString(),
+  spot: 25400,
+  priceAction: { valid: true, side: "BULLISH", level: 25420, entry: 25450, stopLoss: 25350, target: 25600, riskPct: 0.39, rewardRisk: 1.5 },
+  chains: [bullishChain, neutralNextChain]
+});
+assert.equal(oneDirectionalExpiry.action, "WAIT");
+assert.equal(oneDirectionalExpiry.reason, "TWO_EXPIRY_CONFIRMATION_NOT_ALIGNED");
+
+// Both expiries pointing opposite to the technical bias cannot create a candidate.
+const opposingExpiries = globalThis.MultiIndexOptionEngine.evaluate({
+  technical: { status: "BULLISH BIAS", index: "NIFTY" },
+  breadth: bullishBreadth,
+  futuresStatus: "BULLISH VWAP CONFIRM",
+  futuresReceivedAt: new Date(fixtureNow).toISOString(),
+  spot: 25400,
+  priceAction: { valid: true, side: "BULLISH", level: 25420, entry: 25450, stopLoss: 25350, target: 25600, riskPct: 0.39, rewardRisk: 1.5 },
+  chains: [bearishChain, bearishNextChain]
+});
+assert.equal(opposingExpiries.action, "WAIT");
+assert.equal(opposingExpiries.reason, "OPTION_EXPIRY_CONFLICTS_WITH_TECHNICAL_BIAS");
+
 // Official-source provenance is mandatory even when direction and total weight look valid.
 const unverifiedWeightSource = {
   ...bullishBreadth, weightSource: "UNVERIFIED_SOURCE"

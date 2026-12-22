@@ -9,10 +9,24 @@
       return { valid: false, reason: "PRICE_ACTION_HISTORY_NOT_READY" };
     }
     // Only exchange-completed candles may confirm a breakout, retest or entry.
-    const bars = rawCandles.map(row => ({
-      time: Date.parse(row[0]), open: Number(row[1]), high: Number(row[2]),
-      low: Number(row[3]), close: Number(row[4])
-    })).filter(bar => Number.isFinite(bar.time) &&
+    // Scanner rows are normalized objects; the standalone chart/tests also
+    // use Upstox's native array shape. Accept both without changing the strategy.
+    const bars = rawCandles.map(row => {
+      if (Array.isArray(row)) {
+        return {
+          time: Date.parse(row[0]), open: Number(row[1]), high: Number(row[2]),
+          low: Number(row[3]), close: Number(row[4])
+        };
+      }
+      if (row && typeof row === "object") {
+        return {
+          time: Date.parse(row.timestamp || row.time || ""),
+          open: Number(row.open), high: Number(row.high),
+          low: Number(row.low), close: Number(row.close)
+        };
+      }
+      return null;
+    }).filter(bar => bar && Number.isFinite(bar.time) &&
       bar.time + interval * 60000 <= now &&
       [bar.open, bar.high, bar.low, bar.close].every(Number.isFinite) &&
       bar.high >= Math.max(bar.open, bar.close) &&

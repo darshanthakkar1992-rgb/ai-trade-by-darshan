@@ -97,10 +97,25 @@
     if (new Set(summaries.map(item => item.expiry)).size < 2) {
       return { action: "WAIT", reason: "TWO_DISTINCT_OPTION_EXPIRIES_REQUIRED" };
     }
-    const directional = summaries.filter(item => side === "BULLISH"
-      ? item.pcr >= 1.05 && item.putOiChange > 0 && item.putOiChange > item.callOiChange
-      : item.pcr <= 0.95 && item.callOiChange > 0 && item.callOiChange > item.putOiChange);
-    if (!directional.length) return { action: "WAIT", reason: "PCR_AND_CHANGE_IN_OI_NOT_ALIGNED" };
+    const bullishExpiries = summaries.filter(item =>
+      item.pcr >= 1.05 && item.putOiChange > 0 && item.putOiChange > item.callOiChange
+    );
+    const bearishExpiries = summaries.filter(item =>
+      item.pcr <= 0.95 && item.callOiChange > 0 && item.callOiChange > item.putOiChange
+    );
+    if (bullishExpiries.length && bearishExpiries.length) {
+      return { action: "WAIT", reason: "OPTION_EXPIRIES_DIRECTION_CONFLICT" };
+    }
+    const directional = side === "BULLISH" ? bullishExpiries : bearishExpiries;
+    const opposing = side === "BULLISH" ? bearishExpiries : bullishExpiries;
+    if (opposing.length) {
+      return { action: "WAIT", reason: "OPTION_EXPIRY_CONFLICTS_WITH_TECHNICAL_BIAS" };
+    }
+    // Both distinct expiries must independently confirm the same direction.
+    // One confirming expiry plus one neutral expiry is not enough to create a candidate.
+    if (directional.length !== summaries.length) {
+      return { action: "WAIT", reason: "TWO_EXPIRY_CONFIRMATION_NOT_ALIGNED" };
+    }
     const rows = directional.flatMap(item => item.rows);
     const spot = Number(input.spot);
     if (!Number.isFinite(spot) || spot <= 0 ||
