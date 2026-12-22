@@ -398,6 +398,8 @@
     requestAnimationFrame(() => {
       window.dispatchEvent(new Event("resize"));
       byId("dashboardIndexDetail")?.scrollIntoView({ behavior: "auto", block: "start" });
+      // Let the chart paint first; mount the wide option-chain ladder afterwards.
+      window.setTimeout(() => window.AITradeRenderOptionChain?.(), 0);
     });
   }
 
@@ -424,6 +426,10 @@
     showMarketOverview();
     byId("dashboardMarketOverviewContent")?.scrollIntoView({ behavior: "auto", block: "start" });
   });
+  // The market-overview shell and its detail containers are now in their final
+  // locations. Live data may populate hidden summaries, but heavy tables wait
+  // until the user opens the corresponding detail view.
+  window.AITradeDashboardLayoutReady = true;
   activateView("dashboard");
 
   function istDay(value) {
