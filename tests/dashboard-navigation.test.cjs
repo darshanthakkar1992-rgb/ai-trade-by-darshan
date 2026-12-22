@@ -54,7 +54,7 @@ test("each index opens its own chart detail page without selecting the Live Sign
   assert.doesNotMatch(layout, /activateView\("signals"\);\s*byId\("dashboardChartMount"\)/);
 });
 
-test("chart, timeframe, overview and option-chain mounts belong to index detail, not Live Signals", () => {
+test("chart and overview mounts belong to index detail; the Option Chain stays outside it", () => {
   const detailStart = layout.indexOf('id="dashboardIndexDetail"');
   const signalsStart = layout.indexOf('id="view-signals"');
   const detailMarkup = layout.slice(detailStart, signalsStart);
@@ -64,6 +64,11 @@ test("chart, timeframe, overview and option-chain mounts belong to index detail,
     assert.ok(!signalsMarkup.includes('id="' + id + '"'), id + " must not be in Live Signals");
   }
   assert.ok(signalsMarkup.includes('id="dashboardSignalCards"'));
+  assert.doesNotMatch(detailMarkup, /id="optionChainPanel"/);
+  assert.match(layout, /id = "dashboardOptionStorageMount"[\s\S]*?hidden = true/);
+  assert.match(layout, /move\("#optionChainPanel", "dashboardOptionStorageMount"\)/);
+  assert.match(layout, /body\.appendChild\(panel\)[\s\S]*optionChainModal\.hidden = false/);
+  assert.match(layout, /const mount = byId\("dashboardOptionStorageMount"\)/);
 });
 
 test("Live Signals remains a separate tab for live signal cards and diagnostics", () => {
