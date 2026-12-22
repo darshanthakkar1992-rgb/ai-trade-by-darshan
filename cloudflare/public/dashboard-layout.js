@@ -6,7 +6,6 @@
   if (!app || !header || document.getElementById("appMainNavigation")) return;
 
   const INDEXES = ["NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "SENSEX", "BANKEX"];
-  const INDEX_EXCHANGES = { NIFTY: "NSE", BANKNIFTY: "NSE", FINNIFTY: "NSE", MIDCPNIFTY: "NSE", SENSEX: "BSE", BANKEX: "BSE" };
   const COVERAGE = {
     NIFTY: "coverageNiftyPrice",
     BANKNIFTY: "coverageBankniftyPrice",
