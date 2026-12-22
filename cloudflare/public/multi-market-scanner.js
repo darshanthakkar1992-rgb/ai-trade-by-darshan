@@ -961,7 +961,11 @@
   }
 
   function countGatedSetups(results, now = Date.now()) {
-    return results.filter(item => isFreshSignalCandidate(item, now)).length;
+    return results.filter(item =>
+      isFreshSignalCandidate(item, now) ||
+      item.signalStatus === "GATED • CE SETUP" ||
+      item.signalStatus === "GATED • PE SETUP"
+    ).length;
   }
 
   // Keep completed option/futures/breadth checks visible while the 54
