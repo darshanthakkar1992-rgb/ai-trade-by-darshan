@@ -1101,8 +1101,9 @@ body.ui-dark .paper-wallet-grid .wallet-total-pnl strong{color:#80c5ff}
   font-variant-numeric:tabular-nums;overflow-wrap:anywhere
 }
 .option-chain-table-wrap{
-  width:100%;max-height:650px;overflow:auto;border:1px solid #294563;
-  border-radius:10px;background:#07182b;overscroll-behavior:auto
+  width:100%;max-height:none;overflow-x:auto;overflow-y:hidden;
+  border:1px solid #294563;border-radius:10px;background:#07182b;
+  overscroll-behavior:auto;touch-action:pan-x pan-y
 }
 .option-chain-table{
   width:max-content;min-width:2380px;border-collapse:separate;border-spacing:0;
@@ -1113,7 +1114,7 @@ body.ui-dark .paper-wallet-grid .wallet-total-pnl strong{color:#80c5ff}
   border-bottom:1px solid #1b3956
 }
 .option-chain-table thead th{
-  position:sticky;z-index:2;top:0;background:#10243b;color:#b8cce2;
+  position:static;background:#10243b;color:#b8cce2;
   font-weight:900;letter-spacing:.25px
 }
 .option-chain-table thead .option-chain-group-head th{
@@ -1127,9 +1128,11 @@ body.ui-dark .paper-wallet-grid .wallet-total-pnl strong{color:#80c5ff}
   min-width:110px;text-align:center;background:#102d49
 }
 .option-chain-table td.option-strike-cell{font-size:12px;font-weight:950;color:#fff}
+.option-chain-table td.option-strike-cell>strong{color:#f4f8ff!important}
 .option-chain-table tbody tr:hover td{background:#102b46}
 .option-chain-table tbody tr.option-atm-row td{background:#273b20}
 .option-chain-table tbody tr.option-atm-row td.option-strike-cell{background:#5a4b12;color:#fff2ad}
+.option-chain-table tbody tr.option-atm-row td.option-strike-cell>strong{color:#fff2ad!important}
 .option-chain-table .option-ltp-cell{font-weight:950;color:#fff}
 .option-chain-table .option-positive{color:#37dfa0;font-weight:850}
 .option-chain-table .option-negative{color:#ff7c8d;font-weight:850}
@@ -1151,7 +1154,9 @@ body.ui-light .option-chain-table thead .option-chain-column-head th{background:
 body.ui-light .option-chain-table tbody tr:hover td{background:#edf5ff}
 body.ui-light .option-chain-table tbody tr.option-atm-row td{background:#fff5c9}
 body.ui-light .option-chain-table td.option-strike-cell{background:#eaf3fc;color:#173a5c}
+body.ui-light .option-chain-table td.option-strike-cell>strong{color:#173a5c!important}
 body.ui-light .option-chain-table tbody tr.option-atm-row td.option-strike-cell{background:#f3d971;color:#332800}
+body.ui-light .option-chain-table tbody tr.option-atm-row td.option-strike-cell>strong{color:#332800!important}
 body.ui-light .option-chain-summary-grid>div{background:#f5f8fc;border-color:#dce7f2}
 body.ui-light .option-chain-summary-grid small,.option-underlying-spot small,.option-strike-count small{color:#71839a}
 body.ui-light .option-chain-summary-grid strong,body.ui-light .option-underlying-spot strong,body.ui-light .option-strike-count strong{color:#20334c}
@@ -1163,7 +1168,7 @@ body.ui-light .option-chain-footnote{color:#71839a}
   .option-chain-summary-grid small{font-size:8px}
   .option-chain-summary-grid strong{font-size:11px}
   .option-expiry-picker,.option-expiry-picker select{width:100%;min-width:0}
-  .option-chain-table-wrap{max-height:560px}
+  .option-chain-table-wrap{max-height:none}
 }
 
 
