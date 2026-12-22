@@ -95,6 +95,10 @@ let liveAnalysisResult = null;
 let activePaperTrade = null;
 let lastPaperEntryCandleTime = null;
 
+// Live signal validation is read-only. Keep legacy NIFTY paper-entry creation
+// disabled until the separate paper-trading stage is explicitly approved.
+const LEGACY_NIFTY_PAPER_ENTRIES_ENABLED = false;
+
 const PAPER_STATE_KEY = "ai-trade-by-darshan-paper-position-v1";
 const PAPER_HISTORY_KEY = "ai-trade-by-darshan-paper-history-v1";
 let paperTradeHistory = [];
@@ -346,7 +350,8 @@ function updateScenarioStatus() {
     if (activePaperTrade) {
       setDashboardStatus("UPSTOX ANALYTICS", "LIVE 5-MIN SPOT + FUTURES", "PAPER POSITION • NO ORDER", "#ffb52e");
     } else if (liveAnalysisResult?.action === "PAPER_CANDIDATE") {
-      setDashboardStatus("UPSTOX ANALYTICS", "LIVE 5-MIN SPOT + FUTURES", "PAPER CANDIDATE • NO ORDER", "#ffb52e");
+      const optionType = liveAnalysisResult.side === "BULLISH" ? "CE" : "PE";
+      setDashboardStatus("UPSTOX ANALYTICS", "LIVE 5-MIN SPOT + FUTURES", "BUY " + optionType + " • SIGNAL ONLY", "#ffb52e");
     } else {
       setDashboardStatus(liveConnected ? "UPSTOX ANALYTICS" : "UPSTOX • RECONNECTING", liveConnected ? "LIVE 5-MIN SPOT + FUTURES" : "LIVE DATA UNAVAILABLE", liveConnected ? "NO ENTRY • WAITING FOR CONFIRMATIONS" : "WAITING FOR LIVE DATA", "#ffb52e");
     }
@@ -1046,7 +1051,7 @@ function updateLiveAnalysis() {
   // underlying-only candidate as an actionable option-buy candidate.
   liveAnalysisResult = result;
   const side = result.side;
-  if (result.action === "PAPER_CANDIDATE" && latest &&
+  if (LEGACY_NIFTY_PAPER_ENTRIES_ENABLED && result.action === "PAPER_CANDIDATE" && latest &&
       latest.timestamp !== lastPaperEntryCandleTime) {
     if (!selectedOption || !(selectedOption.askPrice > 0) || !(selectedOption.bidPrice > 0)) {
       renderOptionBuyerCandidate(null, "WAIT • OPTION ENTRY QUOTE INVALID", "No paper entry: a valid executable ask/bid quote is required.");
@@ -1114,6 +1119,25 @@ function updateLiveAnalysis() {
       " • Premium SL " + money(activePaperTrade.stopLossPremium) +
       " • Underlying invalidation monitored • Paper only; no order.";
     setDashboardStatus("UPSTOX ANALYTICS", "LIVE 5-MIN SPOT + FUTURES", "PAPER POSITION • NO ORDER", "#ffb52e");
+    return;
+  }
+
+  if (result.action === "PAPER_CANDIDATE") {
+    const optionType = side === "BULLISH" ? "CE" : "PE";
+    renderOptionBuyerCandidate(selectedOption,
+      "BUY " + optionType + " • SIGNAL ONLY",
+      "Signal confirmation only. No paper position, wallet debit or broker order is created.");
+    $("mainEvent").textContent = "BUY " + optionType + " • SIGNAL ONLY";
+    $("mainMessage").textContent = indexName + " " + optionType + " • CONFIRMED";
+    $("mainDetail").textContent = (selectedOption?.strikePrice || "") +
+      (selectedOption?.expiry ? " • " + selectedOption.expiry : "") +
+      " • Read-only signal. Entry, target and SL monitoring are not active.";
+    $("ceStatus").textContent = optionType === "CE" ? "BUY CE • SIGNAL ONLY" : "WAIT";
+    $("peStatus").textContent = optionType === "PE" ? "BUY PE • SIGNAL ONLY" : "WAIT";
+    $("ceEntry").textContent = $("ceTarget").textContent = $("ceSL").textContent = "--";
+    $("peEntry").textContent = $("peTarget").textContent = $("peSL").textContent = "--";
+    setDashboardStatus("UPSTOX ANALYTICS", "LIVE 5-MIN SPOT + FUTURES",
+      "BUY " + optionType + " • SIGNAL ONLY", "#ffb52e");
     return;
   }
 
