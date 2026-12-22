@@ -2562,7 +2562,20 @@ function updateFromWebSocketTick(ltp, timestamp, feedIndex = indexName) {
   scheduleChartDraw();
 }
 
-async function connectUpstoxWebSocket() {
+async function updateOptionChainSpotFreshness() {
+  const status = $("optionChainSpotStatus");
+  if (!status || !status.classList.contains("is-live")) return;
+  const age = Date.now() - lastWsTickAt;
+  if (!lastWsTickAt || age > 60000) {
+    status.textContent = "STALE • LIVE PRICE HIDDEN";
+    status.className = "option-chain-spot-status is-waiting";
+    const spot = $("optionChainSpot");
+    if (spot) spot.textContent = "--";
+  }
+}
+window.setInterval(updateOptionChainSpotFreshness, 5000);
+
+function connectUpstoxWebSocket() {
   if (!isLiveMode) return;
   const selectedIndex = indexName;
   const instrumentKey = liveIndexInstrumentKey;
