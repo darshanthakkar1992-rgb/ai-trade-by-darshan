@@ -345,7 +345,7 @@
       candleCount: result.count, lastCandleAt: result.lastCandleAt,
       excludedSessionCandles: result.excludedSessionCandles || 0,
       candles: result.candles || [], reason: result.reason || null, instrumentKey: payload.instrumentKey,
-      receivedAt: payload.receivedAt, reason: null
+      receivedAt: payload.receivedAt
     };
   }
 
