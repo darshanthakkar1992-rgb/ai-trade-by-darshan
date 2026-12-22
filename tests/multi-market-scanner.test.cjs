@@ -316,6 +316,20 @@ test("completed option, futures and breadth validations remain visible during se
   assert.equal(rows[2].futuresStatus, "FUTURES DATA STALE");
   assert.equal(rows[2].breadthStatus, "BREADTH NOT READY • WEIGHT_SOURCE_STALE_OR_INVALID");
   assert.ok(rows.every(row => row.signalStatus === "WAIT • SCANNER COMPLETING TIMEFRAME FEEDS"));
+
+  const unweightedBseRow = {
+    index: "SENSEX", interval: 5,
+    optionStatus: "CHECKING", futuresStatus: "CHECKING", breadthStatus: "CHECKING"
+  };
+  scanner.applyValidationToProgressRows([unweightedBseRow], new Map(), new Map(), new Map([
+    ["SENSEX", {
+      valid: true, mode: "UNWEIGHTED_ADVANCE_DECLINE",
+      exchange: "BSE", status: "BULLISH ADVANCE/DECLINE BREADTH"
+    }]
+  ]));
+  assert.match(unweightedBseRow.breadthStatus, /UNWEIGHTED/);
+  assert.match(unweightedBseRow.breadthStatus, /BSE OFFICIAL WEIGHTS NOT CONFIGURED/);
+  assert.match(unweightedBseRow.breadthStatus, /NOT SIGNAL CONFIRMATION/);
 });
 
 test("breadth request failure is isolated and fails closed", async () => {
