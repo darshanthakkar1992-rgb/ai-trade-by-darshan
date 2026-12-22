@@ -81,6 +81,7 @@ let optionChainTimer = null;
 let optionChainInFlight = false;
 let optionChainRefreshPending = false;
 let optionChainSnapshot = null;
+let optionChainDisplaySnapshot = null;
 let optionChainLiveSides = new Map();
 let optionChainLiveCells = new Map();
 let optionChainSelectedExpiry = "";
@@ -2094,6 +2095,7 @@ function switchToDemo() {
   marketOverviewPreviousClose = null;
   marketOverviewPendingIndex = null;
   optionChainSnapshot = null;
+  optionChainDisplaySnapshot = null;
   optionChainLiveSides.clear();
   optionChainLiveCells.clear();
   optionChainSelectedExpiry = "";
@@ -3593,18 +3595,13 @@ function isOptionChainPanelVisible() {
 
 function renderOptionChainSnapshotIfVisible() {
   if (!isOptionChainPanelVisible()) return false;
-  const snapshot = optionChainSnapshot;
+  const snapshot = optionChainDisplaySnapshot;
   if (!snapshot || snapshot.index !== indexName || !Array.isArray(snapshot.rows)) {
-    refreshOptionChain();
+    if (isLiveMode) refreshOptionChain();
     return false;
   }
-  const receivedAt = Date.parse(snapshot.receivedAt || "");
-  const age = Date.now() - receivedAt;
-  if (!Number.isFinite(receivedAt) || age < -30000 || age > 120000) {
-    refreshOptionChain();
-    return false;
-  }
-  renderOptionChainRows(snapshot.rows, snapshot.spot);
+  if (!Number.isFinite(Number(snapshot.spot)) || Number(snapshot.spot) <= 0) return false;
+  renderOptionChainRows(snapshot.rows, Number(snapshot.spot));
   return true;
 }
 
@@ -3689,26 +3686,22 @@ function updateOptionExpiryPicker(index, expiries, activeExpiry) {
 }
 
 async function refreshOptionChain() {
-  if (!isLiveMode || !isIndianMarketSession()) {
-    if (isLiveMode && !isIndianMarketSession()) {
-      optionChainLiveSides.clear();
-      optionChainLiveCells.clear();
-      const closed = hasFreshUpstoxMarketStatus() && upstoxMarketStatus.open === false;
-      $("optionChainStatus").textContent = closed
-        ? "MARKET CLOSED • LIVE CHAIN PAUSED"
-        : "UPSTOX STATUS UNKNOWN • LIVE CHAIN PAUSED";
-      renderOptionBuyerCandidate(null, closed ? "WAIT • MARKET CLOSED" : "WAIT • STATUS UNKNOWN",
-        "Live option-chain polling requires a fresh verified NORMAL_OPEN status from Upstox.");
-      const rows = $("optionChainRows");
-      if (rows) rows.replaceChildren();
-      if ($("optionChainSpot")) $("optionChainSpot").textContent = "--";
-      if ($("optionChainSpotStatus")) {
-        $("optionChainSpotStatus").textContent = "MARKET CLOSED • LIVE TICK PAUSED";
-        $("optionChainSpotStatus").className = "option-chain-spot-status is-waiting";
-      }
-      if ($("optionChainStrikeCount")) $("optionChainStrikeCount").textContent = "--";
+  if (!isLiveMode) return;
+  const marketOpenAtStart = isIndianMarketSession();
+  if (!marketOpenAtStart && optionChainDisplaySnapshot?.index === indexName) {
+    const lastFetch = Date.parse(optionChainDisplaySnapshot.receivedAt || "");
+    if (Number.isFinite(lastFetch) && Date.now() - lastFetch < 5 * 60 * 1000) {
+      if (isOptionChainPanelVisible()) renderOptionChainRows(optionChainDisplaySnapshot.rows, optionChainDisplaySnapshot.spot);
+      return;
     }
-    return;
+  }
+  if (!marketOpenAtStart) {
+    const closed = hasFreshUpstoxMarketStatus() && upstoxMarketStatus.open === false;
+    $("optionChainStatus").textContent = closed
+      ? "LOADING LAST AVAILABLE UPSTOX SNAPSHOT • NOT LIVE"
+      : "MARKET STATUS UNKNOWN • CHECKING LAST SNAPSHOT";
+    renderOptionBuyerCandidate(null, closed ? "WAIT • MARKET CLOSED" : "WAIT • STATUS UNKNOWN",
+      "Showing the last available read-only option-chain snapshot; no live prices or signals are generated while the market is closed.");
   }
   if (optionChainInFlight) {
     optionChainRefreshPending = true;
@@ -3823,14 +3816,6 @@ async function refreshOptionChain() {
     if (!isLiveMode || indexName !== selectedIndex ||
         (optionChainSelectedExpiry && optionChainSelectedExpiry !== requestedExpiry &&
          optionChainSelectedExpiry !== primaryExpiry)) return;
-    if (!isIndianMarketSession()) {
-      const closed = hasFreshUpstoxMarketStatus() && upstoxMarketStatus.open === false;
-      $("optionChainStatus").textContent = closed
-        ? "MARKET CLOSED • LIVE CHAIN PAUSED" : "UPSTOX STATUS UNKNOWN • LIVE CHAIN PAUSED";
-      renderOptionBuyerCandidate(null, closed ? "WAIT • MARKET CLOSED" : "WAIT • STATUS UNKNOWN",
-        "An option-chain request completed without a verified open session; its response is not treated as a live snapshot.");
-      return;
-    }
 
     const rows = primary.rows;
     const spot = primary.spot;
@@ -3852,11 +3837,48 @@ async function refreshOptionChain() {
     const comparedExpiries = available.map(item => item.expiry);
     const expiryCoverageReady = comparedExpiries.length >= 2;
 
-    optionChainSnapshot = {
+    const nextSnapshot = {
       index: selectedIndex, pcr, callDelta: nearCallDelta, putDelta: nearPutDelta, spot,
       receivedAt: primary.payload.receivedAt, expiry: primaryExpiry, rows, contractRows,
-      comparedExpiries, expiryCoverageReady
+      comparedExpiries, expiryCoverageReady, availableExpiries: expiryOptions
     };
+    optionChainDisplaySnapshot = nextSnapshot;
+    try {
+      localStorage.setItem("ai-trade-by-darshan-option-chain-v1:" + selectedIndex,
+        JSON.stringify({ savedAt: Date.now(), snapshot: nextSnapshot }));
+    } catch (_) {}
+
+    if (!isIndianMarketSession()) {
+      optionChainSnapshot = null;
+      optionChainLiveSides.clear();
+      optionChainLiveCells.clear();
+      const closed = hasFreshUpstoxMarketStatus() && upstoxMarketStatus.open === false;
+      $("optionChainStatus").textContent = closed
+        ? "MARKET CLOSED • LAST UPSTOX SNAPSHOT • NOT LIVE"
+        : "MARKET STATUS UNKNOWN • LAST UPSTOX SNAPSHOT • NOT LIVE";
+      $("optionChainPcr").textContent = Number.isFinite(pcr) ? pcr.toFixed(2) : "--";
+      $("optionChainCallOi").textContent = callOi.toLocaleString("en-IN");
+      $("optionChainPutOi").textContent = putOi.toLocaleString("en-IN");
+      const maxCallClosed = [...rows].sort((a, b) => b.call.oi - a.call.oi)[0];
+      const maxPutClosed = [...rows].sort((a, b) => b.put.oi - a.put.oi)[0];
+      $("optionChainResistance").textContent = maxCallClosed ? String(maxCallClosed.strikePrice) : "--";
+      $("optionChainSupport").textContent = maxPutClosed ? String(maxPutClosed.strikePrice) : "--";
+      if ($("optionChainSpot")) $("optionChainSpot").textContent = optionChainNumber(spot, 2);
+      if ($("optionChainSpotStatus")) {
+        $("optionChainSpotStatus").textContent = "LAST UPSTOX SNAPSHOT • NOT A LIVE TICK";
+        $("optionChainSpotStatus").className = "option-chain-spot-status is-waiting";
+      }
+      if ($("optionChainStrikeCount")) $("optionChainStrikeCount").textContent = String(rows.length);
+      $("optionChainUpdated").textContent = "Fetched " + new Date(primary.payload.receivedAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
+      if (isOptionChainPanelVisible()) renderOptionChainRows(rows, spot);
+      const optionHeadingClosed = $("optionChainPanel")?.querySelector("h2");
+      if (optionHeadingClosed) optionHeadingClosed.textContent = selectedIndex + " OPTION CHAIN • " + primaryExpiry;
+      renderOptionBuyerCandidate(null, "WAIT • MARKET CLOSED",
+        "Snapshot is for display only. Live signal validation resumes only after a verified market-open status.");
+      return;
+    }
+
+    optionChainSnapshot = nextSnapshot;
     optionChainLiveSides = new Map();
     for (const contract of contractRows) {
       if (contract.call?.instrumentKey) optionChainLiveSides.set(contract.call.instrumentKey, contract.call);
@@ -3903,14 +3925,72 @@ async function refreshOptionChain() {
   } catch (error) {
     if (!isLiveMode || indexName !== selectedIndex) return;
     if (!isIndianMarketSession()) {
-      const closed = hasFreshUpstoxMarketStatus() && upstoxMarketStatus.open === false;
-      $("optionChainStatus").textContent = closed
-        ? "MARKET CLOSED • LIVE CHAIN PAUSED" : "UPSTOX STATUS UNKNOWN • LIVE CHAIN PAUSED";
-      renderOptionBuyerCandidate(null, closed ? "WAIT • MARKET CLOSED" : "WAIT • STATUS UNKNOWN",
-        "No live option-chain status is shown outside a verified Upstox session.");
+      const cacheKey = "ai-trade-by-darshan-option-chain-v1:" + selectedIndex;
+      let cached = null;
+      try {
+        const stored = JSON.parse(localStorage.getItem(cacheKey) || "null");
+        const savedAt = Number(stored?.savedAt);
+        const candidate = stored?.snapshot;
+        const today = new Intl.DateTimeFormat("en-CA", {
+          timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit"
+        }).format(new Date());
+        if (candidate?.index === selectedIndex &&
+            /^\d{4}-\d{2}-\d{2}$/.test(String(candidate.expiry || "")) &&
+            candidate.expiry >= today &&
+            Number.isFinite(savedAt) && Date.now() - savedAt <= 7 * 86400000 &&
+            Array.isArray(candidate.rows) && candidate.rows.length >= 5 &&
+            Number.isFinite(Number(candidate.spot)) && Number(candidate.spot) > 0) {
+          cached = candidate;
+        }
+      } catch (_) {}
+      if (cached) {
+        optionChainDisplaySnapshot = cached;
+        optionChainSnapshot = null;
+        optionChainLiveSides.clear();
+        optionChainLiveCells.clear();
+        const cachedRows = cached.rows;
+        const cachedCallOi = cachedRows.reduce((sum, row) => sum + Number(row.call?.oi || 0), 0);
+        const cachedPutOi = cachedRows.reduce((sum, row) => sum + Number(row.put?.oi || 0), 0);
+        $("optionChainStatus").textContent = "CACHED LAST SNAPSHOT • NOT LIVE • " + cached.expiry;
+        $("optionChainPcr").textContent = cachedCallOi > 0 ? (cachedPutOi / cachedCallOi).toFixed(2) : "--";
+        $("optionChainCallOi").textContent = cachedCallOi.toLocaleString("en-IN");
+        $("optionChainPutOi").textContent = cachedPutOi.toLocaleString("en-IN");
+        const maxCallCached = [...cachedRows].sort((a, b) => Number(b.call?.oi || 0) - Number(a.call?.oi || 0))[0];
+        const maxPutCached = [...cachedRows].sort((a, b) => Number(b.put?.oi || 0) - Number(a.put?.oi || 0))[0];
+        $("optionChainResistance").textContent = maxCallCached ? String(maxCallCached.strikePrice) : "--";
+        $("optionChainSupport").textContent = maxPutCached ? String(maxPutCached.strikePrice) : "--";
+        if ($("optionChainSpot")) $("optionChainSpot").textContent = optionChainNumber(cached.spot, 2);
+        if ($("optionChainSpotStatus")) {
+          $("optionChainSpotStatus").textContent = "CACHED SNAPSHOT • NOT A LIVE TICK";
+          $("optionChainSpotStatus").className = "option-chain-spot-status is-waiting";
+        }
+        if ($("optionChainStrikeCount")) $("optionChainStrikeCount").textContent = String(cachedRows.length);
+        $("optionChainUpdated").textContent = "Captured " + new Date(cached.receivedAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
+        updateOptionExpiryPicker(selectedIndex, cached.availableExpiries || [cached.expiry], cached.expiry);
+        if (isOptionChainPanelVisible()) renderOptionChainRows(cachedRows, cached.spot);
+        renderOptionBuyerCandidate(null, "WAIT • MARKET CLOSED",
+          "Showing a previously captured snapshot. It is not live and is not used for signal validation.");
+      } else {
+        const closed = hasFreshUpstoxMarketStatus() && upstoxMarketStatus.open === false;
+        $("optionChainStatus").textContent = closed
+          ? "MARKET CLOSED • NO SAVED OPTION SNAPSHOT"
+          : "MARKET STATUS UNKNOWN • OPTION SNAPSHOT UNAVAILABLE";
+        const body = $("optionChainRows");
+        if (body) {
+          body.replaceChildren();
+          const row = document.createElement("tr");
+          const cell = document.createElement("td");
+          cell.colSpan = 23;
+          cell.className = "option-chain-empty";
+          cell.textContent = "NO VERIFIED UPSTOX OPTION-CHAIN SNAPSHOT IS AVAILABLE FOR " + selectedIndex;
+          row.appendChild(cell);
+          body.appendChild(row);
+        }
+      }
       return;
     }
     optionChainSnapshot = null;
+    optionChainDisplaySnapshot = null;
     optionChainLiveSides.clear();
     optionChainLiveCells.clear();
     const optionError = String(error?.message || error).replace(/[^A-Z0-9 _.-]/gi, " ").slice(0, 54);
