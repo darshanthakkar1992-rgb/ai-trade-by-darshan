@@ -139,3 +139,14 @@ test("Option Chain strike prices have explicit readable text colours in both the
   assert.match(styles, /option-atm-row td\.option-strike-cell>strong\{color:#fff2ad!important\}/);
   assert.match(styles, /body\.ui-light \.option-chain-table tbody tr\.option-atm-row td\.option-strike-cell>strong\{color:#332800!important\}/);
 });
+
+
+test("Option Chain LTP uses green/red change direction instead of fixed white", () => {
+  assert.match(script, /\[optionChainPrice\(call\.ltp\), "option-ltp-cell " \+ callChangeClass\]/);
+  assert.match(script, /\[optionChainPrice\(put\.ltp\), "option-ltp-cell " \+ putChangeClass\]/);
+  assert.match(styles, /\.option-chain-table \.option-ltp-cell\.option-positive\{color:#37dfa0/);
+  assert.match(styles, /\.option-chain-table \.option-ltp-cell\.option-negative\{color:#ff7c8d/);
+  assert.match(styles, /body\.ui-light \.option-chain-table \.option-ltp-cell:not\(\.option-positive\):not\(\.option-negative\)\{color:#20334c!important\}/);
+  assert.match(styles, /body\.ui-light \.option-chain-table \.option-ltp-cell\.option-positive\{color:#08733e!important\}/);
+  assert.match(styles, /body\.ui-light \.option-chain-table \.option-ltp-cell\.option-negative\{color:#bf263d!important\}/);
+});
