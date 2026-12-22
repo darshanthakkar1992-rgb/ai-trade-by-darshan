@@ -6,6 +6,7 @@
   if (!app || !header || document.getElementById("appMainNavigation")) return;
 
   const INDEXES = ["NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "SENSEX", "BANKEX"];
+  const INDEX_EXCHANGES = { NIFTY: "NSE", BANKNIFTY: "NSE", FINNIFTY: "NSE", MIDCPNIFTY: "NSE", SENSEX: "BSE", BANKEX: "BSE" };
   const COVERAGE = {
     NIFTY: "coverageNiftyPrice",
     BANKNIFTY: "coverageBankniftyPrice",
@@ -531,18 +532,15 @@
       ["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(String(fiveMinute.status || "")) &&
       scannerRowIsFresh(fiveMinute, now);
     const verifiedCandles = Array.isArray(fiveMinute?.candles) ? fiveMinute.candles : [];
-    const orderedCandles = [...verifiedCandles]
-      .filter(bar => Number.isFinite(Date.parse(bar?.timestamp || "")) &&
-        Number.isFinite(Number(bar?.close)) && Number(bar.close) > 0)
-      .sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
-    const latestHistoricalClose = orderedCandles.length
-      ? Number(orderedCandles[orderedCandles.length - 1].close) : null;
     const livePrice = primaryBatchReady && scannerMode === "live" ? freshIndexQuote(index, now) : null;
-    const price = livePrice != null ? livePrice :
-      primaryBatchReady && scannerMode === "historical" && Number.isFinite(latestHistoricalClose)
-        ? latestHistoricalClose : null;
+    const officialClose = window.AITradeGetOfficialIndexClose?.(index) || null;
+    const officialClosePrice = Number(officialClose?.price);
+    const validOfficialClose = Number.isFinite(officialClosePrice) && officialClosePrice > 0;
+    const price = livePrice != null ? livePrice : validOfficialClose ? officialClosePrice : null;
     const priceLabel = livePrice != null ? "LIVE PRICE" :
-      price != null ? "LAST CLOSE" : primaryBatchReady ? "PRICE" : "LOADING";
+      validOfficialClose ? "OFFICIAL CLOSE" :
+      scannerMode === "historical" ? "CLOSE UNAVAILABLE" :
+      primaryBatchReady ? "PRICE" : "LOADING";
     // Historical context can populate the daily change independently of the
     // stricter fresh-candle trend and signal checks.
     const candles = primaryBatchReady && (freshFiveMinute || scannerMode === "historical")
