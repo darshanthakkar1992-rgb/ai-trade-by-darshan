@@ -517,10 +517,16 @@
     }
   }
 
-  function getIndexData(index, allRows, scannerMode, now) {
+  function hasCompletePrimaryOverview(rows) {
+    return INDEXES.every(index => rows.some(row =>
+      row?.index === index && Number(row.interval) === 5 && row.overviewBatchReady === true
+    ));
+  }
+
+  function getIndexData(index, allRows, scannerMode, now, primaryBatchReady) {
     const rows = allRows.filter(row => row?.index === index);
     const fiveMinute = rows.find(row => Number(row.interval) === 5) || null;
-    const freshFiveMinute = !!fiveMinute &&
+    const freshFiveMinute = primaryBatchReady && scannerMode === "live" && !!fiveMinute &&
       ["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(String(fiveMinute.status || "")) &&
       scannerRowIsFresh(fiveMinute, now);
     const verifiedCandles = Array.isArray(fiveMinute?.candles) ? fiveMinute.candles : [];
@@ -530,14 +536,20 @@
       .sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
     const latestHistoricalClose = orderedCandles.length
       ? Number(orderedCandles[orderedCandles.length - 1].close) : null;
-    const livePrice = scannerMode === "live" ? freshIndexQuote(index, now) : null;
+    const livePrice = primaryBatchReady && scannerMode === "live" ? freshIndexQuote(index, now) : null;
     const price = livePrice != null ? livePrice :
-      scannerMode === "historical" && Number.isFinite(latestHistoricalClose) ? latestHistoricalClose : null;
+      primaryBatchReady && scannerMode === "historical" && Number.isFinite(latestHistoricalClose)
+        ? latestHistoricalClose : null;
     const priceLabel = livePrice != null ? "LIVE PRICE" :
-      price != null ? "LAST CLOSE" : "PRICE";
-    const candles = freshFiveMinute || scannerMode === "historical" ? verifiedCandles : [];
-    const change = price != null && candles.length ? sessionChange(price, candles) : null;
-    const historicalBiasReady = scannerMode === "historical" && verifiedCandles.length >= 60 &&
+      price != null ? "LAST CLOSE" : primaryBatchReady ? "PRICE" : "LOADING";
+    // Historical context can populate the daily change independently of the
+    // stricter fresh-candle trend and signal checks.
+    const candles = primaryBatchReady && (freshFiveMinute || scannerMode === "historical")
+      ? verifiedCandles : [];
+    const change = price != null && verifiedCandles.length
+      ? sessionChange(price, verifiedCandles) : null;
+    const historicalBiasReady = primaryBatchReady && scannerMode === "historical" &&
+      verifiedCandles.length >= 60 &&
       ["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(String(fiveMinute?.status || ""));
     const rawTrend = freshFiveMinute || historicalBiasReady ? String(fiveMinute.status || "") : "";
     const trend = rawTrend.includes("BULLISH") ? "BULLISH" :
@@ -549,7 +561,8 @@
         .sort((a, b) => Number(a.interval) - Number(b.interval))[0]
       : null;
     const signal = liveCandidate?.signalStatus || "WAIT";
-    const state = scannerMode === "historical" ? "HISTORICAL" :
+    const state = !primaryBatchReady ? "LOADING" :
+      scannerMode === "historical" ? "HISTORICAL" :
       scannerMode === "live" && price != null && freshFiveMinute ? "LIVE SCAN" : "WAITING";
     return { index, price, priceLabel, change, trend, candles, signal, state, interval: liveCandidate?.interval || 5 };
   }
@@ -560,7 +573,8 @@
     const rows = getScannerRows();
     const scannerMode = window.MultiIndexScanner?.getMode?.() || "idle";
     const now = Date.now();
-    const cards = INDEXES.map(index => getIndexData(index, rows, scannerMode, now));
+    const primaryBatchReady = hasCompletePrimaryOverview(rows);
+    const cards = INDEXES.map(index => getIndexData(index, rows, scannerMode, now, primaryBatchReady));
 
     for (const item of cards) {
       let article = dashboardCardNodes.get(item.index);
@@ -641,6 +655,7 @@
     const host = byId("dashboardPreviousDayLevels");
     if (!host) return;
     const rows = getScannerRows();
+    if (!hasCompletePrimaryOverview(rows)) return;
     const signature = INDEXES.map(index => {
       const row = rows.find(item => item?.index === index && Number(item.interval) === 5);
       const candles = Array.isArray(row?.candles) ? row.candles : [];
