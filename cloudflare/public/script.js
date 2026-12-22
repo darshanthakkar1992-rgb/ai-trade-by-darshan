@@ -1734,6 +1734,7 @@ function renderChartOhlc(index) {
     '<span class="ohlc-open">O' + fmt(selected.open) + '</span>' +
     '<span class="ohlc-high">H' + fmt(selected.high) + '</span>' +
     '<span class="ohlc-low">L' + fmt(selected.low) + '</span>' +
+    '<span class="ohlc-close">C' + fmt(selected.close) + '</span>' +
     '<span class="ohlc-change">' + signed +
     (percent === null ? "" : " (" + (percent > 0 ? "+" : "") + percent.toFixed(2) + "%)") +
     '</span>';
