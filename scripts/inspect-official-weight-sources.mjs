@@ -546,6 +546,40 @@ async function inspectBseWeightEndpoints() {
             }];
           }))
         : null;
+      if (probe.label === "BSE legacy IndexWatch weight page") {
+        const html = data.toString("utf8");
+        const scriptUrls = unique([...html.matchAll(/<script\\b[^>]*src=["']([^"']+)["']/gi)].map(match => {
+          try { return new URL(match[1], response.url).href; } catch { return null; }
+        })).filter(url => /bseindia\\.com/i.test(url));
+        console.log("BSE LEGACY PAGE SCRIPT SOURCES:", JSON.stringify(scriptUrls));
+        for (const scriptUrl of scriptUrls.slice(0, 20)) {
+          try {
+            const scriptResponse = await fetchWithRetry(scriptUrl, {
+              headers: {
+                "User-Agent": "Mozilla/5.0 (compatible; AITradeByDarshan/1.0)",
+                "Accept": "application/javascript,text/javascript,*/*",
+                "Referer": response.url
+              }
+            }, 30000);
+            const scriptText = await scriptResponse.text();
+            const fragments = [];
+            const regex = /IndexWatch|IndicesWatch|IndexWeight|Weightage|index.?shares|free.?float|\\/api\\/[A-Za-z0-9_/?=&.-]+/ig;
+            for (const match of scriptText.matchAll(regex)) {
+              fragments.push(scriptText.slice(Math.max(0, match.index - 220),
+                Math.min(scriptText.length, match.index + 520)).replace(/\\s+/g, " "));
+              if (fragments.length >= 16) break;
+            }
+            if (fragments.length) {
+              console.log("BSE LEGACY WEIGHT PAGE SCRIPT MATCHES:", JSON.stringify({
+                scriptUrl, status: scriptResponse.status, bytes: scriptText.length, fragments
+              }));
+            }
+          } catch (error) {
+            console.log("BSE LEGACY SCRIPT ERROR:", scriptUrl,
+              String(error?.message || error).slice(0, 180));
+          }
+        }
+      }
       console.log("BSE WEIGHT SOURCE PROBE:", JSON.stringify({
         label: probe.label,
         requestedUrl: probe.url,
