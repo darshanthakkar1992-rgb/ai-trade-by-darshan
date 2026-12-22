@@ -2281,6 +2281,7 @@ window.AITradeGetExchangeMarketStatus = exchange => {
 };
 
 window.AITradeGetOfficialIndexClose = index => {
+  if (!isLiveMode) return null;
   const key = String(index || "").toUpperCase();
   const exchange = ["SENSEX", "BANKEX"].includes(key) ? "BSE" : "NSE";
   const snapshot = officialIndexCloseSnapshot;
