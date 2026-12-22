@@ -752,7 +752,7 @@ test("dashboard close prices require fresh official Upstox daily OHLC and confir
   assert.match(script, /function refreshOfficialIndexCloses\(force = false\)/);
   assert.match(script, /\/api\/index-official-closes/);
   assert.match(script, /window\.AITradeGetOfficialIndexClose = index =>/);
-  assert.match(script, /market\?\.status !== "NORMAL_CLOSE"/);
+  assert.match(script, /!\["NORMAL_CLOSE", "CLOSING_END"\]\.includes\(market\?\.status\)/);
   assert.match(script, /age > 120000/);
   assert.match(script, /refreshOfficialIndexCloses\(\);/);
 });

@@ -606,7 +606,7 @@
     const validOfficialClose = Number.isFinite(officialClosePrice) && officialClosePrice > 0;
     const exchangeStatus = window.AITradeGetIndexExchangeMarketStatus?.(index) || null;
     const marketConfirmedClosed = exchangeStatus?.open === false &&
-      exchangeStatus?.status === "NORMAL_CLOSE";
+      ["NORMAL_CLOSE", "CLOSING_END"].includes(exchangeStatus?.status);
     const price = livePrice != null ? livePrice : validOfficialClose ? officialClosePrice : null;
     const priceLabel = livePrice != null ? "LIVE PRICE" :
       validOfficialClose ? "OFFICIAL CLOSE" :
@@ -645,6 +645,34 @@
     const now = Date.now();
     const primaryBatchReady = hasCompletePrimaryOverview(rows);
     const cards = INDEXES.map(index => getIndexData(index, rows, scannerMode, now, primaryBatchReady));
+
+    let closeStatus = byId("dashboardOfficialCloseStatus");
+    if (!closeStatus) {
+      closeStatus = document.createElement("div");
+      closeStatus.id = "dashboardOfficialCloseStatus";
+      closeStatus.setAttribute("role", "status");
+      closeStatus.setAttribute("aria-live", "polite");
+      closeStatus.style.cssText = "margin:8px 0 12px;padding:9px 11px;border:1px solid #294563;border-radius:8px;background:#0b1e33;color:#a9c0da;font-size:11px;line-height:1.45;overflow-wrap:anywhere";
+      host.insertAdjacentElement("afterend", closeStatus);
+    }
+    const closeDiagnostics = window.AITradeGetOfficialIndexCloseDiagnostics?.() || null;
+    if (!closeDiagnostics || (!closeDiagnostics.source && closeDiagnostics.loading)) {
+      closeStatus.textContent = "OFFICIAL CLOSE FEED • FETCHING";
+      closeStatus.title = "Fetching official daily close data for all six indexes.";
+    } else if (closeDiagnostics.error) {
+      closeStatus.textContent = "OFFICIAL CLOSE FEED • API ERROR • " + closeDiagnostics.error;
+      closeStatus.title = closeDiagnostics.error;
+    } else {
+      const nseStatus = closeDiagnostics.marketStatuses?.NSE?.status || "UNKNOWN";
+      const bseStatus = closeDiagnostics.marketStatuses?.BSE?.status || "UNKNOWN";
+      const missingText = closeDiagnostics.missing?.length
+        ? " • MISSING: " + closeDiagnostics.missing.map(row => row.index + " (" + row.reason + ")").join("; ")
+        : "";
+      closeStatus.textContent = "OFFICIAL CLOSE FEED • " +
+        closeDiagnostics.matchedCloses + "/" + closeDiagnostics.expectedCloses +
+        " • NSE " + nseStatus + " • BSE " + bseStatus + missingText;
+      closeStatus.title = missingText || "All available official daily closes and exchange market statuses.";
+    }
 
     for (const item of cards) {
       let article = dashboardCardNodes.get(item.index);

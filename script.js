@@ -69,6 +69,7 @@ let upstoxMarketCheckedAt = 0;
 let officialIndexCloseSnapshot = null;
 let officialIndexCloseRefreshAt = 0;
 let officialIndexCloseInFlight = false;
+let officialIndexCloseLastError = null;
 let officialIndexCloseTimer = null;
 let upstoxMarketStatusTimer = null;
 let lastWsTickAt = 0;
@@ -2289,6 +2290,36 @@ window.AITradeGetExchangeMarketStatus = exchange => {
   return { exchange: normalized, open: upstoxMarketStatus.open, receivedAt: upstoxMarketCheckedAt };
 };
 
+
+window.AITradeGetOfficialIndexCloseDiagnostics = () => {
+  const snapshot = officialIndexCloseSnapshot;
+  const receivedAt = Date.parse(snapshot?.receivedAt || "");
+  const indexes = ["NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "SENSEX", "BANKEX"];
+  const missing = indexes.filter(index => {
+    const row = snapshot?.indices?.[index];
+    return !(Number.isFinite(Number(row?.officialClose)) && Number(row.officialClose) > 0 &&
+      /^\d{4}-\d{2}-\d{2}$/.test(String(row?.sessionDate || "")));
+  }).map(index => ({
+    index,
+    reason: String(snapshot?.indices?.[index]?.fallbackError ||
+      snapshot?.indices?.[index]?.source || "NO_CLOSE_RETURNED").slice(0, 100)
+  }));
+  const exchangeStatus = exchange => {
+    const row = snapshot?.marketStatuses?.[exchange];
+    return row ? { open: row.open, status: row.status } : { open: null, status: "UNKNOWN" };
+  };
+  return {
+    loading: officialIndexCloseInFlight,
+    error: officialIndexCloseLastError,
+    source: snapshot?.source || null,
+    receivedAt: Number.isFinite(receivedAt) ? receivedAt : null,
+    matchedCloses: Number(snapshot?.matchedCloses) || 0,
+    expectedCloses: Number(snapshot?.expectedCloses) || 6,
+    marketStatuses: { NSE: exchangeStatus("NSE"), BSE: exchangeStatus("BSE") },
+    missing
+  };
+};
+
 window.AITradeGetIndexExchangeMarketStatus = index => {
   const key = String(index || "").toUpperCase();
   const exchange = ["SENSEX", "BANKEX"].includes(key) ? "BSE" : "NSE";
@@ -2311,7 +2342,7 @@ window.AITradeGetOfficialIndexClose = index => {
   const row = snapshot?.indices?.[key];
   const price = Number(row?.officialClose);
   if (!snapshot || !Number.isFinite(receivedAt) || age < -30000 || age > 120000 ||
-      market?.exchange !== exchange || market?.open !== false || market?.status !== "NORMAL_CLOSE" ||
+      market?.exchange !== exchange || market?.open !== false || !["NORMAL_CLOSE", "CLOSING_END"].includes(market?.status) ||
       !Number.isFinite(price) || price <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(String(row?.sessionDate || ""))) {
     return null;
   }
@@ -2379,7 +2410,9 @@ async function refreshOfficialIndexCloses(force = false) {
       throw new Error(payload?.error || "OFFICIAL_INDEX_CLOSES_UNAVAILABLE");
     }
     officialIndexCloseSnapshot = payload;
-  } catch (_) {
+    officialIndexCloseLastError = null;
+  } catch (error) {
+    officialIndexCloseLastError = String(error?.message || error).slice(0, 180);
     // A failed or stale close lookup must never fall back to a 5-minute candle close.
   } finally {
     officialIndexCloseInFlight = false;
