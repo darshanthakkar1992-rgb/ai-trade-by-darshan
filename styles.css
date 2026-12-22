@@ -1102,7 +1102,7 @@ body.ui-dark .paper-wallet-grid .wallet-total-pnl strong{color:#80c5ff}
 }
 .option-chain-table-wrap{
   width:100%;max-height:650px;overflow:auto;border:1px solid #294563;
-  border-radius:10px;background:#07182b;overscroll-behavior:contain
+  border-radius:10px;background:#07182b;overscroll-behavior:auto
 }
 .option-chain-table{
   width:max-content;min-width:2380px;border-collapse:separate;border-spacing:0;
