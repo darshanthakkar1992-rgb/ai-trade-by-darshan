@@ -347,6 +347,15 @@
     };
   }
 
+  function isElementVisible(node) {
+    if (!node) return false;
+    for (let current = node; current; current = current.parentElement) {
+      if (current.hidden) return false;
+      if (String(current.tagName || "").toUpperCase() === "DETAILS" && !current.open) return false;
+    }
+    return true;
+  }
+
   function renderWallet() {
     const wallet = getWalletSnapshot();
     const fields = {
@@ -358,38 +367,49 @@
     };
     for (const [id, value] of Object.entries(fields)) {
       const node = root.document?.getElementById(id);
-      if (node) node.textContent = value == null ? "--" :
+      if (node && isElementVisible(node)) node.textContent = value == null ? "--" :
         (value < 0 ? "-₹" : "₹") + money(Math.abs(value));
     }
     const unrealized = root.document?.getElementById("paperWalletUnrealized");
-    if (unrealized) unrealized.textContent = wallet.unrealizedPnl == null ? "--" :
+    if (unrealized && isElementVisible(unrealized)) unrealized.textContent = wallet.unrealizedPnl == null ? "--" :
       (wallet.unrealizedPnl > 0 ? "+₹" : wallet.unrealizedPnl < 0 ? "-₹" : "₹") +
       money(Math.abs(wallet.unrealizedPnl));
   }
 
   function render() {
     if (!root.document) return;
-    renderWallet();
+    const walletFields = [
+      "paperWalletInitial", "paperWalletAvailable", "paperWalletInvested",
+      "paperWalletRealized", "paperWalletCurrent", "paperWalletUnrealized"
+    ].map(id => root.document.getElementById(id));
+    if (walletFields.some(isElementVisible)) renderWallet();
+
     const openBody = root.document.getElementById("multiIndexPaperOpenRows");
     const historyBody = root.document.getElementById("multiIndexPaperHistoryRows");
+    const openVisible = isElementVisible(openBody);
+    const historyVisible = isElementVisible(historyBody);
+    // Progress callbacks can arrive throughout a 60-feed scan. Avoid rebuilding
+    // hidden orders tables; activateView() calls render() when the user opens them.
+    if (!openVisible && !historyVisible) return;
+
     const statusNode = root.document.getElementById("multiIndexPaperStatus");
     const openNode = root.document.getElementById("multiIndexPaperOpenCount");
     const closedNode = root.document.getElementById("multiIndexPaperClosedCount");
     const winNode = root.document.getElementById("multiIndexPaperWinRate");
     const pnlNode = root.document.getElementById("multiIndexPaperNetPnl");
     const positions = Object.values(state.positions);
-    if (statusNode) statusNode.textContent = lastStatus;
-    if (openNode) openNode.textContent = String(positions.length);
-    if (closedNode) closedNode.textContent = String(state.history.length);
+    if (statusNode && isElementVisible(statusNode)) statusNode.textContent = lastStatus;
+    if (openNode && isElementVisible(openNode)) openNode.textContent = String(positions.length);
+    if (closedNode && isElementVisible(closedNode)) closedNode.textContent = String(state.history.length);
     const wins = state.history.filter(item => Number(item.points) > 0).length;
-    if (winNode) winNode.textContent = state.history.length
+    if (winNode && isElementVisible(winNode)) winNode.textContent = state.history.length
       ? (wins / state.history.length * 100).toFixed(1) + "%" : "--";
     const totalPnl = state.history.reduce((sum, item) =>
       sum + (Number.isFinite(Number(item.grossPnl)) ? Number(item.grossPnl) : 0), 0);
-    if (pnlNode) pnlNode.textContent = state.history.length
+    if (pnlNode && isElementVisible(pnlNode)) pnlNode.textContent = state.history.length
       ? (totalPnl > 0 ? "+" : "") + money(totalPnl) : "--";
 
-    if (openBody) {
+    if (openBody && openVisible) {
       openBody.replaceChildren();
       if (!positions.length) emptyRow(openBody, 8, "No active six-index paper positions.");
       for (const item of positions.sort((a, b) => INDEXES.indexOf(a.index) - INDEXES.indexOf(b.index))) {
@@ -405,7 +425,7 @@
         openBody.appendChild(row);
       }
     }
-    if (historyBody) {
+    if (historyBody && historyVisible) {
       historyBody.replaceChildren();
       if (!state.history.length) emptyRow(historyBody, 6, "No completed multi-index paper trades yet.");
       for (const item of [...state.history].reverse().slice(0, 20)) {
@@ -729,6 +749,7 @@
 
   const api = Object.freeze({
     start, stop, onScanProgress, refreshQuotes, render, importLegacy,
+    isElementVisible,
     isEnabled: () => started,
     getPosition: index => state.positions[index] ? { ...state.positions[index] } : null,
     getPositions: () => Object.values(state.positions).map(item => ({ ...item })),
