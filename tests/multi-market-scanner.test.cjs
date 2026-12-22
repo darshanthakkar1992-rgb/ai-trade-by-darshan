@@ -575,6 +575,16 @@ test("selected-index Futures panel title follows the selected chart index and id
   assert.match(body, /payload\?\.index !== selectedIndex/);
 });
 
+
+test("scanner preserves the actual candle-analysis failure reason", () => {
+  const start = scannerSource.indexOf("async function fetchOne(index, interval, options = {})");
+  const end = scannerSource.indexOf("function evaluateFutureVwap", start);
+  assert.ok(start >= 0 && end > start);
+  const body = scannerSource.slice(start, end);
+  assert.match(body, /reason: result\.reason \|\| null/);
+  assert.doesNotMatch(body, /reason: result\.reason \|\| null,[\\s\\S]*reason: null/);
+});
+
 test("scanner uses the same official index-option-chain endpoint for NIFTY and all other indices", () => {
   const start = scannerSource.indexOf("async function fetchOptionExpiry(index, expiry, expectedSpot)");
   const end = scannerSource.indexOf("async function fetchOptionStatus(index, expectedSpot)", start);
