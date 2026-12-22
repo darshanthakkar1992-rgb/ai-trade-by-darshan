@@ -223,3 +223,18 @@ test("Option Chain underlying spot is marked live only from a validated WebSocke
   assert.match(script, /optionSpotTickFresh = lastWsTickAt > 0/);
   assert.match(script, /CHAIN SNAPSHOT • NOT A LIVE TICK/);
 });
+
+
+test("Live Signals displays fresh scanner candidates independently of paper-position creation", () => {
+  assert.match(layout, /isFreshSignalCandidate\?\.\(row, now\)/);
+  assert.match(layout, /const candidateRows = scannerRows/);
+  assert.match(layout, /\["CHAIN LTP", formatPremium\(contract\.ltp\)\]/);
+  for (const label of ["SPOT ENTRY", "SPOT TARGET", "SPOT SL"]) {
+    assert.ok(layout.includes(label), "live signal card must label " + label + " as underlying levels");
+  }
+  const liveStart = script.indexOf("function switchToLive()");
+  const liveEnd = script.indexOf("/* TIMEFRAME */", liveStart);
+  const liveBody = script.slice(liveStart, liveEnd);
+  assert.match(liveBody, /MultiIndexPaperTrading\?\.start\?\.\(\{ allowNewEntries: false \}\)/);
+  assert.doesNotMatch(liveBody, /MultiIndexPaperTrading\?\.start\?\.\(\)/);
+});
