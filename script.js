@@ -4546,8 +4546,8 @@ async function resumeLiveFeedsAfterTabReturn(source = "tab-return") {
 document.addEventListener("visibilitychange", () => {
   updateAlertControl();
   if (document.visibilityState === "visible") {
-    refreshOfficialIndexCloses(true);
     resumeLiveFeedsAfterTabReturn("visibilitychange");
+    refreshOfficialIndexCloses(true);
   }
 });
 
