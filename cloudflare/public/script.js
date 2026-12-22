@@ -4114,6 +4114,8 @@ $("optionExpirySelect")?.addEventListener("change", event => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(selected)) return;
   optionChainSelectedExpiry = selected;
   optionChainExpiryIndex = indexName;
+  // Re-center the newly rendered chain on the current spot ATM after expiry changes.
+  window.AITradeOptionChainAutoScrollPending = true;
   $("optionChainStatus").textContent = "LOADING • EXPIRY " + selected;
   const body = $("optionChainRows");
   if (body) {
