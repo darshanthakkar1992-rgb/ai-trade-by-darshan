@@ -713,3 +713,32 @@ test("WebSocket index ticks batch chart canvas redraws to one animation frame", 
   assert.match(body, /scheduleChartDraw\(\)/);
   assert.doesNotMatch(body, /\n\s*drawChart\(\);/);
 });
+
+
+test("protobuf decoder CDN is lazy-loaded only when the live WebSocket is about to connect", () => {
+  const html = fs.readFileSync("index.html", "utf8");
+  assert.doesNotMatch(html, /<script\s+defer\s+src="https:\/\/cdn\.jsdelivr\.net\/npm\/protobufjs/);
+  assert.match(script, /function ensureProtobufLibrary\(\)/);
+  assert.match(script, /script\.async = true/);
+  const start = script.indexOf("async function connectUpstoxWebSocket()");
+  const end = script.indexOf("async function refreshSelectedIndexOverviewCandles", start);
+  const body = script.slice(start, end);
+  assert.ok(body.indexOf("await ensureProtobufLibrary()") >= 0);
+  assert.ok(body.indexOf("await ensureProtobufLibrary()") < body.indexOf("new WebSocket(relayUrl.toString())"));
+});
+
+test("large option-chain table is rendered only when the dashboard index detail is visible", () => {
+  assert.match(script, /function isOptionChainPanelVisible\(\)/);
+  assert.match(script, /window\.AITradeDashboardLayoutReady !== true/);
+  assert.match(script, /function renderOptionChainSnapshotIfVisible\(\)/);
+  assert.match(script, /if \(isOptionChainPanelVisible\(\)\) renderOptionChainRows\(rows, spot\)/);
+  assert.match(script, /window\.AITradeRenderOptionChain = renderOptionChainSnapshotIfVisible/);
+});
+
+test("chart canvas does not paint during the Market Overview first render", () => {
+  const start = script.indexOf("function drawChart()");
+  const end = script.indexOf("function renderChartOhlc", start);
+  const body = script.slice(start, end);
+  assert.match(body, /const dashboardDetail = \$\("dashboardIndexDetail"\)/);
+  assert.match(body, /if \(!dashboardDetail \|\| dashboardDetail\.hidden\) return/);
+});

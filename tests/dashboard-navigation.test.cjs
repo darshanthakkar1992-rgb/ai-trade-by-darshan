@@ -164,3 +164,11 @@ test("dashboard periodic refresh updates only the active view and avoids idle se
   assert.doesNotMatch(body, /syncSettingsDialog\(\)/);
   assert.match(layout, /view === "orders" \|\| view === "paper"\) window\.MultiIndexPaperTrading\?\.render/);
 });
+
+
+test("Market Overview first paint defers the live decoder and detail-only option-chain table", () => {
+  assert.doesNotMatch(html, /<script\s+defer\s+src="https:\/\/cdn\.jsdelivr\.net\/npm\/protobufjs/);
+  assert.match(layout, /window\.AITradeDashboardLayoutReady = true/);
+  assert.match(layout, /window\.setTimeout\(\(\) => window\.AITradeRenderOptionChain\?\.\(\), 0\)/);
+  assert.match(script, /if \(!dashboardDetail \|\| dashboardDetail\.hidden\) return/);
+});
