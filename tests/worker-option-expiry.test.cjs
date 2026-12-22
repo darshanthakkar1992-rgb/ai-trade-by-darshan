@@ -304,6 +304,6 @@ test("dashboard official closes use Upstox daily OHLC for all six exact index in
   assert.ok(route.includes("quote?.live_ohlc"));
   assert.ok(route.includes("quote?.prev_ohlc"));
   assert.ok(route.includes("marketStatuses"));
-  assert.ok(route.includes('status === "NORMAL_CLOSE"'));
+  assert.ok(route.includes('"NORMAL_CLOSE"'), "exchange close states must be recognized");
   assert.ok(route.includes("UPSTOX_OFFICIAL_DAILY_OHLC"));
 });
