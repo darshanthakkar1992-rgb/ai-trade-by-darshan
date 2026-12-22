@@ -78,6 +78,8 @@ let optionChainTimer = null;
 let optionChainInFlight = false;
 let optionChainRefreshPending = false;
 let optionChainSnapshot = null;
+let optionChainLiveSides = new Map();
+let optionChainLiveCells = new Map();
 let optionChainSelectedExpiry = "";
 let optionChainExpiryIndex = "";
 let heavyweightTimer = null;
@@ -2074,6 +2076,8 @@ function switchToDemo() {
   marketOverviewPreviousClose = null;
   marketOverviewPendingIndex = null;
   optionChainSnapshot = null;
+  optionChainLiveSides.clear();
+  optionChainLiveCells.clear();
   optionChainSelectedExpiry = "";
   optionChainExpiryIndex = indexName;
   const expiryPicker = $("optionExpirySelect");
@@ -2531,6 +2535,7 @@ async function connectUpstoxWebSocket() {
       }, 5000);
       liveWsSubscribedKeys = new Set();
       subscribeAvailableIndexFeeds(socket);
+      subscribeOptionChainFeeds(socket);
     };
     socket.onmessage = async event => {
       try {
@@ -2565,6 +2570,16 @@ async function connectUpstoxWebSocket() {
           } else {
             setCoverageCard(index, ltp, "WEBSOCKET V3 • LIVE TICK");
           }
+        }
+        let optionTicksUpdated = 0;
+        for (const [instrumentKey, feed] of Object.entries(feeds)) {
+          if (!optionChainLiveSides.has(instrumentKey)) continue;
+          const ltpc = feed?.ltpc || feed?.fullFeed?.marketFF?.ltpc ||
+            feed?.fullFeed?.indexFF?.ltpc || feed?.firstLevelWithGreeks?.ltpc;
+          if (updateOptionChainLivePrice(instrumentKey, ltpc)) optionTicksUpdated++;
+        }
+        if (optionTicksUpdated && indexName === "NIFTY" && timeframeMinutes === 5) {
+          updateLiveAnalysis();
         }
         // Keep the selected chart responsive even if its chart instrument key
         // is not yet present in the six-index overview subscription map. Do not
@@ -2748,6 +2763,26 @@ function subscribeAvailableIndexFeeds(socket = liveWs) {
   };
   socket.send(new TextEncoder().encode(JSON.stringify(subscription)));
   for (const key of missing) liveWsSubscribedKeys.add(key);
+}
+
+function subscribeOptionChainFeeds(socket = liveWs) {
+  if (!socket || socket !== liveWs || socket.readyState !== WebSocket.OPEN) return;
+  const contracts = optionChainSnapshot?.contractRows || [];
+  const keys = [...new Set(contracts.flatMap(row => [
+    row.call?.instrumentKey, row.put?.instrumentKey
+  ]).filter(key => typeof key === "string" &&
+    /^(NSE|BSE)_FO\|[A-Za-z0-9 _.-]{2,100}$/.test(key)))];
+  const missing = keys.filter(key => !liveWsSubscribedKeys.has(key));
+  for (let offset = 0; offset < missing.length; offset += 250) {
+    const batch = missing.slice(offset, offset + 250);
+    const subscription = {
+      guid: "ai-trade-darshan-options-" + Date.now() + "-" + offset,
+      method: "sub",
+      data: { mode: "ltpc", instrumentKeys: batch }
+    };
+    socket.send(new TextEncoder().encode(JSON.stringify(subscription)));
+    for (const key of batch) liveWsSubscribedKeys.add(key);
+  }
 }
 
 function setCoverageCard(index, value, status) {
@@ -3260,11 +3295,53 @@ function appendOptionChainCell(row, value, className = "", title = "") {
   if (className) cell.className = className;
   if (title) cell.title = title;
   row.appendChild(cell);
+  return cell;
+}
+
+function registerOptionChainLiveCell(instrumentKey, field, cell) {
+  if (typeof instrumentKey !== "string" || !instrumentKey) return;
+  const entry = optionChainLiveCells.get(instrumentKey) || {};
+  entry[field] = cell;
+  optionChainLiveCells.set(instrumentKey, entry);
+}
+
+function updateOptionChainLivePrice(instrumentKey, ltpc) {
+  const side = optionChainLiveSides.get(instrumentKey);
+  if (!isLiveMode || optionChainSnapshot?.index !== indexName || !side) return false;
+  const ltp = Number(ltpc?.ltp);
+  if (!Number.isFinite(ltp) || ltp <= 0) return false;
+  const rawTimestamp = Number(ltpc?.ltt);
+  const tickTime = Number.isFinite(rawTimestamp) && rawTimestamp > 0
+    ? new Date(rawTimestamp) : new Date();
+  const tickAge = Date.now() - tickTime.getTime();
+  if (Number.isNaN(tickTime.getTime()) || tickAge > 30000 || tickAge < -30000) return false;
+
+  side.ltp = ltp;
+  const closePrice = Number(ltpc?.cp);
+  if (Number.isFinite(closePrice) && closePrice > 0) side.closePrice = closePrice;
+  const change = ltp - Number(side.closePrice);
+  const changeClass = Number.isFinite(change) && Number(side.closePrice) > 0
+    ? change > 0 ? "option-positive" : change < 0 ? "option-negative" : "" : "";
+  const cells = optionChainLiveCells.get(instrumentKey);
+  if (cells?.ltp) {
+    cells.ltp.textContent = optionChainPrice(ltp);
+    cells.ltp.classList.remove("option-positive", "option-negative");
+    if (changeClass) cells.ltp.classList.add(changeClass);
+  }
+  if (cells?.change) {
+    cells.change.textContent = optionChainChange(side);
+    cells.change.classList.remove("option-positive", "option-negative");
+    if (changeClass) cells.change.classList.add(changeClass);
+  }
+  const updated = $("optionChainUpdated");
+  if (updated) updated.textContent = tickTime.toLocaleTimeString();
+  return true;
 }
 
 function renderOptionChainRows(rows, spot) {
   const body = $("optionChainRows");
   if (!body) return;
+  optionChainLiveCells = new Map();
   const optionChainScrollBox = body.closest(".option-chain-table-wrap");
   const optionChainScrollLeft = optionChainScrollBox?.scrollLeft || 0;
   const optionChainRowsFragment = document.createDocumentFragment();
@@ -3322,7 +3399,12 @@ function renderOptionChainRows(rows, spot) {
       [optionChainPrice(call.askPrice), ""],
       [optionChainNumber(call.askQty), ""]
     ];
-    for (const [value, css] of callCells) appendOptionChainCell(tr, value, css);
+    for (let cellIndex = 0; cellIndex < callCells.length; cellIndex++) {
+      const [value, css] = callCells[cellIndex];
+      const cell = appendOptionChainCell(tr, value, css);
+      if (cellIndex === 4) registerOptionChainLiveCell(call.instrumentKey, "ltp", cell);
+      if (cellIndex === 5) registerOptionChainLiveCell(call.instrumentKey, "change", cell);
+    }
     appendOptionChainCell(tr, callGreeks.text, "option-greeks-cell", callGreeks.title);
 
     const strike = document.createElement("td");
@@ -3360,7 +3442,12 @@ function renderOptionChainRows(rows, spot) {
       [optionChainOiChange(put), putOiClass],
       [optionChainNumber(put.oi), ""]
     ];
-    for (const [value, css] of putCells) appendOptionChainCell(tr, value, css);
+    for (let cellIndex = 0; cellIndex < putCells.length; cellIndex++) {
+      const [value, css] = putCells[cellIndex];
+      const cell = appendOptionChainCell(tr, value, css);
+      if (cellIndex === 4) registerOptionChainLiveCell(put.instrumentKey, "change", cell);
+      if (cellIndex === 5) registerOptionChainLiveCell(put.instrumentKey, "ltp", cell);
+    }
     optionChainRowsFragment.appendChild(tr);
   }
   body.replaceChildren(optionChainRowsFragment);
@@ -3448,6 +3535,8 @@ function updateOptionExpiryPicker(index, expiries, activeExpiry) {
 async function refreshOptionChain() {
   if (!isLiveMode || !isIndianMarketSession()) {
     if (isLiveMode && !isIndianMarketSession()) {
+      optionChainLiveSides.clear();
+      optionChainLiveCells.clear();
       const closed = hasFreshUpstoxMarketStatus() && upstoxMarketStatus.open === false;
       $("optionChainStatus").textContent = closed
         ? "MARKET CLOSED • LIVE CHAIN PAUSED"
@@ -3608,6 +3697,12 @@ async function refreshOptionChain() {
       receivedAt: primary.payload.receivedAt, expiry: primaryExpiry, rows, contractRows,
       comparedExpiries, expiryCoverageReady
     };
+    optionChainLiveSides = new Map();
+    for (const contract of contractRows) {
+      if (contract.call?.instrumentKey) optionChainLiveSides.set(contract.call.instrumentKey, contract.call);
+      if (contract.put?.instrumentKey) optionChainLiveSides.set(contract.put.instrumentKey, contract.put);
+    }
+    subscribeOptionChainFeeds();
     $("optionChainStatus").textContent = expiryCoverageReady
       ? "LIVE • " + primaryExpiry + " • NEXT EXPIRY VERIFIED"
       : "LIVE • " + primaryExpiry + " • SINGLE EXPIRY";
@@ -3647,6 +3742,8 @@ async function refreshOptionChain() {
       return;
     }
     optionChainSnapshot = null;
+    optionChainLiveSides.clear();
+    optionChainLiveCells.clear();
     const optionError = String(error?.message || error).replace(/[^A-Z0-9 _.-]/gi, " ").slice(0, 54);
     $("optionChainStatus").textContent = "UNAVAILABLE • " + (optionError || "UPSTREAM DATA NOT READY");
     ["optionChainPcr", "optionChainCallOi", "optionChainPutOi", "optionChainResistance",
@@ -3889,6 +3986,8 @@ function changeIndex(value) {
     marketOverviewPreviousClose = null;
     marketOverviewPendingIndex = null;
     optionChainSnapshot = null;
+    optionChainLiveSides.clear();
+    optionChainLiveCells.clear();
     optionChainSelectedExpiry = "";
     optionChainExpiryIndex = indexName;
     const expiryPicker = $("optionExpirySelect");
