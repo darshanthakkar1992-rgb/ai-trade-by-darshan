@@ -56,3 +56,21 @@ test("all six dashboard instruments retain their exchange-specific official clos
     assert.ok(route.includes(index + ": { exchange:"), index + " official close mapping");
   }
 });
+
+test("final CLOSING_END exchange status permits official close display and exposes missing-feed diagnostics", () => {
+  const getterStart = script.indexOf("window.AITradeGetOfficialIndexClose =");
+  const getterEnd = script.indexOf("window.AITradeGetIndexPrice", getterStart);
+  const getter = script.slice(getterStart, getterEnd);
+  assert.ok(getter.includes('["NORMAL_CLOSE", "CLOSING_END"]'),
+    "the completed closing phase must count as a closed market for official close display");
+
+  const layout = fs.readFileSync("dashboard-layout.js", "utf8");
+  assert.ok(layout.includes('["NORMAL_CLOSE", "CLOSING_END"]'),
+    "dashboard closed-market label must agree with official close getter");
+  assert.ok(layout.includes("dashboardOfficialCloseStatus"),
+    "dashboard must show live official-close feed coverage diagnostics");
+  assert.ok(script.includes("AITradeGetOfficialIndexCloseDiagnostics"),
+    "script must expose sanitized close coverage and exchange status details");
+  assert.ok(script.includes("officialIndexCloseLastError"),
+    "failed close fetches must retain a visible diagnostic instead of being silently swallowed");
+});
