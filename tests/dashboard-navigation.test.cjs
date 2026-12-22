@@ -48,7 +48,8 @@ test("Market Overview and per-index chart detail are separate dashboard panels",
 
 test("each index opens its own chart detail page without selecting the Live Signals tab", () => {
   assert.match(layout, /function openIndexDetail\(index\)/);
-  assert.match(layout, /article\.addEventListener\("click", \(\) => openIndexDetail\(article\.dataset\.index\)\)/);
+  assert.match(layout, /article\.querySelector\("\.dashboard-index-row"\)\?\.addEventListener\("click"/);
+  assert.match(layout, /openIndexDetail\(article\.dataset\.index\)/);
   assert.match(layout, /activateView\("dashboard"\)/);
   assert.doesNotMatch(layout, /activateView\("signals"\);\s*byId\("dashboardChartMount"\)/);
 });
@@ -186,4 +187,33 @@ test("Market Overview publishes all six primary 5-minute feeds before the 60-fee
   assert.match(liveRefresh, /lastResults = progressRows;\s*lastScanAt = scanStartedAt;/);
   assert.match(layout, /function hasCompletePrimaryOverview\(rows\)/);
   assert.match(layout, /if \(!hasCompletePrimaryOverview\(rows\)\) return/);
+});
+
+
+test("each index card has a separate Option Chain action that does not open the chart", () => {
+  assert.match(layout, /dashboard-option-chain-btn/);
+  assert.match(layout, /openOptionChain\(article\.dataset\.index, event\.currentTarget\)/);
+  assert.match(layout, /event\.stopPropagation\(\)/);
+  assert.match(layout, /function openOptionChain\(index, trigger\)/);
+  assert.match(layout, /activateView\("dashboard"\);\s*showMarketOverview\(\)/);
+  assert.match(layout, /body\.appendChild\(panel\)/);
+  assert.match(layout, /function closeOptionChain\(\)/);
+  assert.match(layout, /optionChainModal\.hidden = false/);
+  assert.match(styles, /\.dashboard-option-chain-modal\{[^}]*position:fixed/s);
+  assert.match(styles, /body\.dashboard-option-chain-open\{overflow:hidden\}/);
+});
+
+test("Option Chain popup keeps the Dashboard behind it and closes without navigating to the chart", () => {
+  assert.match(layout, /dashboardOptionChainModalBody/);
+  assert.match(layout, /data-option-chain-dismiss/);
+  assert.match(layout, /Escape" && !optionChainModal\.hidden\) closeOptionChain/);
+  assert.match(layout, /showMarketOverview\(\);[\s\S]*body\.appendChild\(panel\)/);
+  assert.doesNotMatch(layout, /openOptionChain\(index, trigger\)[\s\S]{0,900}openIndexDetail\(/);
+});
+
+test("Option Chain underlying spot is marked live only from a validated WebSocket tick", () => {
+  assert.match(html, /id="optionChainSpotStatus"/);
+  assert.match(script, /function updateFromWebSocketTick[\s\S]*?optionSpotStatus\.textContent = "LIVE • " \+ timeText/);
+  assert.match(script, /optionSpotTickFresh = lastWsTickAt > 0/);
+  assert.match(script, /CHAIN SNAPSHOT • NOT A LIVE TICK/);
 });
