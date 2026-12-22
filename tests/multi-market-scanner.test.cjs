@@ -257,6 +257,25 @@ assert.match(
 
 
 
+test("scanner table rendering is skipped inside collapsed details and hidden dashboard views", () => {
+  const scanner = globalThis.MultiIndexScanner;
+  const details = { tagName: "DETAILS", open: false, hidden: false, parentElement: null };
+  const dashboardView = { tagName: "SECTION", hidden: false, parentElement: null };
+  details.parentElement = dashboardView;
+  const tableBody = { tagName: "TBODY", hidden: false, parentElement: details };
+
+  assert.equal(scanner.isScannerDisplayVisible(tableBody), false,
+    "a collapsed diagnostics accordion must suppress table redraws");
+  details.open = true;
+  assert.equal(scanner.isScannerDisplayVisible(tableBody), true,
+    "opening diagnostics should allow the latest scanner snapshot to render");
+  dashboardView.hidden = true;
+  assert.equal(scanner.isScannerDisplayVisible(tableBody), false,
+    "switching away from Dashboard must suppress hidden-view rendering");
+  assert.equal(scanner.isScannerDisplayVisible(null), false,
+    "missing scanner markup must never trigger a render");
+});
+
 test("completed option, futures and breadth validations remain visible during secondary candle scanning", () => {
   const scanner = globalThis.MultiIndexScanner;
   const rows = [

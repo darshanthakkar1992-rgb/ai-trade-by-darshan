@@ -29,6 +29,9 @@
   let historicalRefreshPending = false;
   let lastResults = [];
   let lastScanAt = null;
+  let lastRenderedResults = null;
+  let lastRenderedAt = null;
+  let lastRenderedStage = "LAST SCAN";
   let lastCompleteLiveResults = [];
   let lastCompleteLiveScanAt = null;
   let rateLimitCooldownUntil = 0;
@@ -982,10 +985,27 @@
     return false;
   }
 
+  function isScannerDisplayVisible(body) {
+    if (!body) return false;
+    for (let node = body; node; node = node.parentElement) {
+      if (node.hidden) return false;
+      if (String(node.tagName || "").toUpperCase() === "DETAILS" && !node.open) return false;
+    }
+    return true;
+  }
+
   function render(results, scanAt, stage = "LAST SCAN") {
+    lastRenderedResults = results;
+    lastRenderedAt = scanAt instanceof Date && Number.isFinite(scanAt.getTime()) ? scanAt : new Date();
+    lastRenderedStage = String(stage || "LAST SCAN");
+
+    const body = document.getElementById("multiIndexScanRows");
+    // The 60-feed scan continues in the background, but rebuilding 60 table
+    // rows is unnecessary while the diagnostics accordion or its tab is hidden.
+    if (!isScannerDisplayVisible(body)) return;
+
     const historicalMode = String(stage).startsWith("HISTORICAL");
     const lastCompleteSnapshotMode = String(stage).includes("LAST COMPLETE SNAPSHOT");
-    const body = document.getElementById("multiIndexScanRows");
     const status = document.getElementById("multiIndexScanStatus");
     const summary = document.getElementById("multiIndexScanSummary");
     const coverageStatus = document.getElementById("indexCoverageStatus");
@@ -1635,9 +1655,16 @@
     historicalRefreshPending = false;
   }
 
+  function renderLatest() {
+    if (!Array.isArray(lastRenderedResults) || !lastRenderedAt) return false;
+    render(lastRenderedResults, lastRenderedAt, lastRenderedStage);
+    return true;
+  }
+
   root.MultiIndexScanner = Object.freeze({
-    start, startHistorical, stop, refresh, refreshHistorical, fetchBreadth, evaluateFutureVwap,
+    start, startHistorical, stop, refresh, refreshHistorical, renderLatest, fetchBreadth, evaluateFutureVwap,
     formatFutureQualityStatus,
+    isScannerDisplayVisible,
     getResults: () => lastResults, getLastScanAt: () => lastScanAt, getMode: () => scannerMode,
     analyzeCandles: biasFromCandles, isRegularCashSessionCandle, isFreshCandleRow,
     evaluateMultiTimeframeAlignment, applyCandidateAnalysis,

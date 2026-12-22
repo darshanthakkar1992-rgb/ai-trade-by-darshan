@@ -221,8 +221,12 @@
   diagnosticsDetails.className = "dashboard-diagnostics-subdetails";
   diagnosticsDetails.innerHTML = '<summary>Raw feed status</summary><div id="dashboardRawFeedMount"></div>';
   const scannerDetails = document.createElement("details");
+  scannerDetails.id = "dashboardScannerDetails";
   scannerDetails.className = "dashboard-diagnostics-subdetails";
   scannerDetails.innerHTML = '<summary>60-feed multi-timeframe scanner</summary><div id="dashboardScannerMount"></div>';
+  scannerDetails.addEventListener("toggle", () => {
+    if (scannerDetails.open) window.MultiIndexScanner?.renderLatest?.();
+  });
   const demoDetails = document.createElement("details");
   demoDetails.className = "dashboard-diagnostics-subdetails";
   demoDetails.innerHTML = '<summary>Demo test controls</summary><div id="dashboardDemoControlsMount"></div>';
@@ -405,6 +409,7 @@
       panel.hidden = panel.dataset.viewPanel !== view;
     }
     try { localStorage.setItem("ai-trade-by-darshan-last-view", view); } catch (_) {}
+    if (view === "dashboard") window.MultiIndexScanner?.renderLatest?.();
   }
   nav.addEventListener("click", event => {
     const button = event.target.closest("[data-view]");
