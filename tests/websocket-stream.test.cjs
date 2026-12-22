@@ -649,3 +649,49 @@ test("switching to Demo clears live option-chain data and disables the expiry pi
   assert.match(body, /optionChainRows/);
   assert.match(body, /LIVE OPTION CHAIN IS AVAILABLE IN LIVE MODE ONLY/);
 });
+
+
+test("selected CE and PE option LTP values subscribe to the shared Upstox LTPC WebSocket", () => {
+  const subscribeStart = script.indexOf("function subscribeOptionChainFeeds(");
+  const subscribeEnd = script.indexOf("function setCoverageCard", subscribeStart);
+  const subscribeBody = script.slice(subscribeStart, subscribeEnd);
+  assert.ok(subscribeStart >= 0 && subscribeEnd > subscribeStart);
+  assert.ok(subscribeBody.includes("optionChainSnapshot?.contractRows"));
+  assert.ok(subscribeBody.includes("NSE|BSE"));
+  assert.ok(subscribeBody.includes('data: { mode: "ltpc", instrumentKeys: batch }'));
+  assert.ok(subscribeBody.includes("missing.slice(offset, offset + 250)"));
+  assert.match(script, /subscribeOptionChainFeeds\(socket\)/);
+  assert.match(script, /subscribeOptionChainFeeds\(\);/);
+  assert.match(script, /updateOptionChainLivePrice\(instrumentKey, ltpc\)/);
+  assert.match(script, /optionChainLiveSides\.has\(instrumentKey\)/);
+  assert.match(script, /optionChainLiveCells = new Map\(\)/);
+  assert.match(script, /setInterval\(refreshOptionChain, 60000\)/);
+});
+
+test("live option LTP ticks update only their own CE or PE cells and reject stale ticks", () => {
+  const start = script.indexOf("function updateOptionChainLivePrice(");
+  const end = script.indexOf("function renderOptionChainRows(", start);
+  const body = script.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.ok(body.includes("optionChainLiveSides.get(instrumentKey)"));
+  assert.ok(body.includes("tickAge > 30000 || tickAge < -30000"));
+  assert.ok(body.includes("cells.ltp.textContent = optionChainPrice(ltp)"));
+  assert.ok(body.includes("cells.change.textContent = optionChainChange(side)"));
+  assert.doesNotMatch(body, /renderOptionChainRows\(/);
+});
+
+test("server relay accepts bounded NSE and BSE option LTPC subscriptions within documented feed capacity", () => {
+  const worker = fs.readFileSync("cloudflare/worker.js", "utf8");
+  const relayStart = worker.indexOf("async webSocketMessage(_socket, message)");
+  const relayEnd = worker.indexOf("async scheduleFeedMaintenance()", relayStart);
+  const relayBody = worker.slice(relayStart, relayEnd);
+  assert.ok(worker.includes("MARKET_FEED_MAX_LTPC_INSTRUMENTS = 5000"));
+  assert.ok(worker.includes("MARKET_FEED_SUBSCRIPTION_BATCH_SIZE = 250"));
+  assert.ok(relayBody.includes("NSE|BSE"));
+  assert.ok(relayBody.includes("_FO\\|[A-Za-z0-9 _.-]{2,100}"));
+  assert.ok(relayBody.includes("merged.length > MARKET_FEED_MAX_LTPC_INSTRUMENTS"));
+  const sendStart = worker.indexOf("sendSubscription(keys)");
+  const sendEnd = worker.indexOf("async ensureUpstream", sendStart);
+  const sendBody = worker.slice(sendStart, sendEnd);
+  assert.ok(sendBody.includes("missing.slice(offset, offset + MARKET_FEED_SUBSCRIPTION_BATCH_SIZE)"));
+});

@@ -626,8 +626,10 @@ export class LoginRateLimiter {
 // Server-side Upstox V3 relay. The browser connects only to this authenticated
 // Worker endpoint; the Upstox access token and one-time redirect URL stay server-side.
 // The upstream socket remains active for a signed-in dashboard session lease, even without browser clients.
-const MARKET_FEED_SESSION_LEASE_MS = 8 * 60 * 60 * 1000; // Renewed by each valid six-index subscription.
+const MARKET_FEED_SESSION_LEASE_MS = 8 * 60 * 60 * 1000; // Renewed by valid index and option LTPC subscriptions.
 const MARKET_FEED_CONNECT_TIMEOUT_MS = 15000; // Retry a socket handshake that never reaches OPEN.
+const MARKET_FEED_MAX_LTPC_INSTRUMENTS = 5000;
+const MARKET_FEED_SUBSCRIPTION_BATCH_SIZE = 250;
 
 export class MarketFeedRelay {
   constructor(state, env) {
@@ -690,16 +692,19 @@ export class MarketFeedRelay {
       else if (message instanceof ArrayBuffer) source = new TextDecoder().decode(message);
       else if (ArrayBuffer.isView(message)) source = new TextDecoder().decode(message);
       else return;
-      if (source.length > 4096) return;
+      if (source.length > 60000) return;
       const payload = JSON.parse(source);
       if (payload?.method !== "sub" || payload?.data?.mode !== "ltpc" ||
           !Array.isArray(payload?.data?.instrumentKeys)) return;
       const incoming = [...new Set(payload.data.instrumentKeys)];
-      if (!incoming.length || incoming.length > 6 ||
-          incoming.some(key => typeof key !== "string" ||
-            !/^(NSE|BSE)_INDEX\|[A-Za-z0-9 _-]{2,80}$/.test(key))) return;
+      const allowedInstrumentKey = key => typeof key === "string" && (
+        /^(NSE|BSE)_INDEX\|[A-Za-z0-9 _-]{2,80}$/.test(key) ||
+        /^(NSE|BSE)_FO\|[A-Za-z0-9 _.-]{2,100}$/.test(key)
+      );
+      if (!incoming.length || incoming.length > MARKET_FEED_SUBSCRIPTION_BATCH_SIZE ||
+          incoming.some(key => !allowedInstrumentKey(key))) return;
       const merged = [...new Set([...this.instrumentKeys, ...incoming])];
-      if (merged.length > 6) return;
+      if (merged.length > MARKET_FEED_MAX_LTPC_INSTRUMENTS) return;
       this.instrumentKeys = merged;
       this.feedLeaseUntil = Date.now() + MARKET_FEED_SESSION_LEASE_MS;
       await this.state.storage.put("instrumentKeys", merged);
@@ -737,14 +742,17 @@ export class MarketFeedRelay {
     if (!socket || socket.readyState !== WebSocket.OPEN) return;
     const missing = [...new Set(keys)].filter(key => !this.subscribedKeys.has(key));
     if (!missing.length) return;
-    const payload = {
-      guid: "ai-trade-darshan-relay-" + Date.now(),
-      method: "sub",
-      data: { mode: "ltpc", instrumentKeys: missing }
-    };
     try {
-      socket.send(new TextEncoder().encode(JSON.stringify(payload)));
-      for (const key of missing) this.subscribedKeys.add(key);
+      for (let offset = 0; offset < missing.length; offset += MARKET_FEED_SUBSCRIPTION_BATCH_SIZE) {
+        const batch = missing.slice(offset, offset + MARKET_FEED_SUBSCRIPTION_BATCH_SIZE);
+        const payload = {
+          guid: "ai-trade-darshan-relay-" + Date.now() + "-" + offset,
+          method: "sub",
+          data: { mode: "ltpc", instrumentKeys: batch }
+        };
+        socket.send(new TextEncoder().encode(JSON.stringify(payload)));
+        for (const key of batch) this.subscribedKeys.add(key);
+      }
     } catch {
       try { socket.close(1011, "Subscription forwarding failed"); } catch (_) {}
     }
