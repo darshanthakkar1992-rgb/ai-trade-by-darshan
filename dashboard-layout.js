@@ -604,10 +604,13 @@
     const officialClose = window.AITradeGetOfficialIndexClose?.(index) || null;
     const officialClosePrice = Number(officialClose?.price);
     const validOfficialClose = Number.isFinite(officialClosePrice) && officialClosePrice > 0;
+    const exchangeStatus = window.AITradeGetIndexExchangeMarketStatus?.(index) || null;
+    const marketConfirmedClosed = exchangeStatus?.open === false &&
+      exchangeStatus?.status === "NORMAL_CLOSE";
     const price = livePrice != null ? livePrice : validOfficialClose ? officialClosePrice : null;
     const priceLabel = livePrice != null ? "LIVE PRICE" :
       validOfficialClose ? "OFFICIAL CLOSE" :
-      scannerMode === "historical" ? "CLOSE UNAVAILABLE" :
+      marketConfirmedClosed || scannerMode === "historical" ? "CLOSE UNAVAILABLE" :
       primaryBatchReady ? "PRICE" : "LOADING";
     // Historical context can populate the daily change independently of the
     // stricter fresh-candle trend and signal checks.
