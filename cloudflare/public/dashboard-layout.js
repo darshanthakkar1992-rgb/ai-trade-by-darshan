@@ -213,7 +213,7 @@
     '<div class="dashboard-option-chain-backdrop" data-option-chain-dismiss></div>' +
     '<section class="dashboard-option-chain-dialog" role="dialog" aria-modal="true" aria-labelledby="dashboardOptionChainModalTitle">' +
       '<header class="dashboard-option-chain-modal-head">' +
-        '<div><small>LIVE MARKET DATA • READ ONLY</small><h2 id="dashboardOptionChainModalTitle">NIFTY OPTION CHAIN</h2></div>' +
+        '<div><small>OPTION CHAIN • READ ONLY</small><h2 id="dashboardOptionChainModalTitle">NIFTY OPTION CHAIN</h2></div>' +
         '<button type="button" class="dashboard-option-chain-close" id="dashboardOptionChainClose" aria-label="Close option chain">×</button>' +
       '</header>' +
       '<div id="dashboardOptionChainModalBody"></div>' +
