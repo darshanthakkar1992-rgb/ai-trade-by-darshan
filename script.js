@@ -2575,7 +2575,7 @@ async function updateOptionChainSpotFreshness() {
 }
 window.setInterval(updateOptionChainSpotFreshness, 5000);
 
-function connectUpstoxWebSocket() {
+async function connectUpstoxWebSocket() {
   if (!isLiveMode) return;
   const selectedIndex = indexName;
   const instrumentKey = liveIndexInstrumentKey;
