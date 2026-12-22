@@ -108,6 +108,12 @@ assert.equal(stale.bias, "STALE DATA");
 
 const insufficient = globalThis.MultiIndexScanner.analyzeCandles(makeCandles(5).slice(-30), 5, { now: FIXED_NOW });
 assert.equal(insufficient.bias, "DATA NOT READY");
+assert.equal(insufficient.candles.length, 30,
+  "validated historical candles remain available for PDH/PDL even when indicator warm-up is incomplete");
+assert.equal(stale.candles.length, 80,
+  "stale signal status must not discard independently useful historical context");
+assert.equal(typeof globalThis.MultiIndexScanner.warmOverview, "function",
+  "the dashboard can warm its six primary index feeds before full scanner validation starts");
 
 
 // Historical/offline review may use the last completed candles, but the live path
