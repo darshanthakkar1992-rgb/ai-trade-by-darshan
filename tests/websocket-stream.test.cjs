@@ -61,9 +61,12 @@ test("WebSocket reconnect timer prevents overlapping retry attempts", () => {
 });
 
 
-test("intraday Upstox polling starts only after a fresh verified NORMAL_OPEN status", () => {
+test("intraday candles and heavyweight polling require an open market; option chain retains closed-market snapshots", () => {
   assert.match(script, /function startIntradayLivePolling\(\) \{[\s\S]*?!isIndianMarketSession\(\)/);
-  assert.match(script, /async function refreshOptionChain\(\) \{[\s\S]*?!isIndianMarketSession\(\)/);
+  assert.match(script, /async function refreshOptionChain\(\) \{[\s\S]*?if \(!isLiveMode\) return;[\s\S]*?const marketOpenAtStart = isIndianMarketSession\(\)/);
+  assert.match(script, /MARKET CLOSED • LAST UPSTOX SNAPSHOT • NOT LIVE/);
+  assert.match(script, /CACHED LAST SNAPSHOT • NOT LIVE/);
+  assert.match(script, /ai-trade-by-darshan-option-chain-v1:/);
   assert.match(script, /async function refreshHeavyweights\(\) \{[\s\S]*?!isIndianMarketSession\(\)/);
   assert.match(script, /function hasFreshUpstoxMarketStatus\(now = Date\.now\(\)\)/);
 });
