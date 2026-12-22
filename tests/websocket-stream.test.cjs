@@ -695,3 +695,21 @@ test("server relay accepts bounded NSE and BSE option LTPC subscriptions within 
   const sendBody = worker.slice(sendStart, sendEnd);
   assert.ok(sendBody.includes("missing.slice(offset, offset + MARKET_FEED_SUBSCRIPTION_BATCH_SIZE)"));
 });
+
+
+test("six-index REST quote polling is a slow recovery fallback behind fresh WebSocket ticks", () => {
+  assert.match(script, /coverageQuoteTimer = setInterval\(refreshAllIndexLiveQuotes, 30000\)/);
+  assert.match(script, /const allIndexesFresh = Object\.keys\(COVERAGE_INDEXES\)\.every/);
+  assert.match(script, /if \(allIndexesFresh\) return/);
+  assert.match(script, /coverageLastUpdated\[index\]/);
+  assert.match(script, /payload\.open && Object\.keys\(coverageInstrumentKeys\)\.length/);
+});
+
+test("WebSocket index ticks batch chart canvas redraws to one animation frame", () => {
+  assert.match(script, /function scheduleChartDraw\(\) \{[\s\S]*?requestAnimationFrame\([\s\S]*?drawChart\(\)/);
+  const start = script.indexOf("function updateFromWebSocketTick(");
+  const end = script.indexOf("async function connectUpstoxWebSocket(", start);
+  const body = script.slice(start, end);
+  assert.match(body, /scheduleChartDraw\(\)/);
+  assert.doesNotMatch(body, /\n\s*drawChart\(\);/);
+});

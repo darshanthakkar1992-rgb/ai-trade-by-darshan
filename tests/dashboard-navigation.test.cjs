@@ -150,3 +150,17 @@ test("Option Chain LTP uses green/red change direction instead of fixed white", 
   assert.match(styles, /body\.ui-light \.option-chain-table \.option-ltp-cell\.option-positive\{color:#08733e!important\}/);
   assert.match(styles, /body\.ui-light \.option-chain-table \.option-ltp-cell\.option-negative\{color:#bf263d!important\}/);
 });
+
+
+test("dashboard periodic refresh updates only the active view and avoids idle settings sync", () => {
+  const start = layout.indexOf("  function refresh() {");
+  const end = layout.indexOf("  refresh();", start);
+  assert.ok(start >= 0 && end > start);
+  const body = layout.slice(start, end);
+  assert.match(body, /!byId\("view-dashboard"\)\?\.hidden/);
+  assert.match(body, /!byId\("view-signals"\)\?\.hidden/);
+  assert.match(body, /!byId\("view-paper"\)\?\.hidden/);
+  assert.match(body, /!byId\("view-orders"\)\?\.hidden/);
+  assert.doesNotMatch(body, /syncSettingsDialog\(\)/);
+  assert.match(layout, /view === "orders" \|\| view === "paper"\) window\.MultiIndexPaperTrading\?\.render/);
+});

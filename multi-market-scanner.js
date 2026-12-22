@@ -32,6 +32,8 @@
   let lastRenderedResults = null;
   let lastRenderedAt = null;
   let lastRenderedStage = "LAST SCAN";
+  let lastDomRenderAt = 0;
+  let renderTimer = null;
   let lastCompleteLiveResults = [];
   let lastCompleteLiveScanAt = null;
   let rateLimitCooldownUntil = 0;
@@ -994,7 +996,7 @@
     return true;
   }
 
-  function render(results, scanAt, stage = "LAST SCAN") {
+  function render(results, scanAt, stage = "LAST SCAN", force = false) {
     lastRenderedResults = results;
     lastRenderedAt = scanAt instanceof Date && Number.isFinite(scanAt.getTime()) ? scanAt : new Date();
     lastRenderedStage = String(stage || "LAST SCAN");
@@ -1003,6 +1005,23 @@
     // The 60-feed scan continues in the background, but rebuilding 60 table
     // rows is unnecessary while the diagnostics accordion or its tab is hidden.
     if (!isScannerDisplayVisible(body)) return;
+
+    const now = Date.now();
+    const urgent = stage === "LAST SCAN" || /RATE LIMITED|SCAN ERROR|SCAN FAILED/.test(String(stage));
+    if (!force && !urgent && now - lastDomRenderAt < 750) {
+      if (!renderTimer) {
+        renderTimer = setTimeout(() => {
+          renderTimer = null;
+          render(lastRenderedResults, lastRenderedAt, lastRenderedStage, true);
+        }, Math.max(0, 750 - (now - lastDomRenderAt)));
+      }
+      return;
+    }
+    if (renderTimer) {
+      clearTimeout(renderTimer);
+      renderTimer = null;
+    }
+    lastDomRenderAt = now;
 
     const historicalMode = String(stage).startsWith("HISTORICAL");
     const lastCompleteSnapshotMode = String(stage).includes("LAST COMPLETE SNAPSHOT");
@@ -1648,6 +1667,8 @@
   function stop() {
     if (timer) clearTimeout(timer);
     if (historicalTimer) clearInterval(historicalTimer);
+    if (renderTimer) clearTimeout(renderTimer);
+    renderTimer = null;
     timer = null;
     historicalTimer = null;
     scannerMode = "idle";
@@ -1657,7 +1678,7 @@
 
   function renderLatest() {
     if (!Array.isArray(lastRenderedResults) || !lastRenderedAt) return false;
-    render(lastRenderedResults, lastRenderedAt, lastRenderedStage);
+    render(lastRenderedResults, lastRenderedAt, lastRenderedStage, true);
     return true;
   }
 

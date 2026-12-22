@@ -1739,6 +1739,16 @@ function level(ctx, left, w, y, color, label) {
   ctx.restore();
 }
 
+let chartDrawFrame = null;
+
+function scheduleChartDraw() {
+  if (chartDrawFrame !== null) return;
+  chartDrawFrame = requestAnimationFrame(() => {
+    chartDrawFrame = null;
+    drawChart();
+  });
+}
+
 function drawChart() {
   const canvas = $("chart");
   if (!canvas) return;
@@ -2320,6 +2330,11 @@ async function refreshUpstoxMarketStatus() {
     upstoxMarketStatus = { open: payload.open, status: payload.marketStatus };
     upstoxMarketExchange = exchange;
     upstoxMarketCheckedAt = Date.now();
+    if (payload.open && Object.keys(coverageInstrumentKeys).length < Object.keys(COVERAGE_INDEXES).length) {
+      // Resolve the six official index keys once; live prices then come from the
+      // shared WebSocket. The slower REST timer below is only a recovery fallback.
+      refreshAllIndexLiveQuotes();
+    }
     if (!payload.open) {
       if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
       stopIntradayLivePolling();
@@ -2461,7 +2476,7 @@ function updateFromWebSocketTick(ltp, timestamp, feedIndex = indexName) {
   $("liveDataReceived").textContent = candles.length + " CANDLES • LIVE TICK";
 
   $("mainDetail").textContent = "Upstox WebSocket tick " + money(ltp) + " • " + timeText + ". Provisional 5-minute bar; official OHLC refreshes separately. Index volume is not supplied.";
-  drawChart();
+  scheduleChartDraw();
 }
 
 async function connectUpstoxWebSocket() {
@@ -2806,6 +2821,18 @@ async function refreshAllIndexCoverage() {
 
 async function refreshAllIndexLiveQuotes() {
   if (!isLiveMode || !isIndianMarketSession(new Date()) || coverageQuoteInFlight) return;
+
+  // Prefer the shared WebSocket when every subscribed index has fresh ticks.
+  // REST remains a recovery path for a missing/stale index feed or a dropped socket.
+  const now = Date.now();
+  if (liveWs && liveWs.readyState === WebSocket.OPEN) {
+    const allIndexesFresh = Object.keys(COVERAGE_INDEXES).every(index => {
+      const receivedAt = Number(coverageLastUpdated[index]);
+      const age = now - receivedAt;
+      return Number.isFinite(receivedAt) && age >= -30000 && age <= 60000;
+    });
+    if (allIndexesFresh) return;
+  }
   coverageQuoteInFlight = true;
   try {
     const response = await fetch(LIVE_API + "/api/index-overview", liveRequestOptions(10000));
@@ -2854,7 +2881,8 @@ function startAllIndexCoverageFeeds() {
   // Kick off the single six-index quote request immediately, not after the
   // first 3-second interval or after individual candle requests finish.
   refreshAllIndexLiveQuotes();
-  coverageQuoteTimer = setInterval(refreshAllIndexLiveQuotes, 3000);
+  // REST fallback only; normal live updates arrive over the shared WebSocket.
+  coverageQuoteTimer = setInterval(refreshAllIndexLiveQuotes, 30000);
 }
 
 function stopAllIndexCoverageFeeds() {

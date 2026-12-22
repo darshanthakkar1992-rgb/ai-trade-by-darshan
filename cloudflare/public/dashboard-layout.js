@@ -413,6 +413,8 @@
     }
     try { localStorage.setItem("ai-trade-by-darshan-last-view", view); } catch (_) {}
     if (view === "dashboard") window.MultiIndexScanner?.renderLatest?.();
+    if (view === "orders" || view === "paper") window.MultiIndexPaperTrading?.render?.();
+    refresh();
   }
   nav.addEventListener("click", event => {
     const button = event.target.closest("[data-view]");
@@ -894,6 +896,7 @@
   }
 
   function renderWallet() {
+    if (byId("view-paper")?.hidden) return;
     const wallet = window.MultiIndexPaperTrading?.getWalletSnapshot?.();
     if (!wallet) return;
     const realized = Number(wallet.realizedPnl);
@@ -915,6 +918,7 @@
   }
 
   function renderOrdersState() {
+    if (byId("view-orders")?.hidden) return;
     const positions = window.MultiIndexPaperTrading?.getPositions?.() || [];
     const multiHistory = window.MultiIndexPaperTrading?.getHistory?.() || [];
     const legacyCount = Number.parseInt(byId("paperTradeCount")?.textContent || "0", 10) || 0;
@@ -941,13 +945,15 @@
   }
 
   function refresh() {
-    renderDashboardCards();
-    renderPreviousDayLevels();
-    renderLiveSignalCards();
-    renderAccuracy();
-    renderWallet();
-    renderOrdersState();
-    syncSettingsDialog();
+    if (!byId("view-dashboard")?.hidden) {
+      renderDashboardCards();
+      renderPreviousDayLevels();
+      renderAccuracy();
+    }
+    if (!byId("view-signals")?.hidden) renderLiveSignalCards();
+    if (!byId("view-paper")?.hidden) renderWallet();
+    if (!byId("view-orders")?.hidden) renderOrdersState();
+    // Settings are synchronized on open or on a user selection, not every poll.
   }
 
   refresh();

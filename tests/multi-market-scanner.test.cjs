@@ -677,3 +677,13 @@ test("scanner requests and displays raw BANKEX 5-minute session diagnostics with
   assert.match(scannerSource, /item\.futuresDiagnostics = typeof futuresData\.diagnosticsText === "string"/,
     "raw diagnostics must be copied to the final 60-row scan result before rendering");
 });
+
+
+test("scanner progress rendering is coalesced while final snapshots remain immediate", () => {
+  assert.match(scannerSource, /let lastDomRenderAt = 0/);
+  assert.match(scannerSource, /let renderTimer = null/);
+  assert.match(scannerSource, /now - lastDomRenderAt < 750/);
+  assert.match(scannerSource, /const urgent = stage === "LAST SCAN"/);
+  assert.match(scannerSource, /render\(lastRenderedResults, lastRenderedAt, lastRenderedStage, true\)/);
+  assert.match(scannerSource, /clearTimeout\(renderTimer\)/);
+});
