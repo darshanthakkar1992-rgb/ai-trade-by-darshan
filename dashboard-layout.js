@@ -440,13 +440,19 @@
     }).format(new Date(stamp));
   }
 
-  function sessionChange(price, candles) {
-    if (!Array.isArray(candles) || candles.length < 2 || !isPositive(price)) return null;
+  function sessionChange(price, candles, now = Date.now(), livePriceMode = false) {
+    if (!Array.isArray(candles) || !candles.length || !isPositive(price)) return null;
     const ordered = [...candles].filter(bar => Number.isFinite(Date.parse(bar.timestamp || "")))
       .sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
     const days = [...new Set(ordered.map(bar => istDay(bar.timestamp)).filter(Boolean))];
-    if (days.length < 2) return null;
-    const previousDay = days[days.length - 2];
+    if (!days.length) return null;
+    const latestDay = days[days.length - 1];
+    // For a live quote before today's first completed candle, yesterday's
+    // session is still the correct comparison close. Historical last-close
+    // views continue to compare against the session before the latest one.
+    const previousDay = livePriceMode && latestDay !== istDay(now)
+      ? latestDay : days.length >= 2 ? days[days.length - 2] : null;
+    if (!previousDay) return null;
     const previousBars = ordered.filter(bar => istDay(bar.timestamp) === previousDay);
     const previousClose = Number(previousBars[previousBars.length - 1]?.close);
     if (!isPositive(previousClose)) return null;
@@ -547,7 +553,7 @@
     const candles = primaryBatchReady && (freshFiveMinute || scannerMode === "historical")
       ? verifiedCandles : [];
     const change = price != null && verifiedCandles.length
-      ? sessionChange(price, verifiedCandles) : null;
+      ? sessionChange(price, verifiedCandles, now, scannerMode === "live") : null;
     const historicalBiasReady = primaryBatchReady && scannerMode === "historical" &&
       verifiedCandles.length >= 60 &&
       ["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(String(fiveMinute?.status || ""));
