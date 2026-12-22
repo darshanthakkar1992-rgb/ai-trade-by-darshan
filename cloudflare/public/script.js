@@ -66,6 +66,9 @@ let liveWsSubscribedKeys = new Set();
 let upstoxMarketStatus = null;
 let upstoxMarketExchange = null;
 let upstoxMarketCheckedAt = 0;
+let officialIndexCloseSnapshot = null;
+let officialIndexCloseRefreshAt = 0;
+let officialIndexCloseInFlight = false;
 let upstoxMarketStatusTimer = null;
 let lastWsTickAt = 0;
 let lastAnyIndexTickAt = 0;
@@ -2277,6 +2280,29 @@ window.AITradeGetExchangeMarketStatus = exchange => {
   return { exchange: normalized, open: upstoxMarketStatus.open, receivedAt: upstoxMarketCheckedAt };
 };
 
+window.AITradeGetOfficialIndexClose = index => {
+  if (!isLiveMode) return null;
+  const key = String(index || "").toUpperCase();
+  const exchange = ["SENSEX", "BANKEX"].includes(key) ? "BSE" : "NSE";
+  const snapshot = officialIndexCloseSnapshot;
+  const receivedAt = Date.parse(snapshot?.receivedAt || "");
+  const age = Date.now() - receivedAt;
+  const market = snapshot?.marketStatuses?.[exchange];
+  const row = snapshot?.indices?.[key];
+  const price = Number(row?.officialClose);
+  if (!snapshot || !Number.isFinite(receivedAt) || age < -30000 || age > 120000 ||
+      market?.exchange !== exchange || market?.open !== false || market?.status !== "NORMAL_CLOSE" ||
+      !Number.isFinite(price) || price <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(String(row?.sessionDate || ""))) {
+    return null;
+  }
+  return {
+    price,
+    sessionDate: row.sessionDate,
+    source: row.source,
+    receivedAt
+  };
+};
+
 window.AITradeGetIndexPrice = index => {
   const key = String(index || "").toUpperCase();
   const value = Number(coverageLastPrices[key]);
@@ -2319,6 +2345,28 @@ function startIntradayLivePolling() {
   }
 }
 
+async function refreshOfficialIndexCloses(force = false) {
+  if (!isLiveMode || officialIndexCloseInFlight) return;
+  if (!force && Date.now() - officialIndexCloseRefreshAt < 60000) return;
+  officialIndexCloseInFlight = true;
+  officialIndexCloseRefreshAt = Date.now();
+  try {
+    const response = await fetch(LIVE_API + "/api/index-official-closes", liveRequestOptions(15000));
+    const payload = await response.json().catch(() => ({}));
+    if (!isLiveMode) return;
+    if (!response.ok || payload?.ok !== true || payload.provider !== "UPSTOX" ||
+        payload.source !== "UPSTOX_OFFICIAL_DAILY_OHLC" ||
+        !payload.indices || !payload.marketStatuses) {
+      throw new Error(payload?.error || "OFFICIAL_INDEX_CLOSES_UNAVAILABLE");
+    }
+    officialIndexCloseSnapshot = payload;
+  } catch (_) {
+    // A failed or stale close lookup must never fall back to a 5-minute candle close.
+  } finally {
+    officialIndexCloseInFlight = false;
+  }
+}
+
 async function refreshUpstoxMarketStatus() {
   if (!isLiveMode) return;
   const exchange = marketExchangeForIndex();
@@ -2335,6 +2383,7 @@ async function refreshUpstoxMarketStatus() {
     upstoxMarketStatus = { open: payload.open, status: payload.marketStatus };
     upstoxMarketExchange = exchange;
     upstoxMarketCheckedAt = Date.now();
+    refreshOfficialIndexCloses();
     if (payload.open && Object.keys(coverageInstrumentKeys).length < Object.keys(COVERAGE_INDEXES).length) {
       // Resolve the six official index keys once; live prices then come from the
       // shared WebSocket. The slower REST timer below is only a recovery fallback.

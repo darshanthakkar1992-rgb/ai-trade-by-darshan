@@ -123,3 +123,13 @@ test("owner login origin is rejected before the shared production attempt limite
   assert.ok(originGuard >= 0 && limiterAccess > originGuard,
     "untrusted origins must be rejected before they can consume login attempts");
 });
+
+
+test("official six-index daily-close OHLC requests use the bounded Upstox fetch helper", () => {
+  const start = worker.indexOf('if (url.pathname === "/api/index-official-closes")');
+  const end = worker.indexOf('if (url.pathname === "/api/index-overview")', start);
+  assert.ok(start >= 0 && end > start);
+  const route = worker.slice(start, end);
+  assert.ok(route.includes("fetchUpstream(ohlcUrl.toString()"));
+  assert.ok(route.includes("await fetchUpstream(\"https://api.upstox.com/v2/market/status/\" + exchange"));
+});

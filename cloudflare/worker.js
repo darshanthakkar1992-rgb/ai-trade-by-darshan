@@ -2379,6 +2379,137 @@ export default {
       }
     }
 
+    // Official daily close for all six dashboard indices. Never substitute a 5-minute candle close.
+    // Upstox daily OHLC returns the current and previous completed daily-session snapshots.
+    if (url.pathname === "/api/index-official-closes") {
+      if (!env.UPSTOX_ACCESS_TOKEN) {
+        return json({ ok: false, provider: "UPSTOX", error: "TOKEN_NOT_CONFIGURED" }, 503, headers);
+      }
+      const supportedIndexes = {
+        NIFTY: { exchange: "NSE", aliases: ["NIFTY 50", "NIFTY50"] },
+        BANKNIFTY: { exchange: "NSE", aliases: ["NIFTY BANK", "BANKNIFTY"] },
+        FINNIFTY: { exchange: "NSE", aliases: ["NIFTY FIN SERVICE", "NIFTY FINANCIAL SERVICES", "FINNIFTY"] },
+        MIDCPNIFTY: { exchange: "NSE", aliases: ["NIFTY MID SELECT", "NIFTY MIDCAP SELECT", "MIDCPNIFTY"] },
+        SENSEX: { exchange: "BSE", aliases: ["SENSEX", "BSE SENSEX"] },
+        BANKEX: { exchange: "BSE", aliases: ["BANKEX", "BSE BANKEX"] }
+      };
+      try {
+        const [nseMaster, bseMaster] = await Promise.all([
+          loadExchangeInstrumentMaster("NSE"),
+          loadExchangeInstrumentMaster("BSE")
+        ]);
+        const masters = { NSE: nseMaster, BSE: bseMaster };
+        const resolved = {};
+        for (const [indexId, target] of Object.entries(supportedIndexes)) {
+          const aliases = new Set(target.aliases.map(value => value.toUpperCase().replace(/[^A-Z0-9]/g, "")));
+          const matches = masters[target.exchange].filter(row =>
+            String(row?.segment || "").toUpperCase() === target.exchange + "_INDEX" &&
+            typeof row?.instrument_key === "string" &&
+            [row.trading_symbol, row.name, row.short_name, row.underlying_symbol]
+              .some(value => aliases.has(String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "")))
+          );
+          if (matches.length !== 1) {
+            return json({
+              ok: false, provider: "UPSTOX",
+              error: matches.length ? "AMBIGUOUS_INDEX_INSTRUMENT" : "INDEX_INSTRUMENT_NOT_FOUND",
+              index: indexId, matchCount: matches.length
+            }, 503, headers);
+          }
+          resolved[indexId] = matches[0].instrument_key;
+        }
+
+        const ohlcUrl = new URL("https://api.upstox.com/v3/market-quote/ohlc");
+        ohlcUrl.searchParams.set("interval", "1d");
+        ohlcUrl.searchParams.set("instrument_key", Object.values(resolved).join(","));
+        const authHeaders = {
+          "Accept": "application/json",
+          "Authorization": "Bearer " + env.UPSTOX_ACCESS_TOKEN
+        };
+        const [ohlcResponse, nseStatusResult, bseStatusResult] = await Promise.all([
+          fetchUpstream(ohlcUrl.toString(), { headers: authHeaders }),
+          ...["NSE", "BSE"].map(async exchange => {
+            try {
+              const response = await fetchUpstream("https://api.upstox.com/v2/market/status/" + exchange, {
+                headers: authHeaders
+              });
+              const body = await response.json().catch(() => ({}));
+              const status = String(body?.data?.status || "").toUpperCase();
+              if (!response.ok || body?.status !== "success" || body?.data?.exchange !== exchange ||
+                  !["NORMAL_OPEN", "NORMAL_CLOSE", "PRE_OPEN_START", "PRE_OPEN_END", "CLOSING_START", "CLOSING_END"].includes(status)) {
+                return { exchange, open: null, status: "UNKNOWN", checkedAt: new Date().toISOString() };
+              }
+              return {
+                exchange, open: status === "NORMAL_OPEN", status,
+                checkedAt: new Date().toISOString()
+              };
+            } catch {
+              return { exchange, open: null, status: "UNKNOWN", checkedAt: new Date().toISOString() };
+            }
+          })
+        ]);
+        const ohlcBody = await ohlcResponse.json().catch(() => ({}));
+        if (!ohlcResponse.ok || ohlcBody?.status !== "success") {
+          return json({
+            ok: false, provider: "UPSTOX", error: "INDEX_DAILY_OHLC_UNAVAILABLE",
+            upstreamStatus: ohlcResponse.status
+          }, ohlcResponse.status >= 400 ? ohlcResponse.status : 502, headers);
+        }
+
+        const quoteData = ohlcBody?.data || {};
+        const indices = {};
+        let matchedCloses = 0;
+        for (const [indexId, instrumentKey] of Object.entries(resolved)) {
+          const quote = findQuoteForInstrumentKey(quoteData, instrumentKey);
+          const candidates = [
+            { kind: "CURRENT_SESSION", row: quote?.live_ohlc },
+            { kind: "PREVIOUS_SESSION", row: quote?.prev_ohlc }
+          ].map(item => {
+            const close = Number(item.row?.close);
+            const timestamp = Number(item.row?.ts);
+            return {
+              kind: item.kind, close, timestamp,
+              sessionDate: Number.isFinite(timestamp) && timestamp > 0
+                ? istDateString(new Date(timestamp)) : null
+            };
+          }).filter(item =>
+            Number.isFinite(item.close) && item.close > 0 &&
+            Number.isFinite(item.timestamp) && item.timestamp > 0 &&
+            item.timestamp <= Date.now() + 30000 && item.sessionDate
+          ).sort((a, b) => b.timestamp - a.timestamp);
+          const latest = candidates[0] || null;
+          if (latest) matchedCloses++;
+          indices[indexId] = {
+            instrumentKey,
+            officialClose: latest?.close ?? null,
+            sessionDate: latest?.sessionDate ?? null,
+            sessionTimestamp: latest?.timestamp ?? null,
+            dailyCandle: latest?.kind ?? null,
+            source: latest ? "UPSTOX_OFFICIAL_DAILY_OHLC" : "UNAVAILABLE"
+          };
+        }
+        const marketStatuses = {
+          NSE: nseStatusResult,
+          BSE: bseStatusResult
+        };
+        return json({
+          ok: true, provider: "UPSTOX", source: "UPSTOX_OFFICIAL_DAILY_OHLC",
+          receivedAt: new Date().toISOString(),
+          matchedCloses, expectedCloses: Object.keys(resolved).length,
+          marketStatuses, indices
+        }, 200, { ...headers, "Cache-Control": "no-store" });
+      } catch (error) {
+        const rateLimited = upstreamRateLimitUntil > Date.now();
+        const retryAfterSeconds = rateLimited ? Math.max(1, rateLimitRetrySeconds()) : null;
+        return json({
+          ok: false, provider: "UPSTOX",
+          error: rateLimited ? "UPSTOX_RATE_LIMITED" : "INDEX_OFFICIAL_CLOSE_UNAVAILABLE",
+          details: String(error?.message || error).slice(0, 180),
+          rateLimited, retryAfterSeconds
+        }, rateLimited ? 429 : 503,
+        rateLimited ? { ...headers, "Retry-After": String(retryAfterSeconds) } : headers);
+      }
+    }
+
     // One batched quote request keeps all six index cards in sync on dashboard load.
     if (url.pathname === "/api/index-overview") {
       if (!env.UPSTOX_ACCESS_TOKEN) {
