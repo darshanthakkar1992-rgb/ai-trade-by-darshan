@@ -230,7 +230,7 @@ const unweightedPass = globalThis.MultiIndexOptionEngine.evaluate({
   chains: [bullishChain, bullishNextChain]
 });
 assert.equal(unweightedPass.action, "WAIT", JSON.stringify(unweightedPass));
-assert.equal(unweightedPass.reason, "OFFICIAL_CONSTITUENT_BREADTH_MISSING_STALE_OR_CONFLICTING");
+assert.equal(unweightedPass.reason, "NSE_OFFICIAL_WEIGHTED_COMPONENTS_NOT_CONFIGURED");
 const oppositeUnweighted = { ...unweightedBreadth, status: "BEARISH ADVANCE/DECLINE BREADTH" };
 assert.equal(globalThis.MultiIndexOptionEngine.evaluate({
   technical: { status: "BULLISH BIAS", index: "NIFTY" }, breadth: oppositeUnweighted,
