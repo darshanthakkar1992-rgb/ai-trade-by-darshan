@@ -604,7 +604,7 @@ test("live scanner fetches the six primary 5-minute index feeds as one bounded b
   const refreshStart = scannerSource.indexOf("async function refresh()");
   const refreshEnd = scannerSource.indexOf("async function refreshHistorical()", refreshStart);
   const refreshBody = scannerSource.slice(refreshStart, refreshEnd);
-  assert.match(refreshBody, /tasks\.slice\(0, INDEXES\.length\), PRIMARY_CONCURRENCY\)/);
+  assert.match(refreshBody, /fetchPrimaryResults\(tasks\.slice\(0, INDEXES\.length\)\)/);
   assert.match(refreshBody, /PRIMARY 5-MINUTE INDEX BATCH/);
   assert.match(refreshBody, /tasks\.slice\(INDEXES\.length\), CONCURRENCY/);
   assert.ok(refreshBody.indexOf("let optionsCompleted = 0;") <
