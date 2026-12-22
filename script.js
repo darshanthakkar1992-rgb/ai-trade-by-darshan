@@ -4104,7 +4104,7 @@ function switchToLive() {
   $("modeStatus").textContent = "UPSTOX ANALYTICS • CONNECTING";
   $("modeStatus").className = "mode-status live";
   $("liveNotice").hidden = false;
-  $("liveNotice").textContent = "Live Upstox candle data is read-only. Signals remain disabled while volume and strategy confirmations are incomplete.";
+  $("liveNotice").textContent = "Live Upstox data is read-only. BUY CE / BUY PE appears only after full validation. New paper entries remain paused during live testing.";
   $("demoModeBtn").classList.remove("active");
   $("liveModeBtn").classList.add("active");
   const tests = document.querySelector(".test-panel");
@@ -4116,7 +4116,7 @@ function switchToLive() {
   // Start the six-index historical overview batch while exchange status is checked.
   window.MultiIndexScanner?.warmOverview?.();
   refreshUpstoxMarketStatus();
-  window.MultiIndexPaperTrading?.start?.();
+  window.MultiIndexPaperTrading?.start?.({ allowNewEntries: false });
   if (upstoxMarketStatusTimer) clearInterval(upstoxMarketStatusTimer);
   upstoxMarketStatusTimer = setInterval(refreshUpstoxMarketStatus, 60000);
   futureCandles = [];

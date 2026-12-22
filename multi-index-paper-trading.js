@@ -24,6 +24,7 @@
   const state = { positions: {}, history: [], lastEntryByIndex: {} };
   const pending = new Map();
   let started = false;
+  let allowNewEntries = false;
   let lifecycleVersion = 0;
   let timer = null;
   let quoteInFlight = false;
@@ -692,6 +693,12 @@
       if (fiveMinuteRow) updateUnderlyingState(position, fiveMinuteRow, now);
     }
 
+    if (!allowNewEntries) {
+      if (Object.keys(state.positions).length) refreshQuotes();
+      render();
+      return;
+    }
+
     for (const row of rows) {
       if (!INDEXES.includes(row?.index) ||
           !["BUY CE", "BUY PE"].includes(row.signalStatus) ||
@@ -721,10 +728,13 @@
     render();
   }
 
-  function start() {
+  function start(options = {}) {
     lifecycleVersion++;
     started = true;
-    lastStatus = "LIVE PAPER MONITOR STARTING";
+    allowNewEntries = options?.allowNewEntries === true;
+    lastStatus = allowNewEntries
+      ? "LIVE PAPER MONITOR STARTING • NEW PAPER ENTRIES ENABLED"
+      : "LIVE PAPER MONITOR STARTING • EXISTING POSITIONS ONLY";
     if (timer) root.clearInterval(timer);
     timer = root.setInterval(refreshQuotes, REFRESH_MS);
     refreshQuotes();
@@ -734,6 +744,7 @@
   function stop() {
     lifecycleVersion++;
     started = false;
+    allowNewEntries = false;
     lastStatus = "LIVE PAPER MONITOR PAUSED • DEMO MODE";
     if (timer) root.clearInterval(timer);
     timer = null;
@@ -751,6 +762,7 @@
     start, stop, onScanProgress, refreshQuotes, render, importLegacy,
     isElementVisible,
     isEnabled: () => started,
+    isEntryEnabled: () => started && allowNewEntries,
     getPosition: index => state.positions[index] ? { ...state.positions[index] } : null,
     getPositions: () => Object.values(state.positions).map(item => ({ ...item })),
     getHistory: () => state.history.map(item => ({ ...item })),
