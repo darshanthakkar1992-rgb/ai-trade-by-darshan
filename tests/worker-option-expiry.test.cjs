@@ -285,7 +285,7 @@ test("full expiry-specific option chain exposes actual expiry list, close prices
 
 test("dashboard official closes use Upstox daily OHLC for all six exact index instruments", () => {
   const start = worker.indexOf('if (url.pathname === "/api/index-official-closes")');
-  const end = worker.indexOf('if (url.pathname === "/api/index-breadth")', start);
+  const end = worker.indexOf('if (url.pathname === "/api/index-overview")', start);
   assert.ok(start >= 0 && end > start, "official daily-close route must exist");
   const route = worker.slice(start, end);
   for (const [index, exchange, alias] of [
