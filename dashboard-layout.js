@@ -122,6 +122,7 @@
       '<section id="dashboardMarketOverviewContent">' +
         '<div class="dashboard-section-head"><div><h2>Market Overview</h2><p>Six indices • Read-only market signals</p></div><span class="dashboard-preview-tag" id="dashboardPreviewTag">SIX INDEX WATCHLIST</span></div>' +
         '<div class="dashboard-index-list" id="dashboardIndexCards"></div>' +
+        '<div id="dashboardScannerMount"></div>' +
         '<section class="dashboard-previous-levels">' +
           '<div class="dashboard-subheading"><h3>Previous Day High / Low</h3><span>Previous trading session</span></div>' +
           '<div class="dashboard-previous-levels-grid" id="dashboardPreviousDayLevels"></div>' +
@@ -223,23 +224,17 @@
   const diagnosticsDetails = document.createElement("details");
   diagnosticsDetails.className = "dashboard-diagnostics-subdetails";
   diagnosticsDetails.innerHTML = '<summary>Raw feed status</summary><div id="dashboardRawFeedMount"></div>';
-  const scannerDetails = document.createElement("details");
-  scannerDetails.id = "dashboardScannerDetails";
-  scannerDetails.className = "dashboard-diagnostics-subdetails";
-  scannerDetails.innerHTML = '<summary>60-feed multi-timeframe scanner</summary><div id="dashboardScannerMount"></div>';
-  scannerDetails.addEventListener("toggle", () => {
-    if (scannerDetails.open) window.MultiIndexScanner?.renderLatest?.();
-  });
   const demoDetails = document.createElement("details");
   demoDetails.className = "dashboard-diagnostics-subdetails";
   demoDetails.innerHTML = '<summary>Demo test controls</summary><div id="dashboardDemoControlsMount"></div>';
-  diagnostics.append(diagnosticsDetails, scannerDetails, demoDetails);
+  diagnostics.append(diagnosticsDetails, demoDetails);
   byId("dashboardDiagnosticsMount").appendChild(diagnostics);
   move("#darshanServerPanel", "dashboardRawFeedMount");
   move(".demo-status-strip", "dashboardRawFeedMount");
   move("#feedDiagnostics", "dashboardRawFeedMount");
   move("#indexBoard", "dashboardRawFeedMount");
   move("#multiIndexScannerPanel", "dashboardScannerMount");
+  window.MultiIndexScanner?.renderLatest?.();
   move(".test-panel", "dashboardDemoControlsMount");
 
   const paperPanel = byId("multiIndexPaperPanel");
