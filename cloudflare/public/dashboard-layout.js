@@ -455,6 +455,7 @@
     optionChainModal.setAttribute("aria-hidden", "false");
     document.body.classList.add("dashboard-option-chain-open");
     byId("dashboardOptionChainClose")?.focus();
+    window.AITradeOptionChainAutoScrollPending = true;
     window.setTimeout(() => window.AITradeRenderOptionChain?.(), 0);
   }
 

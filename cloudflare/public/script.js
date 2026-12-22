@@ -3642,6 +3642,22 @@ function renderOptionChainRows(rows, spot) {
   }
   body.replaceChildren(optionChainRowsFragment);
   if (optionChainScrollBox) optionChainScrollBox.scrollLeft = optionChainScrollLeft;
+
+  // When the option-chain modal opens, bring the current ATM strike into view once.
+  if (window.AITradeOptionChainAutoScrollPending === true) {
+    window.requestAnimationFrame(() => {
+      if (window.AITradeOptionChainAutoScrollPending !== true) return;
+      const dialog = document.querySelector("#dashboardOptionChainModal .dashboard-option-chain-dialog");
+      const atmRow = document.querySelector("#dashboardOptionChainModal #optionChainRows .option-atm-row");
+      if (!dialog || !atmRow || !dialog.contains(atmRow)) return;
+      const dialogRect = dialog.getBoundingClientRect();
+      const rowRect = atmRow.getBoundingClientRect();
+      const targetTop = dialog.scrollTop + rowRect.top - dialogRect.top -
+        (dialog.clientHeight - rowRect.height) / 2;
+      dialog.scrollTo({ top: Math.max(0, targetTop), behavior: "auto" });
+      window.AITradeOptionChainAutoScrollPending = false;
+    });
+  }
 }
 
 function isOptionChainPanelVisible() {
