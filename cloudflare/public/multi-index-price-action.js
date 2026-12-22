@@ -1,6 +1,31 @@
 "use strict";
 
 (function (root) {
+  const IST_DAY = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit"
+  });
+  const IST_PARTS = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Kolkata", weekday: "short", hour: "2-digit", minute: "2-digit",
+    hourCycle: "h23"
+  });
+  const VALID_WEEKDAYS = new Set(["Mon", "Tue", "Wed", "Thu", "Fri"]);
+
+  function currentCashSessionBars(bars, now, interval) {
+    const today = IST_DAY.format(new Date(now));
+    const intervalMs = interval * 60000;
+    return bars.filter(bar => {
+      const start = new Date(bar.time);
+      const end = new Date(bar.time + intervalMs - 1);
+      const from = Object.fromEntries(IST_PARTS.formatToParts(start).map(part => [part.type, part.value]));
+      const to = Object.fromEntries(IST_PARTS.formatToParts(end).map(part => [part.type, part.value]));
+      const startMinute = Number(from.hour) * 60 + Number(from.minute);
+      const endMinute = Number(to.hour) * 60 + Number(to.minute);
+      return IST_DAY.format(start) === today && IST_DAY.format(end) === today &&
+        VALID_WEEKDAYS.has(from.weekday) && from.weekday === to.weekday &&
+        startMinute >= 555 && endMinute < 930;
+    });
+  }
+
   function analyze(rawCandles, side, options = {}) {
     const interval = Number(options.interval || 5);
     const now = Number.isFinite(options.now) ? options.now : Date.now();
@@ -41,6 +66,56 @@
     const tolerance = Number(options.tolerancePct ?? 0.15) / 100;
     const maxRiskPct = Number(options.maxRiskPct ?? 1);
     const rewardRisk = Number(options.rewardRisk ?? 1.5);
+
+    // Previous-session levels come from the independently validated 5-minute
+    // cash-session history. When supplied, do not trade against a breached level
+    // until a completed-candle reclaim/retest (or rejection/retest) is confirmed.
+    const previous = options.previousSessionLevels;
+    if (previous != null) {
+      const previousDate = String(previous.date || "");
+      const pdh = Number(previous.high);
+      const pdl = Number(previous.low);
+      const today = IST_DAY.format(new Date(now));
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(previousDate) || previousDate >= today ||
+          !Number.isFinite(pdh) || !Number.isFinite(pdl) || pdh <= pdl || pdl <= 0) {
+        return { valid: false, side, reason: "PREVIOUS_SESSION_LEVELS_INVALID" };
+      }
+      const sessionBars = currentCashSessionBars(bars, now, interval);
+      if (!sessionBars.length) {
+        return {
+          valid: false, side, previousSessionDate: previousDate,
+          reason: "PREVIOUS_SESSION_LEVELS_SESSION_CANDLES_NOT_READY"
+        };
+      }
+
+      if (side === "BULLISH" && sessionBars.some(bar => bar.low < pdl)) {
+        const reclaimBreakout = breakout.close > pdl && breakout.close > breakout.open;
+        const reclaimRetest = retest.low <= pdl * (1 + tolerance) && retest.close >= pdl;
+        const reclaimConfirm = confirm.close > confirm.open &&
+          confirm.close > retest.high && confirm.close > pdl;
+        if (!reclaimBreakout || !reclaimRetest || !reclaimConfirm) {
+          return {
+            valid: false, side, level: pdl, previousSessionDate: previousDate,
+            previousSessionHigh: pdh, previousSessionLow: pdl,
+            reason: "PDL_RECLAIM_RETEST_REQUIRED"
+          };
+        }
+      }
+
+      if (side === "BEARISH" && sessionBars.some(bar => bar.high > pdh)) {
+        const rejectionBreakdown = breakout.close < pdh && breakout.close < breakout.open;
+        const rejectionRetest = retest.high >= pdh * (1 - tolerance) && retest.close <= pdh;
+        const rejectionConfirm = confirm.close < confirm.open &&
+          confirm.close < retest.low && confirm.close < pdh;
+        if (!rejectionBreakdown || !rejectionRetest || !rejectionConfirm) {
+          return {
+            valid: false, side, level: pdh, previousSessionDate: previousDate,
+            previousSessionHigh: pdh, previousSessionLow: pdl,
+            reason: "PDH_REJECTION_RETEST_REQUIRED"
+          };
+        }
+      }
+    }
     function riskPlan(entry, stopLoss, level) {
       const risk = Math.abs(entry - stopLoss);
       const riskPct = entry > 0 ? risk / entry * 100 : Infinity;

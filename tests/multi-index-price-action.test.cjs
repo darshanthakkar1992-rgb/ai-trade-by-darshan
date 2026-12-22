@@ -48,3 +48,33 @@ const timed = candles("BULLISH");
 const lastStart = Date.parse(timed.at(-1)[0]);
 assert.equal(analyze(timed, "BULLISH", { now: lastStart + 5 * 60000 - 1 }).reason, "COMPLETED_CANDLE_HISTORY_NOT_READY");
 console.log("Multi-index price-action tests passed.");
+
+const sessionNow = Date.parse("2026-12-15T06:00:00.000Z"); // 11:30 IST
+const bullishPdlConfirmed = analyze(bullishRows, "BULLISH", {
+  now: sessionNow,
+  previousSessionLevels: { date: "2026-12-14", high: 120, low: 101 }
+});
+assert.equal(bullishPdlConfirmed.valid, true, JSON.stringify(bullishPdlConfirmed));
+const bullishPdlPending = analyze(bullishRows, "BULLISH", {
+  now: sessionNow,
+  previousSessionLevels: { date: "2026-12-14", high: 120, low: 101.5 }
+});
+assert.equal(bullishPdlPending.valid, false);
+assert.equal(bullishPdlPending.reason, "PDL_RECLAIM_RETEST_REQUIRED");
+
+const bearishPdhConfirmed = analyze(bearishRows, "BEARISH", {
+  now: sessionNow,
+  previousSessionLevels: { date: "2026-12-14", high: 98.5, low: 80 }
+});
+assert.equal(bearishPdhConfirmed.valid, true, JSON.stringify(bearishPdhConfirmed));
+const bearishPdhPending = analyze(bearishRows, "BEARISH", {
+  now: sessionNow,
+  previousSessionLevels: { date: "2026-12-14", high: 97, low: 80 }
+});
+assert.equal(bearishPdhPending.valid, false);
+assert.equal(bearishPdhPending.reason, "PDH_REJECTION_RETEST_REQUIRED");
+assert.equal(analyze(bullishRows, "BULLISH", {
+  now: sessionNow,
+  previousSessionLevels: { date: "2026-12-15", high: 120, low: 101 }
+}).reason, "PREVIOUS_SESSION_LEVELS_INVALID");
+

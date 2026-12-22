@@ -5,6 +5,8 @@ const test = require("node:test");
 const fs = require("node:fs");
 const scannerSource = fs.readFileSync("multi-market-scanner.js", "utf8");
 require("../market-math.js");
+require("../dashboard-market-levels.js");
+require("../multi-index-price-action.js");
 let relativeVolumeFixture = {
   available: true, volumeOK: true, averageVolume: 900, latestVolume: 1000, historicalSamples: 3
 };
@@ -456,6 +458,66 @@ const gatedSummary = globalThis.MultiIndexScanner.countGatedSetups([
 assert.equal(gatedSummary, 3, "Summary counts gated CE/PE setups across supported timeframes");
 
 console.log("Multi-index scanner freshness and futures VWAP quality tests passed.");
+
+function sessionBarsForScanner(day, count, base, step = 0) {
+  const start = Date.parse(day + "T03:45:00.000Z"); // 09:15 IST
+  return Array.from({ length: count }, (_, i) => {
+    const open = base + i * step;
+    return {
+      timestamp: new Date(start + i * 5 * 60000).toISOString(),
+      open, high: open + 1, low: open - 1, close: open + 0.2
+    };
+  });
+}
+
+test("scanner locks bullish signals below previous-day low until PDH/PDL levels and reclaim retest are ready", () => {
+  const previousSession = sessionBarsForScanner("2026-12-15", 75, 100);
+  const currentSession = sessionBarsForScanner("2026-12-16", 9, 95);
+  const candles = [...previousSession, ...currentSession];
+  const lastCandleAt = new Date(FIXED_NOW - 5 * 60000).toISOString();
+  const candidate = {
+    index: "NIFTY", interval: 5, status: "BULLISH BIAS",
+    close: 95.2, lastCandleAt, candles
+  };
+  const higher15 = {
+    index: "NIFTY", interval: 15, status: "BULLISH BIAS",
+    lastCandleAt: new Date(FIXED_NOW - 15 * 60000).toISOString()
+  };
+  const higher30 = {
+    index: "NIFTY", interval: 30, status: "BULLISH BIAS",
+    lastCandleAt: new Date(FIXED_NOW - 30 * 60000).toISOString()
+  };
+  const allowed = globalThis.MultiIndexScanner.applyCandidateAnalysis(
+    candidate, [candidate, higher15, higher30], new Map(), new Map(), new Map(), FIXED_NOW
+  );
+  assert.equal(allowed, false);
+  assert.equal(candidate.previousSessionLevels.date, "2026-12-15");
+  assert.equal(candidate.previousSessionLevels.low, 99);
+  assert.equal(candidate.signalStatus, "WAIT • PDL_RECLAIM_RETEST_REQUIRED");
+  assert.equal(candidate.optionAnalysis.reason, "PDL_RECLAIM_RETEST_REQUIRED");
+});
+
+test("scanner fails closed when a complete previous cash session cannot be verified", () => {
+  const candles = sessionBarsForScanner("2026-12-16", 9, 95);
+  const lastCandleAt = new Date(FIXED_NOW - 5 * 60000).toISOString();
+  const candidate = {
+    index: "NIFTY", interval: 5, status: "BULLISH BIAS",
+    close: 95.2, lastCandleAt, candles
+  };
+  const higher15 = {
+    index: "NIFTY", interval: 15, status: "BULLISH BIAS",
+    lastCandleAt: new Date(FIXED_NOW - 15 * 60000).toISOString()
+  };
+  const higher30 = {
+    index: "NIFTY", interval: 30, status: "BULLISH BIAS",
+    lastCandleAt: new Date(FIXED_NOW - 30 * 60000).toISOString()
+  };
+  assert.equal(globalThis.MultiIndexScanner.applyCandidateAnalysis(
+    candidate, [candidate, higher15, higher30], new Map(), new Map(), new Map(), FIXED_NOW
+  ), false);
+  assert.equal(candidate.signalStatus, "WAIT • PREVIOUS SESSION PDH/PDL NOT READY");
+});
+
 
 
 test("scanner recognizes direct and nested Upstox 429 rate-limit responses", () => {
