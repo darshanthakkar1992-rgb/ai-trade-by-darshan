@@ -2379,8 +2379,8 @@ export default {
       }
     }
 
-    // Official daily close for all six dashboard indices. Never substitute a 5-minute candle close.
-    // Upstox daily OHLC returns the current and previous completed daily-session snapshots.
+    // Official daily close for all six dashboard indices. Never substitute an intraday candle close.
+    // Use the batched daily OHLC snapshot first, then exact-index historical daily candles for gaps.
     if (url.pathname === "/api/index-official-closes") {
       if (!env.UPSTOX_ACCESS_TOKEN) {
         return json({ ok: false, provider: "UPSTOX", error: "TOKEN_NOT_CONFIGURED" }, 503, headers);
