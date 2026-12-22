@@ -161,6 +161,26 @@ const oneDirectionalExpiry = globalThis.MultiIndexOptionEngine.evaluate({
 assert.equal(oneDirectionalExpiry.action, "WAIT");
 assert.equal(oneDirectionalExpiry.reason, "TWO_EXPIRY_CONFIRMATION_NOT_ALIGNED");
 
+// BSE membership-only breadth is visible as context but cannot pass the heavyweight gate.
+const bseUnweightedBreadth = {
+  valid: true, mode: "UNWEIGHTED_ADVANCE_DECLINE",
+  status: "BULLISH ADVANCE/DECLINE BREADTH",
+  index: "SENSEX", exchange: "BSE",
+  source: "BSE_OFFICIAL_CONSTITUENT_API",
+  receivedAt: new Date(fixtureNow).toISOString()
+};
+const bseWeightGate = globalThis.MultiIndexOptionEngine.evaluate({
+  technical: { status: "BULLISH BIAS", index: "SENSEX" },
+  breadth: bseUnweightedBreadth,
+  futuresStatus: "BULLISH VWAP CONFIRM",
+  futuresReceivedAt: new Date(fixtureNow).toISOString(),
+  spot: 25400,
+  priceAction: { valid: true, side: "BULLISH", level: 25420, entry: 25450, stopLoss: 25350, target: 25600, riskPct: 0.39, rewardRisk: 1.5 },
+  chains: [bullishChain, bullishNextChain]
+});
+assert.equal(bseWeightGate.action, "WAIT");
+assert.equal(bseWeightGate.reason, "BSE_OFFICIAL_WEIGHTED_COMPONENTS_NOT_CONFIGURED");
+
 // Both expiries pointing opposite to the technical bias cannot create a candidate.
 const opposingExpiries = globalThis.MultiIndexOptionEngine.evaluate({
   technical: { status: "BULLISH BIAS", index: "NIFTY" },
