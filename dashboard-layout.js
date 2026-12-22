@@ -15,6 +15,9 @@
     BANKEX: "coverageBankexPrice"
   };
   const THEME_KEY = "ai-trade-by-darshan-dashboard-theme-v1";
+  const dashboardCardNodes = new Map();
+  let previousDayLevelsSignature = "";
+  let liveSignalCardsSignature = "";
   const byId = id => document.getElementById(id);
   const money = value => {
     const number = Number(value);
@@ -394,7 +397,7 @@
     try { localStorage.setItem("ai-trade-by-darshan-last-view", "dashboard"); } catch (_) {}
     requestAnimationFrame(() => {
       window.dispatchEvent(new Event("resize"));
-      byId("dashboardIndexDetail")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      byId("dashboardIndexDetail")?.scrollIntoView({ behavior: "auto", block: "start" });
     });
   }
 
@@ -417,7 +420,7 @@
   });
   byId("dashboardBackToOverview")?.addEventListener("click", () => {
     showMarketOverview();
-    byId("dashboardMarketOverviewContent")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    byId("dashboardMarketOverviewContent")?.scrollIntoView({ behavior: "auto", block: "start" });
   });
   activateView("dashboard");
 
@@ -550,12 +553,25 @@
     const scannerMode = window.MultiIndexScanner?.getMode?.() || "idle";
     const now = Date.now();
     const cards = INDEXES.map(index => getIndexData(index, rows, scannerMode, now));
-    host.replaceChildren();
+
     for (const item of cards) {
-      const article = document.createElement("button");
-      article.type = "button";
-      article.className = "dashboard-index-row";
-      article.dataset.index = item.index;
+      let article = dashboardCardNodes.get(item.index);
+      if (!article) {
+        article = document.createElement("button");
+        article.type = "button";
+        article.className = "dashboard-index-row";
+        article.dataset.index = item.index;
+        article.innerHTML =
+          '<span class="dashboard-index-ident"><strong></strong><small class="dashboard-index-price-label"></small><span class="dashboard-index-price-value"></span></span>' +
+          '<span class="dashboard-index-change"></span>' +
+          '<span class="dashboard-index-spark"></span>' +
+          '<span class="dashboard-index-trend"></span>' +
+          '<span class="dashboard-index-signal"></span>' +
+          '<span class="dashboard-index-open">OPEN CHART ›</span>';
+        article.addEventListener("click", () => openIndexDetail(article.dataset.index));
+        dashboardCardNodes.set(item.index, article);
+      }
+
       article.setAttribute("aria-label", "View live signals for " + item.index);
       const pctText = Number.isFinite(item.change)
         ? (item.change > 0 ? "+" : "") + item.change.toFixed(2) + "%" : "--";
@@ -566,29 +582,66 @@
       const trendText = item.trend === "BULLISH" ? "BULLISH" :
         item.trend === "BEARISH" ? "BEARISH" :
         item.trend === "SIDEWAYS" ? "SIDEWAYS" : "WAIT";
-      article.innerHTML =
-        '<span class="dashboard-index-ident"><strong>' + item.index + '</strong><small class="dashboard-index-price-label">' + item.priceLabel + '</small><span class="dashboard-index-price-value">' + money(item.price) + '</span></span>' +
-        '<span class="dashboard-index-change ' + tone + '">' +
-          (Number.isFinite(item.change) && item.change >= 0 ? "▲ " : Number.isFinite(item.change) ? "▼ " : "") + pctText + '</span>' +
-        '<span class="dashboard-index-spark">' + makeSparkline(item.candles, tone) + '</span>' +
-        '<span class="dashboard-index-trend">' + trendText + '</span>' +
-        '<span class="dashboard-index-signal ' + signalClass + '">' + item.signal + '</span>' +
-        '<span class="dashboard-index-open">OPEN CHART ›</span>';
-      article.addEventListener("click", () => openIndexDetail(item.index));
-      host.appendChild(article);
+
+      const indexLabel = article.querySelector(".dashboard-index-ident > strong");
+      const priceLabel = article.querySelector(".dashboard-index-price-label");
+      const priceValue = article.querySelector(".dashboard-index-price-value");
+      const changeNode = article.querySelector(".dashboard-index-change");
+      const sparkNode = article.querySelector(".dashboard-index-spark");
+      const trendNode = article.querySelector(".dashboard-index-trend");
+      const signalNode = article.querySelector(".dashboard-index-signal");
+
+      if (indexLabel && indexLabel.textContent !== item.index) indexLabel.textContent = item.index;
+      if (priceLabel && priceLabel.textContent !== item.priceLabel) priceLabel.textContent = item.priceLabel;
+      const formattedPrice = money(item.price);
+      if (priceValue && priceValue.textContent !== formattedPrice) priceValue.textContent = formattedPrice;
+      if (changeNode) {
+        const changeText = (Number.isFinite(item.change) && item.change >= 0 ? "▲ " :
+          Number.isFinite(item.change) ? "▼ " : "") + pctText;
+        if (changeNode.className !== "dashboard-index-change " + tone) {
+          changeNode.className = "dashboard-index-change " + tone;
+        }
+        if (changeNode.textContent !== changeText) changeNode.textContent = changeText;
+      }
+
+      const sparkSignature = tone + "|" + (Array.isArray(item.candles)
+        ? item.candles.slice(-14).map(candle => String(candle?.close ?? "")).join(",")
+        : "");
+      if (sparkNode && article.dataset.sparkSignature !== sparkSignature) {
+        sparkNode.innerHTML = makeSparkline(item.candles, tone);
+        article.dataset.sparkSignature = sparkSignature;
+      }
+      if (trendNode && trendNode.textContent !== trendText) trendNode.textContent = trendText;
+      if (signalNode) {
+        if (signalNode.className !== "dashboard-index-signal " + signalClass) {
+          signalNode.className = "dashboard-index-signal " + signalClass;
+        }
+        if (signalNode.textContent !== item.signal) signalNode.textContent = item.signal;
+      }
+
+      // Append only on first creation or if another component detached the card.
+      // Never replace the six live buttons during the periodic quote refresh.
+      if (article.parentElement !== host) host.appendChild(article);
     }
-    const liveStatus = (byId("modeStatus")?.textContent || "").toUpperCase();
-    const liveQuoteCount = cards.filter(item => Number.isFinite(item.price)).length;
+
     const tag = byId("dashboardPreviewTag");
-    const isDemo = liveStatus.includes("DEMO") || (byId("headerMode")?.textContent || "").toUpperCase().includes("DEMO");
-    if (tag) tag.textContent = "READ-ONLY • NO BROKER ORDERS";
-    syncSettingsDialog();
+    const previewText = "READ-ONLY • NO BROKER ORDERS";
+    if (tag && tag.textContent !== previewText) tag.textContent = previewText;
   }
 
   function renderPreviousDayLevels() {
     const host = byId("dashboardPreviousDayLevels");
     if (!host) return;
     const rows = getScannerRows();
+    const signature = INDEXES.map(index => {
+      const row = rows.find(item => item?.index === index && Number(item.interval) === 5);
+      const candles = Array.isArray(row?.candles) ? row.candles : [];
+      return index + ":" + candles.map(bar =>
+        [bar?.timestamp || "", bar?.high ?? "", bar?.low ?? ""].join(",")
+      ).join(";");
+    }).join("|");
+    if (signature === previousDayLevelsSignature) return;
+    previousDayLevelsSignature = signature;
     host.replaceChildren();
 
     for (const index of INDEXES) {
@@ -714,12 +767,22 @@
     return card;
   }
 
+  function commitLiveSignalCards(host, status, cards, statusText) {
+    const signature = statusText + "|" + cards.map(card =>
+      card.className + ":" + card.textContent
+    ).join("|");
+    if (signature !== liveSignalCardsSignature) {
+      liveSignalCardsSignature = signature;
+      host.replaceChildren(...cards);
+    }
+    if (status.textContent !== statusText) status.textContent = statusText;
+  }
+
   function renderLiveSignalCards() {
     const host = byId("dashboardSignalCards");
     const status = byId("dashboardSignalStatus");
     if (!host || !status) return;
 
-    host.replaceChildren();
     const now = Date.now();
     const modeText = (byId("headerMode")?.textContent || "").toUpperCase();
     const scannerMode = window.MultiIndexScanner?.getMode?.() || "idle";
@@ -728,17 +791,18 @@
     const marketText = sourceStatus + " " + scenarioStatus;
 
     if (/MARKET CLOSED|CLOSING_END/.test(marketText)) {
-      status.textContent = "MARKET CLOSED • LIVE SIGNALS PAUSED";
+      commitLiveSignalCards(host, status, [], "MARKET CLOSED • LIVE SIGNALS PAUSED");
       return;
     }
     if (!modeText.includes("LIVE")) {
-      status.textContent = "LIVE MODE REQUIRED";
+      commitLiveSignalCards(host, status, [], "LIVE MODE REQUIRED");
       return;
     }
     if (scannerMode !== "live") {
-      status.textContent = /HISTORICAL/.test(marketText)
+      const pausedStatus = /HISTORICAL/.test(marketText)
         ? "LIVE DATA NOT AVAILABLE • SIGNALS PAUSED"
         : "LIVE DATA NOT VERIFIED • SIGNALS PAUSED";
+      commitLiveSignalCards(host, status, [], pausedStatus);
       return;
     }
 
@@ -818,8 +882,7 @@
       }));
     }
 
-    for (const card of cards) host.appendChild(card);
-    status.textContent = cards.length ? "" : "WAIT";
+    commitLiveSignalCards(host, status, cards, cards.length ? "" : "WAIT");
   }
 
   function formatSignedRupees(value) {
@@ -888,7 +951,9 @@
   }
 
   refresh();
-  window.setInterval(refresh, 1500);
+  // The quote feed updates every few seconds; keep the UI polling aligned to
+  // that cadence and avoid needless work while the user is scrolling/clicking.
+  window.setInterval(refresh, 3000);
   window.addEventListener("storage", event => {
     if (event.key === THEME_KEY) applyTheme(event.newValue === "dark" ? "dark" : "light");
   });
