@@ -634,7 +634,7 @@ test("historical scanner also batches all six primary 5-minute index feeds", () 
   const refreshStart = scannerSource.indexOf("async function refreshHistorical()");
   const refreshEnd = scannerSource.indexOf("function start()", refreshStart);
   const refreshBody = scannerSource.slice(refreshStart, refreshEnd);
-  assert.match(refreshBody, /tasks\.slice\(0, INDEXES\.length\), PRIMARY_CONCURRENCY\)/);
+  assert.match(refreshBody, /fetchPrimaryResults\(tasks\.slice\(0, INDEXES\.length\)\)/);
   assert.match(refreshBody, /HISTORICAL PRIMARY 5-MIN BATCH/);
   assert.match(refreshBody, /tasks\.slice\(INDEXES\.length\), CONCURRENCY/);
   assert.doesNotMatch(refreshBody, /runPool\(tasks, 1,/);
