@@ -207,7 +207,8 @@ test("main option-chain panel loads selected index OI/PCR and keeps automated en
   const body = script.slice(start, end);
   assert.match(body, /api\/index-option-chain\?index=/);
   assert.match(body, /payload\.index !== selectedIndex/);
-  assert.match(body, /optionChainSnapshot = \{\s*index: selectedIndex/);
+  assert.match(body, /const nextSnapshot = \{\s*index: selectedIndex/);
+  assert.match(body, /optionChainSnapshot = nextSnapshot/);
   assert.match(body, /selectedIndex === "NIFTY" && timeframeMinutes === 5/);
   assert.match(body, /SIGNAL ENGINE NOT ENABLED/);
 });
