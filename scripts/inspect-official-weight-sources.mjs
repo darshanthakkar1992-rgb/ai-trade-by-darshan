@@ -485,10 +485,88 @@ async function inspectBseDiscovery() {
   }
 }
 
+
+async function inspectBseWeightEndpoints() {
+  const probes = [
+    {
+      label: "BSE legacy IndexWatch weight page",
+      url: "https://www.bseindia.com/sensex/IndicesWatch_Weight.aspx?iname=BSE%20SENSEX&index_Code=16"
+    },
+    {
+      label: "BSE official constituent download API",
+      url: "https://www.bseindices.com/AsiaIndexAPI/api/Codewise_IndicesDownload/w?code=16"
+    },
+    {
+      label: "BSE official SENSEX constituent JSON API",
+      url: "https://www.bseindices.com/AsiaIndexAPI/api/Codewise_Indices/w?code=16"
+    },
+    {
+      label: "BSE official SENSEX metadata API",
+      url: "https://www.bseindices.com/AsiaIndexAPI/api/AsiaIndexDescriptionnew/w?indexcode=16"
+    },
+    {
+      label: "BSE official BANKEX constituent download API",
+      url: "https://www.bseindices.com/AsiaIndexAPI/api/Codewise_IndicesDownload/w?code=53"
+    }
+  ];
+
+  for (const probe of probes) {
+    try {
+      const response = await fetchWithRetry(probe.url, {
+        headers: {
+          "User-Agent": "Mozilla/5.0 (compatible; AITradeByDarshan/1.0)",
+          "Accept": "application/json, text/csv, text/html, application/octet-stream, */*",
+          "Referer": "https://www.bseindices.com/"
+        }
+      }, 30000);
+      const bytes = await response.arrayBuffer();
+      const data = Buffer.from(bytes);
+      const contentType = response.headers.get("content-type") || "";
+      const disposition = response.headers.get("content-disposition") || "";
+      const looksZip = data.length >= 4 && data.readUInt32LE(0) === 0x04034b50;
+      const looksOle = data.length >= 8 && data.subarray(0, 8).toString("hex") === "d0cf11e0a1b11ae1";
+      const preview = /json|text|html|xml|csv/i.test(contentType)
+        ? data.toString("utf8").slice(0, 5000).replace(/\\s+/g, " ")
+        : data.subarray(0, 96).toString("hex");
+      let parsed = null;
+      if (/json/i.test(contentType)) {
+        try { parsed = JSON.parse(data.toString("utf8")); } catch {}
+      }
+      const serialized = parsed ? JSON.stringify(parsed) : preview;
+      const hasWeightFields = /weightage|weight|index.?shares|free.?float|iwf/i.test(serialized);
+      const hasCurrentMember = /SHRIRAM|511218/i.test(serialized);
+      const hasRemovedMember = /TRENT|500251/i.test(serialized);
+      console.log("BSE WEIGHT SOURCE PROBE:", JSON.stringify({
+        label: probe.label,
+        requestedUrl: probe.url,
+        finalUrl: response.url,
+        status: response.status,
+        contentType,
+        disposition,
+        bytes: data.length,
+        looksZip,
+        looksOle,
+        hasWeightFields,
+        hasCurrentMember,
+        hasRemovedMember,
+        parsedKeys: parsed && typeof parsed === "object" ? Object.keys(parsed) : [],
+        preview
+      }));
+    } catch (error) {
+      console.log("BSE WEIGHT SOURCE PROBE ERROR:", JSON.stringify({
+        label: probe.label,
+        url: probe.url,
+        error: String(error?.message || error).slice(0, 240)
+      }));
+    }
+  }
+}
+
 const inspections = [
   ["NSE monthly-report weights", inspectNse],
   ["NSE Midcap Select constituent source", inspectNseMidcapPage],
-  ["BSE official constituent-source discovery", inspectBseDiscovery]
+  ["BSE official constituent-source discovery", inspectBseDiscovery],
+  ["BSE official full-weight endpoint discovery", inspectBseWeightEndpoints]
 ];
 
 const results = await Promise.allSettled(
