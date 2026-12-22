@@ -1,6 +1,17 @@
 "use strict";
 
 (function (root) {
+  // A breadth snapshot must belong to the same exchange as the selected index.
+  // This prevents an otherwise valid NSE/BSE payload from confirming another index.
+  const INDEX_EXCHANGES = Object.freeze({
+    NIFTY: "NSE",
+    BANKNIFTY: "NSE",
+    FINNIFTY: "NSE",
+    MIDCPNIFTY: "NSE",
+    SENSEX: "BSE",
+    BANKEX: "BSE"
+  });
+
   function summarizeChain(chain, now = Date.now()) {
     const receivedAt = Date.parse(chain?.receivedAt || "");
     if (!Number.isFinite(receivedAt) || receivedAt > now + 30000 || now - receivedAt > 120000) {
@@ -62,6 +73,14 @@
       return { action: "WAIT", reason: "FUTURES_CONFIRMATION_STALE_OR_UNVERIFIED" };
     }
     const breadth = input.breadth;
+    const technicalIndex = String(technical.index || "").trim().toUpperCase();
+    if (technicalIndex) {
+      const expectedExchange = INDEX_EXCHANGES[technicalIndex];
+      if (!expectedExchange || breadth?.exchange !== expectedExchange ||
+          String(breadth?.index || "").trim().toUpperCase() !== technicalIndex) {
+        return { action: "WAIT", reason: "INDEX_EXCHANGE_OR_IDENTITY_MISMATCH" };
+      }
+    }
     const expectedWeightedBreadth = side === "BULLISH" ? "BULLISH BREADTH CONFIRM" : "BEARISH BREADTH CONFIRM";
     const breadthReceivedAt = Date.parse(breadth?.receivedAt || "");
     const allowedBreadthSources = breadth?.exchange === "NSE"
