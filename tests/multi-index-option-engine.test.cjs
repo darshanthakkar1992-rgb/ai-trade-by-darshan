@@ -181,6 +181,68 @@ const bseWeightGate = globalThis.MultiIndexOptionEngine.evaluate({
 assert.equal(bseWeightGate.action, "WAIT");
 assert.equal(bseWeightGate.reason, "BSE_OFFICIAL_WEIGHTED_COMPONENTS_NOT_CONFIGURED");
 
+
+// Every NSE index with its own correctly identified NSE weighted breadth can pass the shared gate.
+for (const index of ["NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY"]) {
+  const result = globalThis.MultiIndexOptionEngine.evaluate({
+    technical: { status: "BULLISH BIAS", index },
+    breadth: { ...bullishBreadth, index, exchange: "NSE" },
+    futuresStatus: "BULLISH VWAP CONFIRM",
+    futuresReceivedAt: new Date(fixtureNow).toISOString(),
+    spot: 25400,
+    priceAction: { valid: true, side: "BULLISH", level: 25420, entry: 25450, stopLoss: 25350, target: 25600, riskPct: 0.39, rewardRisk: 1.5 },
+    chains: [bullishChain, bullishNextChain]
+  });
+  assert.equal(result.action, "PRELIMINARY_CANDIDATE", index + ": " + JSON.stringify(result));
+}
+
+// A cross-exchange breadth payload must never confirm an index from the other exchange.
+for (const mismatch of [
+  {
+    index: "NIFTY", exchange: "BSE", source: "BSE_OFFICIAL_CONSTITUENT_API",
+    weightSource: "BSE_OFFICIAL_INDEX_COMPONENT_WEIGHTS"
+  },
+  {
+    index: "SENSEX", exchange: "NSE", source: "NSE_OFFICIAL_CONSTITUENT_FILE",
+    weightSource: "NSE_INDICES_MONTHLY_REPORT_WEIGHTAGE"
+  },
+  {
+    index: "BANKEX", exchange: "NSE", source: "NSE_OFFICIAL_CONSTITUENT_FILE",
+    weightSource: "NSE_INDICES_MONTHLY_REPORT_WEIGHTAGE"
+  }
+]) {
+  const result = globalThis.MultiIndexOptionEngine.evaluate({
+    technical: { status: "BULLISH BIAS", index: mismatch.index },
+    breadth: {
+      ...bullishBreadth,
+      index: mismatch.index,
+      exchange: mismatch.exchange,
+      source: mismatch.source,
+      weightSource: mismatch.weightSource
+    },
+    futuresStatus: "BULLISH VWAP CONFIRM",
+    futuresReceivedAt: new Date(fixtureNow).toISOString(),
+    spot: 25400,
+    priceAction: { valid: true, side: "BULLISH", level: 25420, entry: 25450, stopLoss: 25350, target: 25600, riskPct: 0.39, rewardRisk: 1.5 },
+    chains: [bullishChain, bullishNextChain]
+  });
+  assert.equal(result.action, "WAIT", mismatch.index + ": " + JSON.stringify(result));
+  assert.equal(result.reason, "INDEX_EXCHANGE_OR_IDENTITY_MISMATCH");
+}
+
+// A different index ID on an otherwise valid NSE payload is also rejected.
+const wrongIndexIdentity = globalThis.MultiIndexOptionEngine.evaluate({
+  technical: { status: "BULLISH BIAS", index: "FINNIFTY" },
+  breadth: { ...bullishBreadth, index: "NIFTY", exchange: "NSE" },
+  futuresStatus: "BULLISH VWAP CONFIRM",
+  futuresReceivedAt: new Date(fixtureNow).toISOString(),
+  spot: 25400,
+  priceAction: { valid: true, side: "BULLISH", level: 25420, entry: 25450, stopLoss: 25350, target: 25600, riskPct: 0.39, rewardRisk: 1.5 },
+  chains: [bullishChain, bullishNextChain]
+});
+assert.equal(wrongIndexIdentity.action, "WAIT");
+assert.equal(wrongIndexIdentity.reason, "INDEX_EXCHANGE_OR_IDENTITY_MISMATCH");
+
 // Both expiries pointing opposite to the technical bias cannot create a candidate.
 const opposingExpiries = globalThis.MultiIndexOptionEngine.evaluate({
   technical: { status: "BULLISH BIAS", index: "NIFTY" },
