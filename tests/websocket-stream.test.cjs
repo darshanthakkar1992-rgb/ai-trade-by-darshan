@@ -742,3 +742,21 @@ test("chart canvas does not paint during the Market Overview first render", () =
   assert.match(body, /const dashboardDetail = \$\("dashboardIndexDetail"\)/);
   assert.match(body, /if \(!dashboardDetail \|\| dashboardDetail\.hidden\) return/);
 });
+
+
+test("dashboard close prices require fresh official Upstox daily OHLC and confirmed exchange close", () => {
+  assert.match(script, /function refreshOfficialIndexCloses\(force = false\)/);
+  assert.match(script, /\/api\/index-official-closes/);
+  assert.match(script, /window\.AITradeGetOfficialIndexClose = index =>/);
+  assert.match(script, /market\?\.status !== "NORMAL_CLOSE"/);
+  assert.match(script, /age > 120000/);
+  assert.match(script, /refreshOfficialIndexCloses\(\);/);
+});
+
+test("Dashboard never labels a historical five-minute candle close as the index close", () => {
+  const layout = fs.readFileSync("dashboard-layout.js", "utf8");
+  assert.match(layout, /window\.AITradeGetOfficialIndexClose\?\.\(index\)/);
+  assert.match(layout, /"OFFICIAL CLOSE"/);
+  assert.match(layout, /"CLOSE UNAVAILABLE"/);
+  assert.doesNotMatch(layout, /latestHistoricalClose/);
+});
