@@ -1262,10 +1262,10 @@ body.ui-dark .dashboard-option-chain-btn:hover{background:#174b75}
   position:fixed;inset:0;z-index:10000;display:grid;place-items:center;padding:12px
 }
 .dashboard-option-chain-backdrop{
-  position:absolute;inset:0;background:rgba(2,9,18,.76);backdrop-filter:blur(3px)
+  position:absolute;inset:0;background:rgba(2,9,18,.56);backdrop-filter:blur(3px)
 }
 .dashboard-option-chain-dialog{
-  position:relative;z-index:1;width:min(1080px,calc(100vw - 24px));
+  position:relative;z-index:1;width:min(820px,calc(100vw - 24px));
   max-height:calc(100vh - 24px);overflow:auto;overscroll-behavior:contain;
   padding:12px;background:#081a2c;border:1px solid #35516c;border-radius:15px;
   box-shadow:0 22px 70px rgba(0,0,0,.48)
@@ -1336,3 +1336,5 @@ body.ui-light #dashboardOptionChainModal #optionChainPanel{background:transparen
 @media(max-width:850px){.dashboard-index-card .dashboard-index-row{grid-template-columns:minmax(110px,1fr) 82px 76px 88px}}
 @media(max-width:620px){.dashboard-index-card .dashboard-index-row{grid-template-columns:minmax(95px,1fr) 74px 68px 78px}}
 #dashboardOptionChainModal .option-chain-heavyweight{display:none!important}
+
+@media(max-width:620px){#dashboardOptionChainModal .option-chain-view-buttons{grid-template-columns:repeat(3,minmax(0,1fr))}}
