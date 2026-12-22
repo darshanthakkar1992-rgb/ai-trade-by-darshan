@@ -74,6 +74,18 @@ test("chart header and daily change use the same verified official close as the 
     "official close display must not overwrite candle data used by chart analysis");
 });
 
+test("chart OHLC strip always displays the selected candle close value", () => {
+  assert.equal(script, publicScript, "GitHub Pages and Worker-bundled dashboard scripts must stay identical");
+  const start = script.indexOf("function renderChartOhlc(index)");
+  const end = script.indexOf("\nfunction level(", start);
+  assert.ok(start >= 0 && end > start, "chart OHLC renderer must exist");
+  const renderer = script.slice(start, end);
+  assert.ok(renderer.includes('<span class="ohlc-close">C\' + fmt(selected.close) + \'</span>'),
+    "the OHLC strip must include a C field using the selected candle's close");
+  assert.ok(renderer.includes("const selected = candles["), "the OHLC strip must follow the hovered or latest selected candle");
+  assert.ok(renderer.includes("fmt(selected.close)"), "the displayed C must be the selected candle's close, not the daily summary price");
+});
+
 test("final CLOSING_END exchange status permits official close display and exposes missing-feed diagnostics", () => {
   const getterStart = script.indexOf("window.AITradeGetOfficialIndexClose =");
   const getterEnd = script.indexOf("window.AITradeGetIndexPrice", getterStart);
