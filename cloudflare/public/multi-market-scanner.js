@@ -1033,6 +1033,21 @@
       return false;
     }
 
+    const previousSessionLevels = root.DashboardMarketLevels?.calculatePreviousSessionLevels?.(
+      fiveMinute.candles, now, 5, 60
+    ) || null;
+    if (!previousSessionLevels) {
+      item.signalStatus = "WAIT • PREVIOUS SESSION PDH/PDL NOT READY";
+      item.selectedContract = "--";
+      item.optionAnalysis = { action: "WAIT", reason: "PREVIOUS_SESSION_LEVELS_NOT_READY" };
+      return false;
+    }
+    item.previousSessionLevels = {
+      date: previousSessionLevels.date,
+      high: previousSessionLevels.high,
+      low: previousSessionLevels.low
+    };
+
     const optionData = optionMap.get(item.index) || { status: "OPTIONS NOT READY", chains: [] };
     const breadthData = breadthMap.get(item.index) || {
       valid: false, status: "BREADTH NOT READY", reason: "BREADTH_FEED_UNAVAILABLE"
@@ -1040,6 +1055,20 @@
     const futuresEntry = futuresMap.get(item.index);
     const futuresData = typeof futuresEntry === "string" ? { status: futuresEntry } : (futuresEntry || {});
     const futuresStatus = futuresData.status || "FUTURES DATA NOT READY";
+    const priceAction = root.MultiIndexPriceAction?.analyze(
+      item.candles, side, {
+        interval: item.interval, now, maxRiskPct: 1, rewardRisk: 1.5,
+        previousSessionLevels
+      }
+    );
+    if (["PDL_RECLAIM_RETEST_REQUIRED", "PDH_REJECTION_RETEST_REQUIRED",
+      "PREVIOUS_SESSION_LEVELS_SESSION_CANDLES_NOT_READY"].includes(priceAction?.reason)) {
+      item.signalStatus = "WAIT • " + priceAction.reason;
+      item.selectedContract = "--";
+      item.optionAnalysis = { action: "WAIT", reason: priceAction.reason, priceAction };
+      return false;
+    }
+
     const analysis = root.MultiIndexOptionEngine?.evaluate({
       technical: item,
       futuresStatus,
@@ -1047,9 +1076,7 @@
       breadth: breadthData,
       chains: optionData.chains,
       spot: fiveMinute.close,
-      priceAction: root.MultiIndexPriceAction?.analyze(
-        item.candles, side, { interval: item.interval, maxRiskPct: 1, rewardRisk: 1.5 }
-      )
+      priceAction
     }) || { action: "WAIT", reason: "OPTION_ENGINE_NOT_LOADED" };
 
     if (analysis.action === "PRELIMINARY_CANDIDATE") {
