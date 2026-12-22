@@ -20,6 +20,26 @@ globalThis.MarketMath = {
 require("../multi-market-scanner.js");
 
 const FIXED_NOW = Date.parse("2026-12-16T10:00:00+05:30");
+
+test("live BUY candidates expire when their option-chain validation is older than two minutes", () => {
+  const fresh = {
+    signalStatus: "BUY CE",
+    optionAnalysis: {
+      action: "PRELIMINARY_CANDIDATE",
+      validatedAt: new Date(FIXED_NOW - 30000).toISOString()
+    }
+  };
+  const stale = {
+    signalStatus: "BUY PE",
+    optionAnalysis: {
+      action: "PRELIMINARY_CANDIDATE",
+      validatedAt: new Date(FIXED_NOW - 121000).toISOString()
+    }
+  };
+  assert.equal(globalThis.MultiIndexScanner.isFreshSignalCandidate(fresh, FIXED_NOW), true);
+  assert.equal(globalThis.MultiIndexScanner.isFreshSignalCandidate(stale, FIXED_NOW), false);
+  assert.equal(globalThis.MultiIndexScanner.countGatedSetups([fresh, stale], FIXED_NOW), 1);
+});
 const IST_TEST_FORMATTER = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Kolkata", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23"
 });
