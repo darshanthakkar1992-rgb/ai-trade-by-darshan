@@ -582,7 +582,7 @@ test("scanner preserves the actual candle-analysis failure reason", () => {
   assert.ok(start >= 0 && end > start);
   const body = scannerSource.slice(start, end);
   assert.match(body, /reason: result\.reason \|\| null/);
-  assert.doesNotMatch(body, /reason: result\.reason \|\| null,[\\s\\S]*reason: null/);
+  assert.ok(!body.includes("receivedAt: payload.receivedAt, reason: null"));
 });
 
 test("scanner uses the same official index-option-chain endpoint for NIFTY and all other indices", () => {
