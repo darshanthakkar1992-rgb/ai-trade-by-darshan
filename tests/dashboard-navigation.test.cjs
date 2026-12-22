@@ -111,11 +111,12 @@ test("Option Chain shows real expiry choices and the complete CE/PE strike ladde
 });
 
 
-test("Option Chain supports Angel One-style LTP, OI, Greeks and full-chain views", () => {
-  for (const view of ["ltp", "oi", "greeks", "full"]) {
+test("Option Chain exposes the Angel One-style LTP, OI and Greeks tabs", () => {
+  for (const view of ["ltp", "oi", "greeks"]) {
     assert.match(html, new RegExp('data-option-view="' + view + '"'));
     assert.match(styles, new RegExp('data-view="' + view + '"'));
   }
+  assert.doesNotMatch(html, /data-option-view="full"/);
   assert.match(html, /id="optionChainViewHint"/);
   assert.match(html, /id="optionChainTable"[^>]*data-view="ltp"/);
   assert.match(script, /function setOptionChainView\(view\)/);
