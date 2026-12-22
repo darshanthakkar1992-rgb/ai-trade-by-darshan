@@ -74,10 +74,10 @@
     }
     const breadth = input.breadth;
     const technicalIndex = String(technical.index || "").trim().toUpperCase();
-    if (technicalIndex) {
+    if (technicalIndex && breadth) {
       const expectedExchange = INDEX_EXCHANGES[technicalIndex];
-      if (!expectedExchange || breadth?.exchange !== expectedExchange ||
-          String(breadth?.index || "").trim().toUpperCase() !== technicalIndex) {
+      if (!expectedExchange || breadth.exchange !== expectedExchange ||
+          String(breadth.index || "").trim().toUpperCase() !== technicalIndex) {
         return { action: "WAIT", reason: "INDEX_EXCHANGE_OR_IDENTITY_MISMATCH" };
       }
     }
