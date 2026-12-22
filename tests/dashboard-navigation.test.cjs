@@ -123,10 +123,19 @@ test("Option Chain supports Angel One-style LTP, OI, Greeks and full-chain views
 });
 
 
-test("Option Chain scroll reaches the page and live refresh preserves table position", () => {
-  assert.match(styles, /\.option-chain-table-wrap\{[^}]*overscroll-behavior:auto/);
-  assert.doesNotMatch(styles, /\.option-chain-table-wrap\{[^}]*overscroll-behavior:contain/);
-  assert.match(script, /const optionChainScrollBox = body\.closest\("\.option-chain-table-wrap"\)/);
-  assert.match(script, /optionChainScrollBox\.scrollTop = optionChainScrollTop/);
+test("Option Chain uses page vertical scrolling and keeps only horizontal table scrolling", () => {
+  assert.match(styles, /\.option-chain-table-wrap\{[^}]*max-height:none;overflow-x:auto;overflow-y:hidden/s);
+  assert.doesNotMatch(styles, /\.option-chain-table-wrap\{[^}]*max-height:(?:560|650)px/);
+  assert.match(styles, /\.option-chain-table thead th\{\s*position:static/);
+  assert.match(script, /const optionChainRowsFragment = document\.createDocumentFragment\(\)/);
+  assert.match(script, /body\.replaceChildren\(optionChainRowsFragment\)/);
   assert.match(script, /optionChainScrollBox\.scrollLeft = optionChainScrollLeft/);
+  assert.doesNotMatch(script, /optionChainScrollBox\.scrollTop/);
+});
+
+test("Option Chain strike prices have explicit readable text colours in both themes", () => {
+  assert.match(styles, /\.option-chain-table td\.option-strike-cell>strong\{color:#f4f8ff!important\}/);
+  assert.match(styles, /body\.ui-light \.option-chain-table td\.option-strike-cell>strong\{color:#173a5c!important\}/);
+  assert.match(styles, /option-atm-row td\.option-strike-cell>strong\{color:#fff2ad!important\}/);
+  assert.match(styles, /body\.ui-light \.option-chain-table tbody tr\.option-atm-row td\.option-strike-cell>strong\{color:#332800!important\}/);
 });
