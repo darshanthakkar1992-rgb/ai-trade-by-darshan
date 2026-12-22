@@ -1,0 +1,58 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+
+const script = fs.readFileSync("script.js", "utf8");
+const publicScript = fs.readFileSync("cloudflare/public/script.js", "utf8");
+const worker = fs.readFileSync("cloudflare/worker.js", "utf8");
+
+test("six-index official close is fetched and displayed independently of DEMO/LIVE chart mode", () => {
+  assert.equal(script, publicScript, "GitHub Pages and Worker-bundled dashboard scripts must stay identical");
+
+  const refreshStart = script.indexOf("async function refreshOfficialIndexCloses");
+  const refreshEnd = script.indexOf("async function refreshUpstoxMarketStatus", refreshStart);
+  assert.ok(refreshStart >= 0 && refreshEnd > refreshStart, "official close refresh function must exist");
+  const refresh = script.slice(refreshStart, refreshEnd);
+  assert.ok(!refresh.includes("!isLiveMode"), "official close fetch must not stop in DEMO mode");
+  assert.ok(refresh.includes("UPSTOX_OFFICIAL_DAILY_CLOSE"), "refresh must accept the daily-history-backed close payload");
+
+  const getterStart = script.indexOf("window.AITradeGetOfficialIndexClose");
+  const getterEnd = script.indexOf("window.AITradeGetIndexPrice", getterStart);
+  assert.ok(getterStart >= 0 && getterEnd > getterStart, "official close getter must exist");
+  assert.ok(!script.slice(getterStart, getterEnd).includes("if (!isLiveMode)"),
+    "official close display must not be hidden in DEMO mode");
+
+  const demoStart = script.indexOf("function switchToDemo()");
+  const demoEnd = script.indexOf("function indiaTimeParts", demoStart);
+  assert.ok(demoStart >= 0 && demoEnd > demoStart, "DEMO mode switch must exist");
+  const demo = script.slice(demoStart, demoEnd);
+  assert.ok(!demo.includes("officialIndexCloseSnapshot = null"), "DEMO mode must preserve the last verified official close");
+  assert.ok(!demo.includes("clearInterval(officialIndexCloseTimer)"), "DEMO mode must keep official close polling active");
+  assert.ok(demo.includes("refreshOfficialIndexCloses(true)"), "DEMO mode must refresh the official close");
+});
+
+test("official close route falls back to exact-index historical daily candles without using intraday closes", () => {
+  const start = worker.indexOf('if (url.pathname === "/api/index-official-closes")');
+  const end = worker.indexOf("// One batched quote request keeps all six index cards in sync on dashboard load.", start);
+  assert.ok(start >= 0 && end > start, "official close API route must exist");
+  const route = worker.slice(start, end);
+  assert.ok(route.includes('"/v3/historical-candle/"'), "fallback must use Upstox historical candle V3");
+  assert.ok(route.includes('"/days/1/"'), "fallback must request completed daily candles");
+  assert.ok(route.includes('fetchHistoricalCandleCached(historyUrl'), "historical daily fallback should use the edge cache");
+  assert.ok(route.includes('["success", "partial_success"]'), "partial quote responses must not discard valid index rows");
+  assert.ok(route.includes("matchedCloses, expectedCloses"), "response must report six-index close coverage");
+  assert.ok(route.includes("UPSTOX_HISTORICAL_DAILY_CANDLE"), "source of fallback close must be explicit");
+  assert.ok(!route.includes('if (!ohlcResponse.ok || ohlcBody?.status !== "success")'),
+    "missing OHLC data for one or more indexes must not abort all six closes");
+});
+
+test("all six dashboard instruments retain their exchange-specific official close mappings", () => {
+  const routeStart = worker.indexOf('if (url.pathname === "/api/index-official-closes")');
+  const routeEnd = worker.indexOf("// One batched quote request keeps all six index cards in sync on dashboard load.", routeStart);
+  const route = worker.slice(routeStart, routeEnd);
+  for (const index of ["NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "SENSEX", "BANKEX"]) {
+    assert.ok(route.includes(index + ": { exchange:"), index + " official close mapping");
+  }
+});
