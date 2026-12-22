@@ -47,7 +47,7 @@ test("Market Overview and per-index chart detail are separate dashboard panels",
 
 test("each index opens its own chart detail page without selecting the Live Signals tab", () => {
   assert.match(layout, /function openIndexDetail\(index\)/);
-  assert.match(layout, /article\.addEventListener\("click", \(\) => openIndexDetail\(item\.index\)\)/);
+  assert.match(layout, /article\.addEventListener\("click", \(\) => openIndexDetail\(article\.dataset\.index\)\)/);
   assert.match(layout, /activateView\("dashboard"\)/);
   assert.doesNotMatch(layout, /activateView\("signals"\);\s*byId\("dashboardChartMount"\)/);
 });
