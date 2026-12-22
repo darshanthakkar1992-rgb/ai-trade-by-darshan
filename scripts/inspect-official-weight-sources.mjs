@@ -563,10 +563,10 @@ async function inspectBseWeightEndpoints() {
             }, 30000);
             const scriptText = await scriptResponse.text();
             const fragments = [];
-            const regex = /IndexWatch|IndicesWatch|IndexWeight|Weightage|index.?shares|free.?float|\\/api\\/[A-Za-z0-9_/?=&.-]+/ig;
+            const regex = /IndexWatch|IndicesWatch|IndexWeight|Weightage|index.?shares|free.?float|\/api\/[A-Za-z0-9_/?=&.-]+/ig;
             for (const match of scriptText.matchAll(regex)) {
               fragments.push(scriptText.slice(Math.max(0, match.index - 220),
-                Math.min(scriptText.length, match.index + 520)).replace(/\\s+/g, " "));
+                Math.min(scriptText.length, match.index + 520)).replace(/\s+/g, " "));
               if (fragments.length >= 16) break;
             }
             if (fragments.length) {
