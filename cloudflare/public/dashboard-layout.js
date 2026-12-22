@@ -139,7 +139,7 @@
       '<section class="dashboard-index-detail" id="dashboardIndexDetail" hidden>' +
         '<div class="dashboard-detail-heading">' +
           '<button type="button" class="dashboard-back-btn" id="dashboardBackToOverview">← MARKET OVERVIEW</button>' +
-          '<div><h2 id="dashboardDetailTitle">NIFTY</h2><p>Index chart • Market levels • Option chain</p></div>' +
+          '<div><h2 id="dashboardDetailTitle">NIFTY</h2><p>Index chart • Market levels</p></div>' +
         '</div>' +
         '<div id="dashboardModeMount"></div>' +
         '<div id="dashboardInstallMount"></div>' +
@@ -201,7 +201,13 @@
   move(".chart-panel", "dashboardChartMount");
   const legacySignalPanel = document.querySelector(".signal-row")?.closest(".panel");
   move(legacySignalPanel || ".signal-row", "dashboardRawFeedMount");
-  move("#optionChainPanel", "dashboardOptionMount");
+  // Keep the option chain outside the chart detail. It is moved into the
+  // overlay only while the dedicated Dashboard card action is open.
+  const optionChainStorage = document.createElement("div");
+  optionChainStorage.id = "dashboardOptionStorageMount";
+  optionChainStorage.hidden = true;
+  document.body.appendChild(optionChainStorage);
+  move("#optionChainPanel", "dashboardOptionStorageMount");
   move("#indicatorLearningPanel", "dashboardOptionMount");
 
   const optionChainModal = document.createElement("div");
@@ -417,7 +423,7 @@
   function closeOptionChain() {
     if (optionChainModal.hidden) return;
     const panel = byId("optionChainPanel");
-    const mount = byId("dashboardOptionMount");
+    const mount = byId("dashboardOptionStorageMount");
     if (panel && mount) mount.appendChild(panel);
     optionChainModal.hidden = true;
     optionChainModal.setAttribute("aria-hidden", "true");
