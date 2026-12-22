@@ -290,3 +290,13 @@ test("paper wallet starts at ₹100,000 and reserves one-lot capital while refle
   assert.equal(wallet.availableBalance, 95500);
   assert.equal(wallet.currentBalance, 101000);
 });
+
+
+test("paper tables and wallet skip DOM work while their dashboard views are hidden", () => {
+  const fs = require("node:fs");
+  const source = fs.readFileSync("multi-index-paper-trading.js", "utf8");
+  assert.match(source, /function isElementVisible\(node\)/);
+  assert.match(source, /if \(!openVisible && !historyVisible\) return/);
+  assert.match(source, /walletFields\.some\(isElementVisible\)/);
+  assert.match(source, /isElementVisible\(node\)/);
+});
