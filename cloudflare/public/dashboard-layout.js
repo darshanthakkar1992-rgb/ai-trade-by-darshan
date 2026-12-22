@@ -649,7 +649,6 @@
             '<span class="dashboard-index-spark"></span>' +
             '<span class="dashboard-index-trend"></span>' +
             '<span class="dashboard-index-signal"></span>' +
-            '<span class="dashboard-index-open">OPEN CHART ›</span>' +
           '</button>' +
           '<button type="button" class="dashboard-option-chain-btn">OPTION CHAIN</button>';
         article.querySelector(".dashboard-index-row")?.addEventListener("click", () =>
