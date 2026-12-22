@@ -300,3 +300,32 @@ test("paper tables and wallet skip DOM work while their dashboard views are hidd
   assert.match(source, /walletFields\.some\(isElementVisible\)/);
   assert.match(source, /isElementVisible\(node\)/);
 });
+
+
+test("live mode can monitor saved paper positions while new paper entries stay disabled by default", () => {
+  const fs = require("node:fs");
+  const vm = require("node:vm");
+  const source = fs.readFileSync(require.resolve("../multi-index-paper-trading.js"), "utf8");
+  const store = new Map();
+  const context = {
+    localStorage: {
+      getItem: key => store.get(key) || null,
+      setItem: (key, value) => store.set(key, value)
+    },
+    setInterval: () => 1,
+    clearInterval: () => {},
+    URLSearchParams,
+    AITradeApiUrl: () => null
+  };
+  vm.createContext(context);
+  vm.runInContext(source, context, { filename: "multi-index-paper-trading.js" });
+  const api = context.MultiIndexPaperTrading;
+  api.start();
+  assert.equal(api.isEnabled(), true);
+  assert.equal(api.isEntryEnabled(), false);
+  api.stop();
+  api.start({ allowNewEntries: true });
+  assert.equal(api.isEntryEnabled(), true);
+  api.stop();
+  assert.equal(api.isEntryEnabled(), false);
+});
