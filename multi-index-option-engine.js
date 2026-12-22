@@ -85,7 +85,7 @@
     const breadthIsFresh = Number.isFinite(breadthReceivedAt) &&
       now - breadthReceivedAt <= 60000 && breadthReceivedAt - now <= 30000;
     const breadthIndexMatches = !technical.index ||
-      String(breadth.index || "").toUpperCase() === String(technical.index).toUpperCase();
+      String(breadth?.index || "").toUpperCase() === String(technical.index).toUpperCase();
     if (breadth?.valid && breadth?.mode === "UNWEIGHTED_ADVANCE_DECLINE" &&
         allowedBreadthSources && breadthIsFresh && breadthIndexMatches) {
       const exchange = String(breadth.exchange || "").toUpperCase();
