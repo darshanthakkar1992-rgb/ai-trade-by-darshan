@@ -80,11 +80,23 @@
       Number.isFinite(Number(breadth?.totalWeight)) &&
       Math.abs(Number(breadth.totalWeight) - 100) <= 0.5 &&
       Number(breadth?.constituentCount) >= 5;
+    // A fresh membership-only snapshot is useful context, but it cannot confirm
+    // heavyweight direction. Surface the missing official weights explicitly.
+    const breadthIsFresh = Number.isFinite(breadthReceivedAt) &&
+      now - breadthReceivedAt <= 60000 && breadthReceivedAt - now <= 30000;
+    const breadthIndexMatches = !technical.index ||
+      String(breadth?.index || "").toUpperCase() === String(technical.index).toUpperCase();
+    if (breadth?.valid && breadth?.mode === "UNWEIGHTED_ADVANCE_DECLINE" &&
+        allowedBreadthSources && breadthIsFresh && breadthIndexMatches) {
+      const exchange = String(breadth.exchange || "").toUpperCase();
+      return {
+        action: "WAIT",
+        reason: exchange + "_OFFICIAL_WEIGHTED_COMPONENTS_NOT_CONFIGURED"
+      };
+    }
     // Heavyweight confirmation requires verified constituent weights; unweighted breadth is never enough.
     if (!breadth?.valid || !weightedMode || !allowedBreadthSources ||
-        !Number.isFinite(breadthReceivedAt) || now - breadthReceivedAt > 60000 ||
-        breadthReceivedAt - now > 30000 ||
-        (technical.index && String(breadth.index || "").toUpperCase() !== String(technical.index).toUpperCase())) {
+        !breadthIsFresh || !breadthIndexMatches) {
       return { action: "WAIT", reason: "OFFICIAL_CONSTITUENT_BREADTH_MISSING_STALE_OR_CONFLICTING" };
     }
     const chains = Array.isArray(input.chains) ? input.chains : [];

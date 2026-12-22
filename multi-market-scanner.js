@@ -975,7 +975,13 @@
       item.futuresDiagnostics = typeof futuresData.diagnosticsText === "string"
         ? futuresData.diagnosticsText : null;
       item.breadthStatus = breadthData.valid
-        ? breadthData.status
+        ? breadthData.mode === "UNWEIGHTED_ADVANCE_DECLINE"
+          ? "UNWEIGHTED • " + breadthData.status + " • " +
+            (breadthData.exchange === "BSE"
+              ? "BSE OFFICIAL WEIGHTS NOT CONFIGURED"
+              : "OFFICIAL WEIGHTED COMPONENTS NOT CONFIGURED") +
+            " • NOT SIGNAL CONFIRMATION"
+          : breadthData.status
         : "BREADTH NOT READY • " + breadthData.reason;
       item.signalStatus = "WAIT • SCANNER COMPLETING TIMEFRAME FEEDS";
       item.selectedContract = "--";
