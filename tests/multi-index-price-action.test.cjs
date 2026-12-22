@@ -20,14 +20,28 @@ function candles(side) {
   return rows;
 }
 
-const bullish = analyze(candles("BULLISH"), "BULLISH");
+const bullishRows = candles("BULLISH");
+const bullish = analyze(bullishRows, "BULLISH");
 assert.equal(bullish.valid, true, JSON.stringify(bullish));
 assert.equal(bullish.rewardRisk, 1.5);
 assert.ok(bullish.riskPct <= 1);
-const bearish = analyze(candles("BEARISH"), "BEARISH");
+
+// MultiIndexScanner supplies normalized candle objects, not Upstox arrays.
+// Both supported input shapes must produce the identical price-action plan.
+const bullishObjectRows = bullishRows.map(([timestamp, open, high, low, close]) =>
+  ({ timestamp, open, high, low, close })
+);
+assert.deepEqual(analyze(bullishObjectRows, "BULLISH"), bullish);
+
+const bearishRows = candles("BEARISH");
+const bearish = analyze(bearishRows, "BEARISH");
 assert.equal(bearish.valid, true, JSON.stringify(bearish));
 assert.equal(bearish.rewardRisk, 1.5);
 assert.ok(bearish.riskPct <= 1);
+const bearishObjectRows = bearishRows.map(([timestamp, open, high, low, close]) =>
+  ({ timestamp, open, high, low, close })
+);
+assert.deepEqual(analyze(bearishObjectRows, "BEARISH"), bearish);
 assert.equal(analyze(candles("BULLISH"), "BEARISH").valid, false);
 assert.equal(analyze([], "BULLISH").reason, "PRICE_ACTION_HISTORY_NOT_READY");
 const timed = candles("BULLISH");
