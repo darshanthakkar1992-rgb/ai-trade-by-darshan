@@ -1593,16 +1593,27 @@ function updateIndicatorPanel(x) {
 function updateMarket(x) {
   updateIndicatorPanel(x);
   $("indexName").textContent = indexName;
-  $("indexPrice").textContent = money(price);
 
-  // Daily change must use the official 5-minute previous-session close,
-  // even when the visible chart is 1h/2h/4h and its last in-session bar
-  // finishes before the cash close.
+  // When the exchange has confirmed its final session close, show the same
+  // official close as the six-index dashboard card. Keep the candle-derived
+  // "price" untouched so indicators and chart analysis remain candle-based.
+  const officialClose = isLiveMode ? window.AITradeGetOfficialIndexClose?.(indexName) : null;
+  const officialClosePrice = Number(officialClose?.price);
+  const hasOfficialClose = Number.isFinite(officialClosePrice) && officialClosePrice > 0;
+  const displayPrice = hasOfficialClose ? officialClosePrice : price;
+  $("indexPrice").textContent = money(displayPrice);
+  $("indexPrice").title = hasOfficialClose
+    ? "OFFICIAL EXCHANGE CLOSE • " + String(officialClose.sessionDate || "")
+    : "Latest chart candle / live price";
+
+  // Daily change compares the displayed market price with the previous
+  // session reference. After close, use the official exchange close above;
+  // during the session, retain the validated previous-session reference.
   const dailyReferenceClose = isLiveMode
     ? marketOverviewIndex === indexName ? Number(marketOverviewPreviousClose) : NaN
     : startPrice;
   const hasPreviousClose = Number.isFinite(dailyReferenceClose) && dailyReferenceClose > 0;
-  const ch = hasPreviousClose ? price - dailyReferenceClose : NaN;
+  const ch = hasPreviousClose ? displayPrice - dailyReferenceClose : NaN;
   const pct = hasPreviousClose ? ch / dailyReferenceClose * 100 : NaN;
 
   $("indexChange").textContent = hasPreviousClose
