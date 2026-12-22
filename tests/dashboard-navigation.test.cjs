@@ -8,6 +8,7 @@ const layout = fs.readFileSync("dashboard-layout.js", "utf8");
 const html = fs.readFileSync("index.html", "utf8");
 const styles = fs.readFileSync("styles.css", "utf8");
 const script = fs.readFileSync("script.js", "utf8");
+const scanner = fs.readFileSync("multi-market-scanner.js", "utf8");
 
 test("Dashboard keeps index card DOM stable during periodic quote updates", () => {
   assert.match(layout, /const dashboardCardNodes = new Map\(\)/);
@@ -171,4 +172,18 @@ test("Market Overview first paint defers the live decoder and detail-only option
   assert.match(layout, /window\.AITradeDashboardLayoutReady = true/);
   assert.match(layout, /window\.setTimeout\(\(\) => window\.AITradeRenderOptionChain\?\.\(\), 0\)/);
   assert.match(script, /if \(!dashboardDetail \|\| dashboardDetail\.hidden\) return/);
+});
+
+
+test("Market Overview publishes all six primary 5-minute feeds before the 60-feed scan completes", () => {
+  assert.match(script, /MultiIndexScanner\?\.warmOverview\?\.\(\)/);
+  assert.match(scanner, /async function warmOverview\(\)/);
+  assert.match(scanner, /async function fetchPrimaryResults\(tasks\)/);
+  const liveStart = scanner.indexOf("async function refresh()");
+  const liveEnd = scanner.indexOf("async function refreshHistorical()", liveStart);
+  const liveRefresh = scanner.slice(liveStart, liveEnd);
+  assert.match(liveRefresh, /fetchPrimaryResults\(tasks\.slice\(0, INDEXES\.length\)\)/);
+  assert.match(liveRefresh, /lastResults = progressRows;\s*lastScanAt = scanStartedAt;/);
+  assert.match(layout, /function hasCompletePrimaryOverview\(rows\)/);
+  assert.match(layout, /if \(!hasCompletePrimaryOverview\(rows\)\) return/);
 });
