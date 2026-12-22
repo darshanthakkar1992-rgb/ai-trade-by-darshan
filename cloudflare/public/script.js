@@ -3755,7 +3755,7 @@ async function refreshOptionChain() {
   // A closed-market snapshot may be reused only for the exact expiry selected.
   // Never let the previous expiry short-circuit a newly selected expiry fetch.
   if (!marketOpenAtStart && optionChainDisplaySnapshot?.index === selectedIndex &&
-      (!/^\\d{4}-\\d{2}-\\d{2}$/.test(requestedExpiry) ||
+      (!/^\d{4}-\d{2}-\d{2}$/.test(requestedExpiry) ||
        optionChainDisplaySnapshot.expiry === requestedExpiry)) {
     const lastFetch = Date.parse(optionChainDisplaySnapshot.receivedAt || "");
     if (Number.isFinite(lastFetch) && Date.now() - lastFetch < 5 * 60 * 1000) {
@@ -4003,7 +4003,7 @@ async function refreshOptionChain() {
         if (candidate?.index === selectedIndex &&
             /^\d{4}-\d{2}-\d{2}$/.test(String(candidate.expiry || "")) &&
             candidate.expiry >= today &&
-            (!/^\\d{4}-\\d{2}-\\d{2}$/.test(requestedExpiry) || candidate.expiry === requestedExpiry) &&
+            (!/^\d{4}-\d{2}-\d{2}$/.test(requestedExpiry) || candidate.expiry === requestedExpiry) &&
             Number.isFinite(savedAt) && Date.now() - savedAt <= 7 * 86400000 &&
             Array.isArray(candidate.rows) && candidate.rows.length >= 5 &&
             Number.isFinite(Number(candidate.spot)) && Number(candidate.spot) > 0) {
