@@ -571,6 +571,7 @@
     const side = expectedType === "CE" ? "BULLISH" : expectedType === "PE" ? "BEARISH" : null;
     const contract = row?.optionAnalysis?.contract;
     if (!side || row?.optionAnalysis?.action !== "PRELIMINARY_CANDIDATE" ||
+        window.MultiIndexScanner?.isFreshSignalCandidate?.(row, now) !== true ||
         !scannerRowIsFresh(row, now) || contract?.optionType !== expectedType ||
         typeof contract.instrumentKey !== "string" || !contract.instrumentKey ||
         !Number.isFinite(Number(contract.strikePrice)) || Number(contract.strikePrice) <= 0) {
@@ -827,6 +828,13 @@
       : "--";
   }
 
+  function formatIndexLevel(value) {
+    const amount = Number(value);
+    return Number.isFinite(amount) && amount > 0
+      ? "₹" + amount.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      : "--";
+  }
+
   function makeLiveSignalCard(data) {
     const card = document.createElement("article");
     card.className = "dashboard-live-signal-card " +
@@ -848,7 +856,7 @@
 
     const fields = document.createElement("div");
     fields.className = "dashboard-live-signal-fields";
-    const entries = data.kind === "exit"
+    const entries = Array.isArray(data.fields) ? data.fields : data.kind === "exit"
       ? [["EXPIRY", data.expiry], ["ENTRY", formatPremium(data.entry)],
          ["EXIT", formatPremium(data.exit)], ["TARGET", formatPremium(data.target)],
          ["STOP LOSS", formatPremium(data.stopLoss)]]
@@ -907,7 +915,11 @@
       return;
     }
 
-    const positions = window.MultiIndexPaperTrading?.getPositions?.() || [];
+    const scannerRows = getScannerRows();
+    const paperManagerEnabled = window.MultiIndexPaperTrading?.isEnabled?.() === true;
+    const positions = paperManagerEnabled
+      ? (window.MultiIndexPaperTrading?.getPositions?.() || []) : [];
+    const activePositionIndexes = new Set(positions.map(position => position.index));
     const validPositions = positions.filter(position => {
       const expiry = String(position?.expiry || "");
       const interval = Number(position?.interval);
@@ -930,6 +942,46 @@
     });
 
     const cards = [];
+    const candidateRows = scannerRows
+      .filter(row => ["BUY CE", "BUY PE"].includes(row?.signalStatus) &&
+        !activePositionIndexes.has(row?.index) &&
+        isConfirmedDashboardCandidate(row, scannerRows, now) &&
+        freshIndexQuote(row.index, now) != null)
+      .sort((a, b) => INDEXES.indexOf(a.index) - INDEXES.indexOf(b.index) ||
+        Number(a.interval) - Number(b.interval));
+    const selectedCandidates = [];
+    const selectedIndexSet = new Set();
+    for (const row of candidateRows) {
+      if (selectedIndexSet.has(row.index)) continue;
+      selectedIndexSet.add(row.index);
+      selectedCandidates.push(row);
+    }
+    for (const row of selectedCandidates) {
+      const contract = row.optionAnalysis.contract;
+      const plan = row.optionAnalysis.underlyingPlan || {};
+      const expiry = formatSignalExpiry(contract.expiry);
+      if (expiry === "--" || !Number.isFinite(Number(contract.ltp)) || Number(contract.ltp) <= 0 ||
+          ![plan.entry, plan.stopLoss, plan.target].every(value =>
+            Number.isFinite(Number(value)) && Number(value) > 0)) continue;
+      cards.push(makeLiveSignalCard({
+        kind: "signal",
+        title: row.signalStatus,
+        index: row.index,
+        strikePrice: contract.strikePrice,
+        optionType: contract.optionType,
+        expiry,
+        tradeType: tradeTypeForInterval(row.interval),
+        fields: [
+          ["TIMEFRAME", Number(row.interval) + " MIN"],
+          ["EXPIRY", expiry],
+          ["CHAIN LTP", formatPremium(contract.ltp)],
+          ["SPOT ENTRY", formatIndexLevel(plan.entry)],
+          ["SPOT TARGET", formatIndexLevel(plan.target)],
+          ["SPOT SL", formatIndexLevel(plan.stopLoss)]
+        ]
+      }));
+    }
+    const signalCardCount = cards.length;
     for (const position of validPositions) {
       const tradeType = tradeTypeForInterval(position.interval);
       const earlyExitPending = position.pendingExitReason === "EARLY_EXIT" ||
@@ -949,7 +1001,8 @@
       }));
     }
 
-    const recentExits = (window.MultiIndexPaperTrading?.getHistory?.() || [])
+    const recentExits = (paperManagerEnabled
+      ? (window.MultiIndexPaperTrading?.getHistory?.() || []) : [])
       .map(item => {
         const reason = String(item?.reason || "").toUpperCase();
         const title = reason.includes("EARLY_EXIT") ? "EARLY EXIT" :
@@ -983,7 +1036,9 @@
       }));
     }
 
-    commitLiveSignalCards(host, status, cards, cards.length ? "" : "WAIT");
+    commitLiveSignalCards(host, status, cards, signalCardCount
+      ? signalCardCount + " LIVE SIGNAL(S) • SPOT LEVELS • CHAIN LTP SNAPSHOT"
+      : cards.length ? "" : "WAIT • NO CONFIRMED SETUP");
   }
 
   function formatSignedRupees(value) {
