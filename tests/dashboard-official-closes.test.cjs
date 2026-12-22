@@ -57,6 +57,23 @@ test("all six dashboard instruments retain their exchange-specific official clos
   }
 });
 
+test("chart header and daily change use the same verified official close as the index cards after market close", () => {
+  const start = script.indexOf("function updateMarket(x)");
+  const end = script.indexOf("\nfunction ", start + 1);
+  assert.ok(start >= 0 && end > start, "chart market display updater must exist");
+  const updateMarket = script.slice(start, end);
+  assert.ok(updateMarket.includes("window.AITradeGetOfficialIndexClose?.(indexName)"),
+    "selected chart must read its index-specific verified official close");
+  assert.ok(updateMarket.includes("const displayPrice = hasOfficialClose ? officialClosePrice : price;"),
+    "chart header must prefer the official close while preserving candle price as fallback");
+  assert.ok(updateMarket.includes('$("indexPrice").textContent = money(displayPrice);'),
+    "chart header price must display the official close when available");
+  assert.ok(updateMarket.includes("displayPrice - dailyReferenceClose"),
+    "daily change must be calculated from the displayed official close after market close");
+  assert.ok(updateMarket.includes("Keep the candle-derived"),
+    "official close display must not overwrite candle data used by chart analysis");
+});
+
 test("final CLOSING_END exchange status permits official close display and exposes missing-feed diagnostics", () => {
   const getterStart = script.indexOf("window.AITradeGetOfficialIndexClose =");
   const getterEnd = script.indexOf("window.AITradeGetIndexPrice", getterStart);
