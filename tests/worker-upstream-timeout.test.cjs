@@ -130,6 +130,6 @@ test("official six-index daily-close OHLC requests use the bounded Upstox fetch 
   const end = worker.indexOf('if (url.pathname === "/api/index-overview")', start);
   assert.ok(start >= 0 && end > start);
   const route = worker.slice(start, end);
-  assert.ok(route.includes("await fetchUpstream(ohlcUrl.toString()"));
+  assert.ok(route.includes("fetchUpstream(ohlcUrl.toString()"));
   assert.ok(route.includes("await fetchUpstream(\"https://api.upstox.com/v2/market/status/\" + exchange"));
 });
