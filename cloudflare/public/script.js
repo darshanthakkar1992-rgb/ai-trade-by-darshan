@@ -3266,14 +3266,8 @@ function renderOptionChainRows(rows, spot) {
   const body = $("optionChainRows");
   if (!body) return;
   const optionChainScrollBox = body.closest(".option-chain-table-wrap");
-  const optionChainScrollTop = optionChainScrollBox?.scrollTop || 0;
   const optionChainScrollLeft = optionChainScrollBox?.scrollLeft || 0;
-  const restoreOptionChainScroll = () => {
-    if (!optionChainScrollBox) return;
-    optionChainScrollBox.scrollTop = optionChainScrollTop;
-    optionChainScrollBox.scrollLeft = optionChainScrollLeft;
-  };
-  body.replaceChildren();
+  const optionChainRowsFragment = document.createDocumentFragment();
   const sorted = [...rows].sort((a, b) => Number(a.strikePrice) - Number(b.strikePrice));
   if (!sorted.length) {
     const empty = document.createElement("tr");
@@ -3282,8 +3276,9 @@ function renderOptionChainRows(rows, spot) {
     cell.className = "option-chain-empty";
     cell.textContent = "NO STRIKE DATA FOR THIS EXPIRY";
     empty.appendChild(cell);
-    body.appendChild(empty);
-    restoreOptionChainScroll();
+    optionChainRowsFragment.appendChild(empty);
+    body.replaceChildren(optionChainRowsFragment);
+    if (optionChainScrollBox) optionChainScrollBox.scrollLeft = optionChainScrollLeft;
     return;
   }
 
@@ -3366,9 +3361,10 @@ function renderOptionChainRows(rows, spot) {
       [optionChainNumber(put.oi), ""]
     ];
     for (const [value, css] of putCells) appendOptionChainCell(tr, value, css);
-    body.appendChild(tr);
+    optionChainRowsFragment.appendChild(tr);
   }
-  restoreOptionChainScroll();
+  body.replaceChildren(optionChainRowsFragment);
+  if (optionChainScrollBox) optionChainScrollBox.scrollLeft = optionChainScrollLeft;
 }
 
 function setOptionChainView(view) {
