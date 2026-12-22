@@ -3643,18 +3643,14 @@ function renderOptionChainRows(rows, spot) {
   body.replaceChildren(optionChainRowsFragment);
   if (optionChainScrollBox) optionChainScrollBox.scrollLeft = optionChainScrollLeft;
 
-  // When the option-chain modal opens, bring the current ATM strike into view once.
+  // Center the current ATM row in its actual scroll container after a verified
+  // expiry render. scrollIntoView handles the modal/page scroll owner reliably.
   if (window.AITradeOptionChainAutoScrollPending === true) {
     window.requestAnimationFrame(() => {
       if (window.AITradeOptionChainAutoScrollPending !== true) return;
-      const dialog = document.querySelector("#dashboardOptionChainModal .dashboard-option-chain-dialog");
-      const atmRow = document.querySelector("#dashboardOptionChainModal #optionChainRows .option-atm-row");
-      if (!dialog || !atmRow || !dialog.contains(atmRow)) return;
-      const dialogRect = dialog.getBoundingClientRect();
-      const rowRect = atmRow.getBoundingClientRect();
-      const targetTop = dialog.scrollTop + rowRect.top - dialogRect.top -
-        (dialog.clientHeight - rowRect.height) / 2;
-      dialog.scrollTo({ top: Math.max(0, targetTop), behavior: "auto" });
+      const atmRow = document.querySelector("#optionChainRows .option-atm-row");
+      if (!atmRow || !atmRow.isConnected) return;
+      atmRow.scrollIntoView({ block: "center", inline: "nearest", behavior: "auto" });
       window.AITradeOptionChainAutoScrollPending = false;
     });
   }
@@ -3952,6 +3948,10 @@ async function refreshOptionChain() {
       }
       if ($("optionChainStrikeCount")) $("optionChainStrikeCount").textContent = String(rows.length);
       $("optionChainUpdated").textContent = "Fetched " + new Date(primary.payload.receivedAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
+      if (window.AITradeOptionChainAutoScrollExpiry === primaryExpiry) {
+        window.AITradeOptionChainAutoScrollPending = true;
+        window.AITradeOptionChainAutoScrollExpiry = "";
+      }
       if (isOptionChainPanelVisible()) renderOptionChainRows(rows, spot);
       const optionHeadingClosed = $("optionChainPanel")?.querySelector("h2");
       if (optionHeadingClosed) optionHeadingClosed.textContent = selectedIndex + " OPTION CHAIN • " + primaryExpiry;
@@ -3961,6 +3961,10 @@ async function refreshOptionChain() {
     }
 
     optionChainSnapshot = nextSnapshot;
+    if (window.AITradeOptionChainAutoScrollExpiry === primaryExpiry) {
+      window.AITradeOptionChainAutoScrollPending = true;
+      window.AITradeOptionChainAutoScrollExpiry = "";
+    }
     optionChainLiveSides = new Map();
     for (const contract of contractRows) {
       if (contract.call?.instrumentKey) optionChainLiveSides.set(contract.call.instrumentKey, contract.call);
@@ -4114,8 +4118,10 @@ $("optionExpirySelect")?.addEventListener("change", event => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(selected)) return;
   optionChainSelectedExpiry = selected;
   optionChainExpiryIndex = indexName;
-  // Re-center the newly rendered chain on the current spot ATM after expiry changes.
-  window.AITradeOptionChainAutoScrollPending = true;
+  // Wait for this exact expiry's verified response before re-centering;
+  // an older in-flight refresh must not consume the one-shot scroll request.
+  window.AITradeOptionChainAutoScrollExpiry = selected;
+  window.AITradeOptionChainAutoScrollPending = false;
   $("optionChainStatus").textContent = "LOADING • EXPIRY " + selected;
   const body = $("optionChainRows");
   if (body) {
