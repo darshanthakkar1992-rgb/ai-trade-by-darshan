@@ -281,3 +281,29 @@ test("full expiry-specific option chain exposes actual expiry list, close prices
     assert.ok(route.includes(field), "option-chain response must include " + field);
   }
 });
+
+
+test("dashboard official closes use Upstox daily OHLC for all six exact index instruments", () => {
+  const start = worker.indexOf('if (url.pathname === "/api/index-official-closes")');
+  const end = worker.indexOf('if (url.pathname === "/api/index-breadth")', start);
+  assert.ok(start >= 0 && end > start, "official daily-close route must exist");
+  const route = worker.slice(start, end);
+  for (const [index, exchange, alias] of [
+    ["NIFTY", "NSE", "NIFTY 50"],
+    ["BANKNIFTY", "NSE", "NIFTY BANK"],
+    ["FINNIFTY", "NSE", "NIFTY FIN SERVICE"],
+    ["MIDCPNIFTY", "NSE", "NIFTY MID SELECT"],
+    ["SENSEX", "BSE", "SENSEX"],
+    ["BANKEX", "BSE", "BANKEX"]
+  ]) {
+    assert.ok(route.includes(index + ': { exchange: "' + exchange + '"'), index + " exchange mapping");
+    assert.ok(route.includes('"' + alias + '"'), index + " official index alias");
+  }
+  assert.ok(route.includes("https://api.upstox.com/v3/market-quote/ohlc"));
+  assert.ok(route.includes('searchParams.set("interval", "1d")'));
+  assert.ok(route.includes("quote?.live_ohlc"));
+  assert.ok(route.includes("quote?.prev_ohlc"));
+  assert.ok(route.includes("marketStatuses"));
+  assert.ok(route.includes('status === "NORMAL_CLOSE"'));
+  assert.ok(route.includes("UPSTOX_OFFICIAL_DAILY_OHLC"));
+});
