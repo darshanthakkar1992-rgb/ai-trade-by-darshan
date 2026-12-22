@@ -38,7 +38,7 @@ test("official close route falls back to exact-index historical daily candles wi
   const end = worker.indexOf("// One batched quote request keeps all six index cards in sync on dashboard load.", start);
   assert.ok(start >= 0 && end > start, "official close API route must exist");
   const route = worker.slice(start, end);
-  assert.ok(route.includes('"/v3/historical-candle/"'), "fallback must use Upstox historical candle V3");
+  assert.ok(route.includes("api.upstox.com/v3/historical-candle/"), "fallback must use Upstox historical candle V3");
   assert.ok(route.includes('"/days/1/"'), "fallback must request completed daily candles");
   assert.ok(route.includes('fetchHistoricalCandleCached(historyUrl'), "historical daily fallback should use the edge cache");
   assert.ok(route.includes('["success", "partial_success"]'), "partial quote responses must not discard valid index rows");
