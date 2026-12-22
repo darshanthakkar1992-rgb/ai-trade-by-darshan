@@ -536,6 +536,16 @@ async function inspectBseWeightEndpoints() {
       const hasWeightFields = /weightage|weight|index.?shares|free.?float|iwf/i.test(serialized);
       const hasCurrentMember = /SHRIRAM|511218/i.test(serialized);
       const hasRemovedMember = /TRENT|500251/i.test(serialized);
+      const tableSummaries = parsed && typeof parsed === "object"
+        ? Object.fromEntries(["Table3", "Table4", "Table5"].map(key => {
+            const rows = Array.isArray(parsed[key]) ? parsed[key] : [];
+            return [key, {
+              rows: rows.length,
+              fields: rows[0] ? Object.keys(rows[0]) : [],
+              firstRows: rows.slice(0, 3)
+            }];
+          }))
+        : null;
       console.log("BSE WEIGHT SOURCE PROBE:", JSON.stringify({
         label: probe.label,
         requestedUrl: probe.url,
@@ -550,6 +560,7 @@ async function inspectBseWeightEndpoints() {
         hasCurrentMember,
         hasRemovedMember,
         parsedKeys: parsed && typeof parsed === "object" ? Object.keys(parsed) : [],
+        tableSummaries,
         preview
       }));
     } catch (error) {
