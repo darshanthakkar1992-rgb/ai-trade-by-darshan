@@ -37,6 +37,10 @@
   let lastCompleteLiveResults = [];
   let lastCompleteLiveScanAt = null;
   let rateLimitCooldownUntil = 0;
+  let overviewWarmPromise = null;
+  let overviewWarmResults = null;
+  let overviewWarmAt = 0;
+  const OVERVIEW_WARM_REUSE_MS = 45000;
 
   // Schedule the next live scan only after the current full scan completes.
   function scheduleLiveRefresh(generation, delayMs = REFRESH_MS) {
@@ -203,7 +207,8 @@
           rsi: null, close: null, count: bars.length,
           lastCandleAt: latest?.timestamp || null,
           excludedSessionCandles,
-          reason: "FIRST_" + intervalMinutes + "M_CANDLE_COMPLETES_AT_" + closeLabel + "_IST"
+          reason: "FIRST_" + intervalMinutes + "M_CANDLE_COMPLETES_AT_" + closeLabel + "_IST",
+          candles: bars
         };
       }
     }
@@ -214,7 +219,8 @@
     const minimumCompletedBars = intervalMinutes === 240 ? 50 : 60;
     if (bars.length < minimumCompletedBars) return {
       bias: "DATA NOT READY", rsi: null, close: null, count: bars.length, excludedSessionCandles,
-      reason: "INSUFFICIENT_COMPLETED_CASH_CANDLES • " + bars.length + "/" + minimumCompletedBars
+      reason: "INSUFFICIENT_COMPLETED_CASH_CANDLES • " + bars.length + "/" + minimumCompletedBars,
+      candles: bars
     };
     const latestBarTime = Date.parse(bars[bars.length - 1].timestamp);
     const lastCandleAt = new Date(latestBarTime).toISOString();
@@ -222,16 +228,16 @@
     const maxAgeDays = Number.isFinite(options.maxAgeDays)
       ? options.maxAgeDays : Number(interval) <= 5 ? 7 : Number(interval) <= 15 ? 14 : 89;
     if (!Number.isFinite(latestBarTime) || ageMs < -30000) {
-      return { bias: historical ? "HISTORICAL DATA INVALID" : "STALE DATA", rsi: null, close: bars[bars.length - 1].close, count: bars.length, lastCandleAt, excludedSessionCandles, reason: "LATEST_COMPLETED_CANDLE_TIMESTAMP_INVALID_OR_FUTURE" };
+      return { bias: historical ? "HISTORICAL DATA INVALID" : "STALE DATA", rsi: null, close: bars[bars.length - 1].close, count: bars.length, lastCandleAt, excludedSessionCandles, reason: "LATEST_COMPLETED_CANDLE_TIMESTAMP_INVALID_OR_FUTURE", candles: bars };
     }
     if (historical) {
       if (ageMs > maxAgeDays * 86400000) {
-        return { bias: "HISTORICAL DATA TOO OLD", rsi: null, close: bars[bars.length - 1].close, count: bars.length, lastCandleAt, excludedSessionCandles, reason: "HISTORICAL_CANDLE_OLDER_THAN_ALLOWED_WINDOW" };
+        return { bias: "HISTORICAL DATA TOO OLD", rsi: null, close: bars[bars.length - 1].close, count: bars.length, lastCandleAt, excludedSessionCandles, reason: "HISTORICAL_CANDLE_OLDER_THAN_ALLOWED_WINDOW", candles: [] };
       }
     } else {
       const maxAgeMs = Math.max(10, Number(interval) * 2) * 60000;
       if (ageMs > maxAgeMs) {
-        return { bias: "STALE DATA", rsi: null, close: bars[bars.length - 1].close, count: bars.length, lastCandleAt, excludedSessionCandles, reason: "LATEST_COMPLETED_CANDLE_EXCEEDS_FRESHNESS_LIMIT" };
+        return { bias: "STALE DATA", rsi: null, close: bars[bars.length - 1].close, count: bars.length, lastCandleAt, excludedSessionCandles, reason: "LATEST_COMPLETED_CANDLE_EXCEEDS_FRESHNESS_LIMIT", candles: bars };
       }
     }
     const closes = bars.map(bar => bar.close);
@@ -249,7 +255,7 @@
     ].filter(Boolean);
     if (missingIndicators.length) {
       return { bias: "DATA NOT READY", rsi: null, close: closes.at(-1), count: bars.length, lastCandleAt, excludedSessionCandles,
-        reason: "INDICATOR_WARMUP_NOT_READY • " + missingIndicators.join(", ") };
+        reason: "INDICATOR_WARMUP_NOT_READY • " + missingIndicators.join(", "), candles: bars };
     }
     const close = closes.at(-1);
     const bullish = close > e20 && e20 > e50 && rsi >= 52 && macd.hist > 0 && adx >= 15;
@@ -813,6 +819,85 @@
     return output;
   }
 
+  // Warm the six dashboard overview feeds independently of the slower exchange
+  // status check. The same validated batch is reused by the full scanner so
+  // opening the overview does not add duplicate candle requests.
+  async function warmOverview() {
+    if (overviewWarmPromise) return overviewWarmPromise;
+    if (overviewWarmResults && Date.now() - overviewWarmAt <= OVERVIEW_WARM_REUSE_MS) {
+      return overviewWarmResults;
+    }
+
+    overviewWarmPromise = (async () => {
+      const tasks = INDEXES.map(index => async () => {
+        try {
+          return await fetchOne(index, 5, { historical: true });
+        } catch (error) {
+          return {
+            index, interval: 5, status: "DATA NOT READY",
+            reason: String(error?.message || error).slice(0, 100)
+          };
+        }
+      });
+      const results = await runPool(tasks, PRIMARY_CONCURRENCY);
+      overviewWarmResults = results;
+      overviewWarmAt = Date.now();
+
+      const rows = lastResults.length === INDEXES.length * TIMEFRAMES.length
+        ? lastResults.map(item => ({ ...item }))
+        : makeUnavailableRows("OVERVIEW_FEEDS_LOADING");
+      for (const item of results) {
+        const indexOffset = INDEXES.indexOf(item.index);
+        const intervalOffset = TIMEFRAMES.indexOf(5);
+        if (indexOffset < 0 || intervalOffset < 0) continue;
+        const rowIndex = indexOffset * TIMEFRAMES.length + intervalOffset;
+        const previous = rows[rowIndex] || {};
+        rows[rowIndex] = {
+          ...previous,
+          ...item,
+          overviewBatchReady: true,
+          optionStatus: previous.optionStatus || "CHECKING",
+          futuresStatus: previous.futuresStatus || "CHECKING",
+          breadthStatus: previous.breadthStatus || "CHECKING",
+          signalStatus: "WAIT • VALIDATION PENDING",
+          selectedContract: "--"
+        };
+      }
+      lastResults = rows;
+      lastScanAt = new Date();
+
+      const limited = results.find(item => item?.rateLimited);
+      if (limited) {
+        rateLimitCooldownUntil = Math.max(
+          rateLimitCooldownUntil,
+          Date.now() + rateLimitRetrySeconds(limited) * 1000
+        );
+      }
+      return results;
+    })().catch(() => null).finally(() => {
+      overviewWarmPromise = null;
+    });
+
+    return overviewWarmPromise;
+  }
+
+  async function fetchPrimaryResults(tasks) {
+    const warmed = await warmOverview();
+    const byIndex = new Map((Array.isArray(warmed) ? warmed : [])
+      .map(item => [item.index, item]));
+    const now = Date.now();
+    const primaryTasks = INDEXES.map((index, offset) => {
+      const cached = byIndex.get(index);
+      const receivedAt = Date.parse(cached?.receivedAt || "");
+      const age = now - receivedAt;
+      const reusable = cached?.rateLimited ||
+        (cached?.instrumentKey && Number.isFinite(receivedAt) &&
+          age >= -30000 && age <= OVERVIEW_WARM_REUSE_MS);
+      return reusable ? async () => cached : tasks[offset];
+    });
+    return runPool(primaryTasks, PRIMARY_CONCURRENCY);
+  }
+
   function requiredConfirmationIntervals(interval) {
     const map = {
       1: [15, 30], 2: [15, 30], 3: [15, 30], 5: [15, 30],
@@ -1298,9 +1383,17 @@
         if (!item.skipped) candleCompleted++;
       };
 
-      const primaryResults = await runPool(tasks.slice(0, INDEXES.length), PRIMARY_CONCURRENCY);
+      const primaryResults = await fetchPrimaryResults(tasks.slice(0, INDEXES.length));
       if (!isCurrent()) return;
-      for (const item of primaryResults) recordCandleProgress(item);
+      for (const item of primaryResults) {
+        markRateLimit(item);
+        item.overviewBatchReady = true;
+        recordCandleProgress(item);
+      }
+      // Publish the complete six-index 5-minute batch now. Page 1 must not wait
+      // for the other 54 background timeframes to finish.
+      lastResults = progressRows;
+      lastScanAt = scanStartedAt;
       const primaryReady = primaryResults.filter(item =>
         ["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(item.status)
       ).length;
@@ -1421,6 +1514,8 @@
       }
       const breadthMap = new Map(breadthStatuses.map(item => [item.index, item]));
       applyValidationToProgressRows(progressRows, optionMap, futuresMap, breadthMap);
+      lastResults = progressRows;
+      lastScanAt = scanStartedAt;
       renderProgress(progressRows, "VALIDATION COMPLETE • BACKGROUND CANDLE FEEDS 6/60");
 
       const secondaryResults = await runPool(tasks.slice(INDEXES.length), CONCURRENCY, item => {
@@ -1435,6 +1530,8 @@
         const stage = readySignals.length
           ? "EARLY TIMEFRAME SIGNALS AVAILABLE • " + readySignals.join(" / ") + " • " + candleCompleted + "/60 FEEDS"
           : "BACKGROUND CANDLE FEEDS • " + candleCompleted + "/60";
+        lastResults = progressRows;
+        lastScanAt = scanStartedAt;
         renderProgress(progressRows, stage);
       });
       if (!isCurrent()) return;
@@ -1488,7 +1585,11 @@
           const display = makeLastCompleteLiveDisplay("SCAN ERROR • NEW SIGNALS PAUSED");
           render(display, lastCompleteLiveScanAt, "SCAN ERROR • " + message + " • LAST COMPLETE SNAPSHOT");
         } else {
-          lastResults = makeUnavailableRows("SCAN_REFRESH_FAILED");
+          const hasPrimaryOverview = Array.isArray(progressRows) &&
+            INDEXES.every(index => progressRows.some(row =>
+              row?.index === index && Number(row.interval) === 5 && row.overviewBatchReady === true
+            ));
+          lastResults = hasPrimaryOverview ? progressRows : makeUnavailableRows("SCAN_REFRESH_FAILED");
           lastScanAt = new Date();
           render(lastResults, lastScanAt, "SCAN ERROR • " + message);
         }
@@ -1562,6 +1663,7 @@
         const rowIndex = INDEXES.indexOf(item.index) * TIMEFRAMES.length + TIMEFRAMES.indexOf(item.interval);
         if (rowIndex >= 0) progressRows[rowIndex] = {
           ...item,
+          overviewBatchReady: Number(item.interval) === 5,
           optionStatus: "NOT QUERIED • HISTORICAL MODE",
           futuresStatus: "NOT QUERIED • HISTORICAL MODE",
           breadthStatus: "NOT QUERIED • HISTORICAL MODE",
@@ -1574,9 +1676,12 @@
       // Market-closed and market-status-unknown modes must also load all six
       // primary 5-minute history feeds as one visible batch. These remain
       // explicitly historical and cannot create live signals or paper entries.
-      const primaryResults = await runPool(tasks.slice(0, INDEXES.length), PRIMARY_CONCURRENCY);
+      const primaryResults = await fetchPrimaryResults(tasks.slice(0, INDEXES.length));
       if (!isCurrent()) return;
-      for (const item of primaryResults) recordHistoricalProgress(item);
+      for (const item of primaryResults) {
+        item.overviewBatchReady = true;
+        recordHistoricalProgress(item);
+      }
       lastResults = progressRows;
       const primaryReviewed = primaryResults.filter(item =>
         ["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(item.status)
@@ -1683,7 +1788,7 @@
   }
 
   root.MultiIndexScanner = Object.freeze({
-    start, startHistorical, stop, refresh, refreshHistorical, renderLatest, fetchBreadth, evaluateFutureVwap,
+    start, startHistorical, stop, refresh, refreshHistorical, renderLatest, warmOverview, fetchBreadth, evaluateFutureVwap,
     formatFutureQualityStatus,
     isScannerDisplayVisible,
     getResults: () => lastResults, getLastScanAt: () => lastScanAt, getMode: () => scannerMode,

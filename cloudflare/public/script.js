@@ -3953,6 +3953,8 @@ function switchToLive() {
   $("chartStatus").textContent = "CONNECTING";
   $("liveConnectionState").textContent = "CHECKING UPSTOX MARKET STATUS";
   upstoxMarketStatus = null; upstoxMarketExchange = marketExchangeForIndex(); upstoxMarketCheckedAt = 0;
+  // Start the six-index historical overview batch while exchange status is checked.
+  window.MultiIndexScanner?.warmOverview?.();
   refreshUpstoxMarketStatus();
   window.MultiIndexPaperTrading?.start?.();
   if (upstoxMarketStatusTimer) clearInterval(upstoxMarketStatusTimer);
