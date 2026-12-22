@@ -5,6 +5,7 @@
   const TIMEFRAMES = [1, 2, 3, 5, 10, 15, 30, 60, 120, 240];
   const API = "https://ai-trade-by-darshan-server.darshanthakkar1992.workers.dev";
   const REFRESH_MS = 5 * 60 * 1000;
+  const SIGNAL_VALIDATION_MAX_AGE_MS = 120000;
   // Secondary scans stay bounded. Launch all six primary 5-minute Worker jobs
   // together; the Worker independently paces every Upstox REST request and
   // enforces its 429 circuit breaker, so this does not bypass broker limits.
@@ -951,11 +952,16 @@
     })));
   }
 
-  function countGatedSetups(results) {
-    return results.filter(item =>
-      item.signalStatus === "BUY CE" || item.signalStatus === "BUY PE" ||
-      item.signalStatus === "GATED • CE SETUP" || item.signalStatus === "GATED • PE SETUP"
-    ).length;
+  function isFreshSignalCandidate(row, now = Date.now()) {
+    if (!row || !["BUY CE", "BUY PE"].includes(row.signalStatus) ||
+        row.optionAnalysis?.action !== "PRELIMINARY_CANDIDATE") return false;
+    const validatedAt = Date.parse(row.optionAnalysis.validatedAt || "");
+    const age = now - validatedAt;
+    return Number.isFinite(validatedAt) && age >= -30000 && age <= SIGNAL_VALIDATION_MAX_AGE_MS;
+  }
+
+  function countGatedSetups(results, now = Date.now()) {
+    return results.filter(item => isFreshSignalCandidate(item, now)).length;
   }
 
   // Keep completed option/futures/breadth checks visible while the 54
@@ -1095,6 +1101,7 @@
             " / T " + analysis.underlyingPlan.target.toFixed(2) +
             " (" + analysis.underlyingPlan.rewardRisk + "R)" : "")
         : "--";
+      analysis.validatedAt = new Date(now).toISOString();
       item.optionAnalysis = analysis;
       return true;
     }
@@ -1272,7 +1279,9 @@
         item.optionStatus || "CHECKING",
         item.futuresStatus || "CHECKING",
         item.breadthStatus || "CHECKING",
-        item.signalStatus || "WAIT",
+        ["BUY CE", "BUY PE"].includes(item.signalStatus)
+          ? (isFreshSignalCandidate(item, now) ? item.signalStatus : "WAIT • SIGNAL VALIDATION EXPIRED")
+          : (item.signalStatus || "WAIT"),
         item.selectedContract || "--"
       ];
       for (const value of values) {
@@ -1826,7 +1835,7 @@
     isScannerDisplayVisible,
     getResults: () => lastResults, getLastScanAt: () => lastScanAt, getMode: () => scannerMode,
     analyzeCandles: biasFromCandles, isRegularCashSessionCandle, isFreshCandleRow,
-    evaluateMultiTimeframeAlignment, applyCandidateAnalysis,
+    evaluateMultiTimeframeAlignment, applyCandidateAnalysis, isFreshSignalCandidate,
     makeUnavailableRows, countGatedSetups, formatCandleFailure,
     applyValidationToProgressRows,
     isUpstoxRateLimited
