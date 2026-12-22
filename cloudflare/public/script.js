@@ -69,6 +69,7 @@ let upstoxMarketCheckedAt = 0;
 let officialIndexCloseSnapshot = null;
 let officialIndexCloseRefreshAt = 0;
 let officialIndexCloseInFlight = false;
+let officialIndexCloseTimer = null;
 let upstoxMarketStatusTimer = null;
 let lastWsTickAt = 0;
 let lastAnyIndexTickAt = 0;
@@ -2083,6 +2084,9 @@ function switchToDemo() {
   if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
   if (liveQuoteTimer) { clearInterval(liveQuoteTimer); liveQuoteTimer = null; }
   if (upstoxMarketStatusTimer) { clearInterval(upstoxMarketStatusTimer); upstoxMarketStatusTimer = null; }
+  if (officialIndexCloseTimer) { clearInterval(officialIndexCloseTimer); officialIndexCloseTimer = null; }
+  officialIndexCloseSnapshot = null;
+  officialIndexCloseRefreshAt = 0;
   upstoxMarketStatus = null; upstoxMarketExchange = null; upstoxMarketCheckedAt = 0;
   if (optionChainTimer) { clearInterval(optionChainTimer); optionChainTimer = null; }
   if (heavyweightTimer) { clearInterval(heavyweightTimer); heavyweightTimer = null; }
@@ -2280,6 +2284,19 @@ window.AITradeGetExchangeMarketStatus = exchange => {
   const normalized = String(exchange || "").toUpperCase();
   if (normalized !== upstoxMarketExchange || !hasFreshUpstoxMarketStatus()) return null;
   return { exchange: normalized, open: upstoxMarketStatus.open, receivedAt: upstoxMarketCheckedAt };
+};
+
+window.AITradeGetIndexExchangeMarketStatus = index => {
+  if (!isLiveMode) return null;
+  const key = String(index || "").toUpperCase();
+  const exchange = ["SENSEX", "BANKEX"].includes(key) ? "BSE" : "NSE";
+  const snapshot = officialIndexCloseSnapshot;
+  const receivedAt = Date.parse(snapshot?.receivedAt || "");
+  const age = Date.now() - receivedAt;
+  const market = snapshot?.marketStatuses?.[exchange];
+  if (!snapshot || !Number.isFinite(receivedAt) || age < -30000 || age > 120000 ||
+      market?.exchange !== exchange || typeof market?.open !== "boolean") return null;
+  return { exchange, open: market.open, status: market.status, receivedAt };
 };
 
 window.AITradeGetOfficialIndexClose = index => {
@@ -4113,8 +4130,16 @@ function switchToLive() {
   $("chartStatus").textContent = "CONNECTING";
   $("liveConnectionState").textContent = "CHECKING UPSTOX MARKET STATUS";
   upstoxMarketStatus = null; upstoxMarketExchange = marketExchangeForIndex(); upstoxMarketCheckedAt = 0;
+  officialIndexCloseSnapshot = null;
+  officialIndexCloseRefreshAt = 0;
   // Start the six-index historical overview batch while exchange status is checked.
   window.MultiIndexScanner?.warmOverview?.();
+  // Fetch the official daily close independently of scanner readiness and the
+  // selected exchange-status request. The endpoint returns NSE and BSE closes
+  // together for all six dashboard indices.
+  refreshOfficialIndexCloses(true);
+  if (officialIndexCloseTimer) clearInterval(officialIndexCloseTimer);
+  officialIndexCloseTimer = setInterval(() => refreshOfficialIndexCloses(), 30000);
   refreshUpstoxMarketStatus();
   window.MultiIndexPaperTrading?.start?.({ allowNewEntries: false });
   if (upstoxMarketStatusTimer) clearInterval(upstoxMarketStatusTimer);
