@@ -9,6 +9,28 @@ const html = fs.readFileSync("index.html", "utf8");
 const styles = fs.readFileSync("styles.css", "utf8");
 const script = fs.readFileSync("script.js", "utf8");
 
+test("Dashboard keeps index card DOM stable during periodic quote updates", () => {
+  assert.match(layout, /const dashboardCardNodes = new Map\(\)/);
+  const start = layout.indexOf("function renderDashboardCards()");
+  const end = layout.indexOf("function renderPreviousDayLevels()", start);
+  const body = layout.slice(start, end);
+  assert.doesNotMatch(body, /host\.replaceChildren\(/);
+  assert.match(body, /article\.parentElement !== host/);
+  assert.match(body, /dashboardCardNodes\.set\(item\.index, article\)/);
+});
+
+test("Previous-day levels and live signal cards skip unchanged DOM replacements", () => {
+  assert.match(layout, /previousDayLevelsSignature/);
+  assert.match(layout, /liveSignalCardsSignature/);
+  assert.match(layout, /function commitLiveSignalCards\(/);
+  assert.match(layout, /if \(signature === previousDayLevelsSignature\) return/);
+});
+
+test("Dashboard refresh is aligned to the quote cadence and avoids animated full-page scroll", () => {
+  assert.match(layout, /window\.setInterval\(refresh, 3000\)/);
+  assert.doesNotMatch(layout, /scrollIntoView\(\{ behavior: "smooth"/);
+});
+
 test("main Dashboard does not show the Upstox provider/read-only banner", () => {
   assert.doesNotMatch(layout, /UPSTOX DATA\s*•\s*READ-ONLY/i);
   assert.doesNotMatch(layout, /Verified Upstox 5-minute candles/i);
@@ -25,7 +47,7 @@ test("Market Overview and per-index chart detail are separate dashboard panels",
 
 test("each index opens its own chart detail page without selecting the Live Signals tab", () => {
   assert.match(layout, /function openIndexDetail\(index\)/);
-  assert.match(layout, /article\.addEventListener\("click", \(\) => openIndexDetail\(item\.index\)\)/);
+  assert.match(layout, /article\.addEventListener\("click", \(\) => openIndexDetail\(article\.dataset\.index\)\)/);
   assert.match(layout, /activateView\("dashboard"\)/);
   assert.doesNotMatch(layout, /activateView\("signals"\);\s*byId\("dashboardChartMount"\)/);
 });
