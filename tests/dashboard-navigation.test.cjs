@@ -121,3 +121,12 @@ test("Option Chain supports Angel One-style LTP, OI, Greeks and full-chain views
   assert.match(script, /option-strike-pcr/);
   assert.match(script, /putOiForPcr \/ callOiForPcr/);
 });
+
+
+test("Option Chain scroll reaches the page and live refresh preserves table position", () => {
+  assert.match(styles, /\.option-chain-table-wrap\{[^}]*overscroll-behavior:auto/);
+  assert.doesNotMatch(styles, /\.option-chain-table-wrap\{[^}]*overscroll-behavior:contain/);
+  assert.match(script, /const optionChainScrollBox = body\.closest\("\.option-chain-table-wrap"\)/);
+  assert.match(script, /optionChainScrollBox\.scrollTop = optionChainScrollTop/);
+  assert.match(script, /optionChainScrollBox\.scrollLeft = optionChainScrollLeft/);
+});
