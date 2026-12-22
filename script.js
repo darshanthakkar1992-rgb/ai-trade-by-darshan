@@ -3265,6 +3265,14 @@ function appendOptionChainCell(row, value, className = "", title = "") {
 function renderOptionChainRows(rows, spot) {
   const body = $("optionChainRows");
   if (!body) return;
+  const optionChainScrollBox = body.closest(".option-chain-table-wrap");
+  const optionChainScrollTop = optionChainScrollBox?.scrollTop || 0;
+  const optionChainScrollLeft = optionChainScrollBox?.scrollLeft || 0;
+  const restoreOptionChainScroll = () => {
+    if (!optionChainScrollBox) return;
+    optionChainScrollBox.scrollTop = optionChainScrollTop;
+    optionChainScrollBox.scrollLeft = optionChainScrollLeft;
+  };
   body.replaceChildren();
   const sorted = [...rows].sort((a, b) => Number(a.strikePrice) - Number(b.strikePrice));
   if (!sorted.length) {
@@ -3275,6 +3283,7 @@ function renderOptionChainRows(rows, spot) {
     cell.textContent = "NO STRIKE DATA FOR THIS EXPIRY";
     empty.appendChild(cell);
     body.appendChild(empty);
+    restoreOptionChainScroll();
     return;
   }
 
@@ -3359,6 +3368,7 @@ function renderOptionChainRows(rows, spot) {
     for (const [value, css] of putCells) appendOptionChainCell(tr, value, css);
     body.appendChild(tr);
   }
+  restoreOptionChainScroll();
 }
 
 function setOptionChainView(view) {
