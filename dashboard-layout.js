@@ -203,6 +203,23 @@
   move(legacySignalPanel || ".signal-row", "dashboardRawFeedMount");
   move("#optionChainPanel", "dashboardOptionMount");
   move("#indicatorLearningPanel", "dashboardOptionMount");
+
+  const optionChainModal = document.createElement("div");
+  optionChainModal.id = "dashboardOptionChainModal";
+  optionChainModal.className = "dashboard-option-chain-modal";
+  optionChainModal.hidden = true;
+  optionChainModal.setAttribute("aria-hidden", "true");
+  optionChainModal.innerHTML =
+    '<div class="dashboard-option-chain-backdrop" data-option-chain-dismiss></div>' +
+    '<section class="dashboard-option-chain-dialog" role="dialog" aria-modal="true" aria-labelledby="dashboardOptionChainModalTitle">' +
+      '<header class="dashboard-option-chain-modal-head">' +
+        '<div><small>OPTION CHAIN • READ ONLY</small><h2 id="dashboardOptionChainModalTitle">NIFTY OPTION CHAIN</h2></div>' +
+        '<button type="button" class="dashboard-option-chain-close" id="dashboardOptionChainClose" aria-label="Close option chain">×</button>' +
+      '</header>' +
+      '<div id="dashboardOptionChainModalBody"></div>' +
+    '</section>';
+  document.body.appendChild(optionChainModal);
+  let lastOptionChainTrigger = null;
   move(".overview", "dashboardOverviewMount");
   move("#multiIndexPaperPanel", "dashboardOrdersMount");
   move("#paperJournalPanel", "dashboardLegacyOrdersMount");
@@ -380,6 +397,7 @@
   }
 
   function openIndexDetail(index) {
+    closeOptionChain();
     const selector = byId("indexSelect");
     if (selector && INDEXES.includes(index)) {
       selector.value = index;
@@ -393,10 +411,54 @@
     requestAnimationFrame(() => {
       window.dispatchEvent(new Event("resize"));
       byId("dashboardIndexDetail")?.scrollIntoView({ behavior: "auto", block: "start" });
-      // Let the chart paint first; mount the wide option-chain ladder afterwards.
-      window.setTimeout(() => window.AITradeRenderOptionChain?.(), 0);
     });
   }
+
+  function closeOptionChain() {
+    if (optionChainModal.hidden) return;
+    const panel = byId("optionChainPanel");
+    const mount = byId("dashboardOptionMount");
+    if (panel && mount) mount.appendChild(panel);
+    optionChainModal.hidden = true;
+    optionChainModal.setAttribute("aria-hidden", "true");
+    document.body.classList.remove("dashboard-option-chain-open");
+    const trigger = lastOptionChainTrigger;
+    lastOptionChainTrigger = null;
+    if (trigger?.isConnected) trigger.focus();
+  }
+
+  function openOptionChain(index, trigger) {
+    if (!INDEXES.includes(index)) return;
+    const selector = byId("indexSelect");
+    if (selector && selector.value !== index) {
+      selector.value = index;
+      selector.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    // Keep the first Dashboard page visible; the index chart is not opened here.
+    activateView("dashboard");
+    showMarketOverview();
+    const panel = byId("optionChainPanel");
+    const body = byId("dashboardOptionChainModalBody");
+    if (!panel || !body) return;
+    byId("dashboardOptionChainModalTitle").textContent = index + " OPTION CHAIN";
+    const heading = panel.querySelector("h2");
+    if (heading) heading.textContent = index + " OPTION CHAIN";
+    body.appendChild(panel);
+    lastOptionChainTrigger = trigger || null;
+    optionChainModal.hidden = false;
+    optionChainModal.setAttribute("aria-hidden", "false");
+    document.body.classList.add("dashboard-option-chain-open");
+    byId("dashboardOptionChainClose")?.focus();
+    window.setTimeout(() => window.AITradeRenderOptionChain?.(), 0);
+  }
+
+  optionChainModal.addEventListener("click", event => {
+    if (event.target?.closest?.("#dashboardOptionChainClose") ||
+        event.target?.matches?.("[data-option-chain-dismiss]")) closeOptionChain();
+  });
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && !optionChainModal.hidden) closeOptionChain();
+  });
 
   function activateView(view) {
     showMarketOverview();
@@ -577,22 +639,32 @@
     for (const item of cards) {
       let article = dashboardCardNodes.get(item.index);
       if (!article) {
-        article = document.createElement("button");
-        article.type = "button";
-        article.className = "dashboard-index-row";
+        article = document.createElement("div");
+        article.className = "dashboard-index-card";
         article.dataset.index = item.index;
         article.innerHTML =
-          '<span class="dashboard-index-ident"><strong></strong><small class="dashboard-index-price-label"></small><span class="dashboard-index-price-value"></span></span>' +
-          '<span class="dashboard-index-change"></span>' +
-          '<span class="dashboard-index-spark"></span>' +
-          '<span class="dashboard-index-trend"></span>' +
-          '<span class="dashboard-index-signal"></span>' +
-          '<span class="dashboard-index-open">OPEN CHART ›</span>';
-        article.addEventListener("click", () => openIndexDetail(article.dataset.index));
+          '<button type="button" class="dashboard-index-row" aria-label="Open index chart">' +
+            '<span class="dashboard-index-ident"><strong></strong><small class="dashboard-index-price-label"></small><span class="dashboard-index-price-value"></span></span>' +
+            '<span class="dashboard-index-change"></span>' +
+            '<span class="dashboard-index-spark"></span>' +
+            '<span class="dashboard-index-trend"></span>' +
+            '<span class="dashboard-index-signal"></span>' +
+          '</button>' +
+          '<button type="button" class="dashboard-option-chain-btn">OPTION CHAIN</button>';
+        article.querySelector(".dashboard-index-row")?.addEventListener("click", () =>
+          openIndexDetail(article.dataset.index));
+        article.querySelector(".dashboard-option-chain-btn")?.addEventListener("click", event => {
+          event.preventDefault();
+          event.stopPropagation();
+          openOptionChain(article.dataset.index, event.currentTarget);
+        });
         dashboardCardNodes.set(item.index, article);
       }
 
-      article.setAttribute("aria-label", "View live signals for " + item.index);
+      article.setAttribute("role", "group");
+      article.setAttribute("aria-label", item.index + " chart and option chain");
+      const chartButton = article.querySelector(".dashboard-index-row");
+      if (chartButton) chartButton.setAttribute("aria-label", "Open " + item.index + " chart");
       const pctText = Number.isFinite(item.change)
         ? (item.change > 0 ? "+" : "") + item.change.toFixed(2) + "%" : "--";
       const tone = Number.isFinite(item.change) ? item.change >= 0 ? "positive" : "negative" :

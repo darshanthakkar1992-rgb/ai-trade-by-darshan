@@ -2538,6 +2538,13 @@ function updateFromWebSocketTick(ltp, timestamp, feedIndex = indexName) {
   candles = candles.slice(-110);
   updateMarket(indicators());
   const timeText = now.toLocaleTimeString();
+  const optionSpot = $("optionChainSpot");
+  const optionSpotStatus = $("optionChainSpotStatus");
+  if (optionSpot) optionSpot.textContent = optionChainNumber(ltp, 2);
+  if (optionSpotStatus) {
+    optionSpotStatus.textContent = "LIVE • " + timeText;
+    optionSpotStatus.className = "option-chain-spot-status is-live";
+  }
   $("indexPrice").textContent = money(ltp);
   coverageLastPrices[feedIndex] = ltp;
   coverageLastUpdated[feedIndex] = Date.now();
@@ -2554,6 +2561,19 @@ function updateFromWebSocketTick(ltp, timestamp, feedIndex = indexName) {
   $("mainDetail").textContent = "Upstox WebSocket tick " + money(ltp) + " • " + timeText + ". Provisional 5-minute bar; official OHLC refreshes separately. Index volume is not supplied.";
   scheduleChartDraw();
 }
+
+async function updateOptionChainSpotFreshness() {
+  const status = $("optionChainSpotStatus");
+  if (!status || !status.classList.contains("is-live")) return;
+  const age = Date.now() - lastWsTickAt;
+  if (!lastWsTickAt || age > 60000) {
+    status.textContent = "STALE • LIVE PRICE HIDDEN";
+    status.className = "option-chain-spot-status is-waiting";
+    const spot = $("optionChainSpot");
+    if (spot) spot.textContent = "--";
+  }
+}
+window.setInterval(updateOptionChainSpotFreshness, 5000);
 
 async function connectUpstoxWebSocket() {
   if (!isLiveMode) return;
@@ -3682,6 +3702,10 @@ async function refreshOptionChain() {
       const rows = $("optionChainRows");
       if (rows) rows.replaceChildren();
       if ($("optionChainSpot")) $("optionChainSpot").textContent = "--";
+      if ($("optionChainSpotStatus")) {
+        $("optionChainSpotStatus").textContent = "MARKET CLOSED • LIVE TICK PAUSED";
+        $("optionChainSpotStatus").className = "option-chain-spot-status is-waiting";
+      }
       if ($("optionChainStrikeCount")) $("optionChainStrikeCount").textContent = "--";
     }
     return;
@@ -3849,7 +3873,14 @@ async function refreshOptionChain() {
     const maxPut = [...rows].sort((a, b) => b.put.oi - a.put.oi)[0];
     $("optionChainResistance").textContent = maxCall ? String(maxCall.strikePrice) : "--";
     $("optionChainSupport").textContent = maxPut ? String(maxPut.strikePrice) : "--";
-    if ($("optionChainSpot")) $("optionChainSpot").textContent = optionChainNumber(spot, 2);
+    const optionSpotTickFresh = lastWsTickAt > 0 && Date.now() - lastWsTickAt <= 60000;
+    if ($("optionChainSpot") && !optionSpotTickFresh) {
+      $("optionChainSpot").textContent = optionChainNumber(spot, 2);
+    }
+    if ($("optionChainSpotStatus") && !optionSpotTickFresh) {
+      $("optionChainSpotStatus").textContent = "CHAIN SNAPSHOT • NOT A LIVE TICK";
+      $("optionChainSpotStatus").className = "option-chain-spot-status is-waiting";
+    }
     if ($("optionChainStrikeCount")) $("optionChainStrikeCount").textContent = String(rows.length);
     // Fetch and validate the chain in the background for OI/signal logic, but
     // defer thousands of table DOM nodes until the user opens an index detail.
@@ -4168,6 +4199,10 @@ function changeIndex(value) {
     $("lastUpdate").textContent = "--";
     $("chartOhlc").textContent = "O: --   H: --   L: --   C: --";
     $("optionChainStatus").textContent = "WAITING FOR " + indexName + " OPTION CHAIN";
+    if ($("optionChainSpotStatus")) {
+      $("optionChainSpotStatus").textContent = "WAITING FOR LIVE INDEX TICK";
+      $("optionChainSpotStatus").className = "option-chain-spot-status is-waiting";
+    }
     const optionHeading = $("optionChainPanel")?.querySelector("h2");
     if (optionHeading) optionHeading.textContent = indexName + " OPTION CHAIN • FULL STRIKE LADDER";
     ["optionChainPcr", "optionChainCallOi", "optionChainPutOi", "optionChainResistance",

@@ -1237,3 +1237,104 @@ body.ui-light .option-chain-table tbody tr.option-atm-row .option-strike-pcr{col
 }
 
 .option-chain-table[data-view="full"]{width:max-content;min-width:2380px}
+
+
+/* Index cards expose chart and option-chain actions independently. */
+.dashboard-index-card{
+  display:grid;grid-template-columns:minmax(0,1fr) 126px;gap:8px;align-items:stretch;min-width:0
+}
+.dashboard-index-card .dashboard-index-row{min-width:0}
+.dashboard-option-chain-btn{
+  min-height:60px;padding:8px 10px;border:1px solid #267dbb;border-radius:11px;
+  background:#eaf5ff;color:#1264a5;font-size:10px;font-weight:950;letter-spacing:.25px;
+  cursor:pointer;touch-action:manipulation
+}
+.dashboard-option-chain-btn:hover{background:#d8edff;border-color:#126fba}
+.dashboard-option-chain-btn:focus-visible,.dashboard-option-chain-close:focus-visible{
+  outline:2px solid #38a5ed;outline-offset:2px
+}
+body.ui-dark .dashboard-option-chain-btn{background:#12385a;border-color:#287db8;color:#d9efff}
+body.ui-dark .dashboard-option-chain-btn:hover{background:#174b75}
+
+/* Angel One-inspired option chain popup. The dashboard remains visible beneath it. */
+.dashboard-option-chain-modal[hidden]{display:none!important}
+.dashboard-option-chain-modal{
+  position:fixed;inset:0;z-index:10000;display:grid;place-items:center;padding:12px
+}
+.dashboard-option-chain-backdrop{
+  position:absolute;inset:0;background:rgba(2,9,18,.56);backdrop-filter:blur(3px)
+}
+.dashboard-option-chain-dialog{
+  position:relative;z-index:1;width:min(820px,calc(100vw - 24px));
+  max-height:calc(100vh - 24px);overflow:auto;overscroll-behavior:contain;
+  padding:12px;background:#081a2c;border:1px solid #35516c;border-radius:15px;
+  box-shadow:0 22px 70px rgba(0,0,0,.48)
+}
+.dashboard-option-chain-modal-head{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  margin:0 2px 9px;padding:2px 2px 9px;border-bottom:1px solid #294563
+}
+.dashboard-option-chain-modal-head small{
+  color:#8fb5d6;font-size:9px;font-weight:900;letter-spacing:.9px
+}
+.dashboard-option-chain-modal-head h2{
+  margin:3px 0 0;color:#eff7ff;font-size:16px;font-weight:950;letter-spacing:.35px
+}
+.dashboard-option-chain-close{
+  flex:none;width:36px;height:36px;border:1px solid #45617e;border-radius:9px;
+  background:#132b43;color:#fff;font-size:25px;line-height:1;cursor:pointer
+}
+#dashboardOptionChainModal #optionChainPanel{
+  margin:0!important;padding:8px!important;border:0!important;border-radius:0!important;background:transparent!important
+}
+#dashboardOptionChainModal #optionChainPanel>div:first-child h2{display:none}
+#dashboardOptionChainModal .option-chain-summary-grid,
+#dashboardOptionChainModal .option-chain-footnote,
+#dashboardOptionChainModal #optionBuyerPanel,
+#dashboardOptionChainModal #heavyweightStatus,
+#dashboardOptionChainModal #heavyweightBreadth{display:none!important}
+#dashboardOptionChainModal .option-chain-toolbar{align-items:flex-end;margin:4px 0 10px}
+#dashboardOptionChainModal .option-expiry-picker{min-width:190px}
+#dashboardOptionChainModal .option-chain-view-toolbar{
+  margin:8px 0;padding:8px 10px;background:#0c2138
+}
+#dashboardOptionChainModal .option-chain-view-heading{min-width:0}
+#dashboardOptionChainModal .option-chain-table-wrap{border-color:#35516c}
+#dashboardOptionChainModal .option-chain-table[data-view="ltp"],
+#dashboardOptionChainModal .option-chain-table[data-view="oi"]{min-width:660px}
+.option-chain-spot-status{
+  display:block;margin-top:3px;color:#9eb6ce;font-size:9px;font-weight:850;letter-spacing:.2px
+}
+.option-chain-spot-status.is-live{color:#35d995}
+.option-chain-spot-status.is-waiting{color:#f5c56c}
+body.dashboard-option-chain-open{overflow:hidden}
+body.ui-light .dashboard-option-chain-dialog{background:#f7faff;border-color:#cbd9e8}
+body.ui-light .dashboard-option-chain-modal-head{border-color:#d8e3ef}
+body.ui-light .dashboard-option-chain-modal-head h2{color:#1a304b}
+body.ui-light .dashboard-option-chain-close{background:#fff;color:#263e59;border-color:#cbd9e8}
+body.ui-light #dashboardOptionChainModal #optionChainPanel{background:transparent!important}
+
+@media(max-width:850px){
+  .dashboard-index-card{grid-template-columns:minmax(0,1fr) 118px;gap:6px}
+  .dashboard-option-chain-btn{font-size:9px;padding:7px}
+}
+@media(max-width:620px){
+  .dashboard-index-card{grid-template-columns:minmax(0,1fr);gap:6px}
+  .dashboard-index-card .dashboard-index-row{width:100%}
+  .dashboard-option-chain-btn{width:100%;min-height:34px}
+  .dashboard-option-chain-dialog{
+    width:calc(100vw - 10px);max-height:calc(100vh - 10px);padding:8px;border-radius:12px
+  }
+  .dashboard-option-chain-modal{padding:5px}
+  #dashboardOptionChainModal #optionChainPanel{padding:4px!important}
+  #dashboardOptionChainModal .option-chain-table[data-view="ltp"],
+  #dashboardOptionChainModal .option-chain-table[data-view="oi"]{min-width:620px}
+}
+
+/* The Option Chain control occupies the former OPEN CHART action slot. */
+.dashboard-index-card .dashboard-index-row{grid-template-columns:minmax(125px,1.12fr) minmax(82px,.8fr) minmax(78px,.85fr) minmax(80px,.7fr) 92px}
+@media(max-width:850px){.dashboard-index-card .dashboard-index-row{grid-template-columns:minmax(110px,1fr) 82px 76px 88px}}
+@media(max-width:620px){.dashboard-index-card .dashboard-index-row{grid-template-columns:minmax(95px,1fr) 74px 68px 78px}}
+#dashboardOptionChainModal .option-chain-heavyweight{display:none!important}
+
+@media(max-width:620px){#dashboardOptionChainModal .option-chain-view-buttons{grid-template-columns:repeat(3,minmax(0,1fr))}}
