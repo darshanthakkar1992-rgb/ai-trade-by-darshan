@@ -76,7 +76,7 @@
       const pdh = Number(previous.high);
       const pdl = Number(previous.low);
       const today = IST_DAY.format(new Date(now));
-      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(previousDate) || previousDate >= today ||
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(previousDate) || previousDate >= today ||
           !Number.isFinite(pdh) || !Number.isFinite(pdl) || pdh <= pdl || pdl <= 0) {
         return { valid: false, side, reason: "PREVIOUS_SESSION_LEVELS_INVALID" };
       }
