@@ -601,7 +601,8 @@
         item.trend === "BEARISH" ? "negative" : item.trend === "BULLISH" ? "positive" : "neutral";
       const signalClass = item.signal === "BUY CE" ? "signal-ce" :
         item.signal === "BUY PE" ? "signal-pe" : "signal-wait";
-      const trendText = item.trend === "BULLISH" ? "BULLISH" :
+      const trendText = item.state === "LOADING" ? "LOADING" :
+        item.trend === "BULLISH" ? "BULLISH" :
         item.trend === "BEARISH" ? "BEARISH" :
         item.trend === "SIDEWAYS" ? "SIDEWAYS" : "WAIT";
 
@@ -638,7 +639,8 @@
         if (signalNode.className !== "dashboard-index-signal " + signalClass) {
           signalNode.className = "dashboard-index-signal " + signalClass;
         }
-        if (signalNode.textContent !== item.signal) signalNode.textContent = item.signal;
+        const signalText = item.state === "LOADING" ? "LOADING" : item.signal;
+        if (signalNode.textContent !== signalText) signalNode.textContent = signalText;
       }
 
       // Append only on first creation or if another component detached the card.
