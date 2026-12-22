@@ -2084,9 +2084,12 @@ function switchToDemo() {
   if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
   if (liveQuoteTimer) { clearInterval(liveQuoteTimer); liveQuoteTimer = null; }
   if (upstoxMarketStatusTimer) { clearInterval(upstoxMarketStatusTimer); upstoxMarketStatusTimer = null; }
-  if (officialIndexCloseTimer) { clearInterval(officialIndexCloseTimer); officialIndexCloseTimer = null; }
-  officialIndexCloseSnapshot = null;
-  officialIndexCloseRefreshAt = 0;
+  // Official exchange closing prices are read-only dashboard data. Keep their
+  // refresh alive even when the chart itself is switched to synthetic DEMO mode.
+  refreshOfficialIndexCloses(true);
+  if (!officialIndexCloseTimer) {
+    officialIndexCloseTimer = setInterval(() => refreshOfficialIndexCloses(), 30000);
+  }
   upstoxMarketStatus = null; upstoxMarketExchange = null; upstoxMarketCheckedAt = 0;
   if (optionChainTimer) { clearInterval(optionChainTimer); optionChainTimer = null; }
   if (heavyweightTimer) { clearInterval(heavyweightTimer); heavyweightTimer = null; }
@@ -2287,7 +2290,6 @@ window.AITradeGetExchangeMarketStatus = exchange => {
 };
 
 window.AITradeGetIndexExchangeMarketStatus = index => {
-  if (!isLiveMode) return null;
   const key = String(index || "").toUpperCase();
   const exchange = ["SENSEX", "BANKEX"].includes(key) ? "BSE" : "NSE";
   const snapshot = officialIndexCloseSnapshot;
@@ -2300,7 +2302,6 @@ window.AITradeGetIndexExchangeMarketStatus = index => {
 };
 
 window.AITradeGetOfficialIndexClose = index => {
-  if (!isLiveMode) return null;
   const key = String(index || "").toUpperCase();
   const exchange = ["SENSEX", "BANKEX"].includes(key) ? "BSE" : "NSE";
   const snapshot = officialIndexCloseSnapshot;
@@ -2365,16 +2366,15 @@ function startIntradayLivePolling() {
 }
 
 async function refreshOfficialIndexCloses(force = false) {
-  if (!isLiveMode || officialIndexCloseInFlight) return;
+  if (officialIndexCloseInFlight) return;
   if (!force && Date.now() - officialIndexCloseRefreshAt < 60000) return;
   officialIndexCloseInFlight = true;
   officialIndexCloseRefreshAt = Date.now();
   try {
     const response = await fetch(LIVE_API + "/api/index-official-closes", liveRequestOptions(15000));
     const payload = await response.json().catch(() => ({}));
-    if (!isLiveMode) return;
     if (!response.ok || payload?.ok !== true || payload.provider !== "UPSTOX" ||
-        payload.source !== "UPSTOX_OFFICIAL_DAILY_OHLC" ||
+        !["UPSTOX_OFFICIAL_DAILY_CLOSE", "UPSTOX_OFFICIAL_DAILY_OHLC"].includes(payload.source) ||
         !payload.indices || !payload.marketStatuses) {
       throw new Error(payload?.error || "OFFICIAL_INDEX_CLOSES_UNAVAILABLE");
     }
@@ -4547,6 +4547,7 @@ document.addEventListener("visibilitychange", () => {
   updateAlertControl();
   if (document.visibilityState === "visible") {
     resumeLiveFeedsAfterTabReturn("visibilitychange");
+    refreshOfficialIndexCloses(true);
   }
 });
 

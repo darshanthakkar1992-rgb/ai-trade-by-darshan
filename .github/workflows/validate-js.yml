@@ -33,6 +33,7 @@ on:
       - "tests/market-math.test.cjs"
       - "tests/dashboard-market-levels.test.cjs"
       - "tests/dashboard-navigation.test.cjs"
+      - "tests/dashboard-official-closes.test.cjs"
       - "tests/worker-option-expiry.test.cjs"
       - "tests/worker-upstream-timeout.test.cjs"
       - "tests/websocket-stream.test.cjs"
@@ -73,6 +74,7 @@ on:
       - "tests/market-math.test.cjs"
       - "tests/dashboard-market-levels.test.cjs"
       - "tests/dashboard-navigation.test.cjs"
+      - "tests/dashboard-official-closes.test.cjs"
       - "tests/worker-option-expiry.test.cjs"
       - "tests/worker-upstream-timeout.test.cjs"
       - "tests/websocket-stream.test.cjs"
@@ -129,7 +131,7 @@ jobs:
       - name: Audit bundled private app assets
         run: node scripts/audit-private-assets.mjs
       - name: Run indicator unit tests
-        run: node --test tests/market-math.test.cjs tests/dashboard-market-levels.test.cjs tests/dashboard-navigation.test.cjs tests/multi-market-config.test.cjs tests/multi-market-scanner.test.cjs tests/multi-index-option-engine.test.cjs tests/multi-index-paper-trading.test.cjs tests/multi-index-price-action.test.cjs tests/multi-index-breadth.test.cjs tests/worker-option-expiry.test.cjs tests/worker-upstream-timeout.test.cjs tests/websocket-stream.test.cjs tests/market-calendar.test.cjs tests/pwa-offline.test.cjs
+        run: node --test tests/market-math.test.cjs tests/dashboard-market-levels.test.cjs tests/dashboard-navigation.test.cjs tests/dashboard-official-closes.test.cjs tests/multi-market-config.test.cjs tests/multi-market-scanner.test.cjs tests/multi-index-option-engine.test.cjs tests/multi-index-paper-trading.test.cjs tests/multi-index-price-action.test.cjs tests/multi-index-breadth.test.cjs tests/worker-option-expiry.test.cjs tests/worker-upstream-timeout.test.cjs tests/websocket-stream.test.cjs tests/market-calendar.test.cjs tests/pwa-offline.test.cjs
       - name: Install PDF text utilities
         run: |
           sudo apt-get update

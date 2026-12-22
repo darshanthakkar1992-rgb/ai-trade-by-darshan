@@ -2379,8 +2379,8 @@ export default {
       }
     }
 
-    // Official daily close for all six dashboard indices. Never substitute a 5-minute candle close.
-    // Upstox daily OHLC returns the current and previous completed daily-session snapshots.
+    // Official daily close for all six dashboard indices. Never substitute an intraday candle close.
+    // Use the batched daily OHLC snapshot first, then exact-index historical daily candles for gaps.
     if (url.pathname === "/api/index-official-closes") {
       if (!env.UPSTOX_ACCESS_TOKEN) {
         return json({ ok: false, provider: "UPSTOX", error: "TOKEN_NOT_CONFIGURED" }, 503, headers);
@@ -2418,13 +2418,13 @@ export default {
           resolved[indexId] = matches[0].instrument_key;
         }
 
-        const ohlcUrl = new URL("https://api.upstox.com/v3/market-quote/ohlc");
-        ohlcUrl.searchParams.set("interval", "1d");
-        ohlcUrl.searchParams.set("instrument_key", Object.values(resolved).join(","));
         const authHeaders = {
           "Accept": "application/json",
           "Authorization": "Bearer " + env.UPSTOX_ACCESS_TOKEN
         };
+        const ohlcUrl = new URL("https://api.upstox.com/v3/market-quote/ohlc");
+        ohlcUrl.searchParams.set("interval", "1d");
+        ohlcUrl.searchParams.set("instrument_key", Object.values(resolved).join(","));
         const [ohlcResponse, nseStatusResult, bseStatusResult] = await Promise.all([
           fetchUpstream(ohlcUrl.toString(), { headers: authHeaders }),
           ...["NSE", "BSE"].map(async exchange => {
@@ -2447,37 +2447,36 @@ export default {
             }
           })
         ]);
-        const ohlcBody = await ohlcResponse.json().catch(() => ({}));
-        if (!ohlcResponse.ok || ohlcBody?.status !== "success") {
-          return json({
-            ok: false, provider: "UPSTOX", error: "INDEX_DAILY_OHLC_UNAVAILABLE",
-            upstreamStatus: ohlcResponse.status
-          }, ohlcResponse.status >= 400 ? ohlcResponse.status : 502, headers);
-        }
 
-        const quoteData = ohlcBody?.data || {};
+        const ohlcBody = await ohlcResponse.json().catch(() => ({}));
+        const ohlcUsable = ohlcResponse.ok &&
+          ["success", "partial_success"].includes(String(ohlcBody?.status || "").toLowerCase());
+        const quoteData = ohlcUsable && ohlcBody?.data && typeof ohlcBody.data === "object"
+          ? ohlcBody.data : {};
         const indices = {};
-        let matchedCloses = 0;
+        const unresolved = [];
+
         for (const [indexId, instrumentKey] of Object.entries(resolved)) {
           const quote = findQuoteForInstrumentKey(quoteData, instrumentKey);
           const candidates = [
             { kind: "CURRENT_SESSION", row: quote?.live_ohlc },
             { kind: "PREVIOUS_SESSION", row: quote?.prev_ohlc }
           ].map(item => {
+            const rawTimestamp = Number(item.row?.ts);
+            const timestamp = Number.isFinite(rawTimestamp) && rawTimestamp > 0
+              ? (rawTimestamp < 1e12 ? rawTimestamp * 1000 : rawTimestamp) : NaN;
             const close = Number(item.row?.close);
-            const timestamp = Number(item.row?.ts);
             return {
               kind: item.kind, close, timestamp,
-              sessionDate: Number.isFinite(timestamp) && timestamp > 0
-                ? istDateString(new Date(timestamp)) : null
+              sessionDate: Number.isFinite(timestamp) ? istDateString(new Date(timestamp)) : null
             };
           }).filter(item =>
             Number.isFinite(item.close) && item.close > 0 &&
             Number.isFinite(item.timestamp) && item.timestamp > 0 &&
             item.timestamp <= Date.now() + 30000 && item.sessionDate
           ).sort((a, b) => b.timestamp - a.timestamp);
+
           const latest = candidates[0] || null;
-          if (latest) matchedCloses++;
           indices[indexId] = {
             instrumentKey,
             officialClose: latest?.close ?? null,
@@ -2486,15 +2485,72 @@ export default {
             dailyCandle: latest?.kind ?? null,
             source: latest ? "UPSTOX_OFFICIAL_DAILY_OHLC" : "UNAVAILABLE"
           };
+          if (!latest) unresolved.push({ indexId, instrumentKey });
         }
+
+        // If the quote snapshot omits an index or returns partial data, query
+        // that exact index's daily history. This yields a completed exchange
+        // daily candle and avoids substituting an intraday 5-minute close.
+        const toDate = istDateString(new Date());
+        const fromDate = subtractCalendarDays(toDate, 14);
+        const historicalResults = await Promise.all(unresolved.map(async item => {
+          try {
+            const historyUrl = "https://api.upstox.com/v3/historical-candle/" +
+              encodeURIComponent(item.instrumentKey) + "/days/1/" + toDate + "/" + fromDate;
+            const response = await fetchHistoricalCandleCached(historyUrl, { headers: authHeaders }, 18000);
+            const body = await response.json().catch(() => ({}));
+            if (!response.ok || body?.status !== "success" || !Array.isArray(body?.data?.candles)) {
+              return { ...item, error: body?.errors?.[0]?.message || body?.error || "HISTORICAL_DAILY_CANDLE_UNAVAILABLE" };
+            }
+            const candles = body.data.candles.map(row => {
+              const rawTime = row?.[0];
+              const timestamp = typeof rawTime === "number" ? rawTime : Date.parse(String(rawTime || ""));
+              return {
+                timestamp,
+                sessionDate: Number.isFinite(timestamp) ? istDateString(new Date(timestamp)) : null,
+                close: Number(row?.[4])
+              };
+            }).filter(row =>
+              Number.isFinite(row.timestamp) && row.timestamp > 0 &&
+              row.timestamp <= Date.now() + 30000 &&
+              Number.isFinite(row.close) && row.close > 0 && row.sessionDate
+            ).sort((a, b) => b.timestamp - a.timestamp);
+            const latest = candles[0] || null;
+            return latest ? { ...item, latest } : { ...item, error: "HISTORICAL_DAILY_CANDLE_EMPTY" };
+          } catch (error) {
+            return { ...item, error: String(error?.message || error).slice(0, 120) };
+          }
+        }));
+
+        for (const result of historicalResults) {
+          if (!result.latest) {
+            indices[result.indexId].fallbackError = result.error || "HISTORICAL_DAILY_CANDLE_UNAVAILABLE";
+            continue;
+          }
+          indices[result.indexId] = {
+            instrumentKey: result.instrumentKey,
+            officialClose: result.latest.close,
+            sessionDate: result.latest.sessionDate,
+            sessionTimestamp: result.latest.timestamp,
+            dailyCandle: "HISTORICAL_DAILY_CANDLE",
+            source: "UPSTOX_HISTORICAL_DAILY_CANDLE"
+          };
+        }
+
         const marketStatuses = {
           NSE: nseStatusResult,
           BSE: bseStatusResult
         };
+        const matchedCloses = Object.values(indices).filter(row =>
+          Number.isFinite(Number(row?.officialClose)) && Number(row.officialClose) > 0 &&
+          /^\d{4}-\d{2}-\d{2}$/.test(String(row?.sessionDate || ""))
+        ).length;
         return json({
-          ok: true, provider: "UPSTOX", source: "UPSTOX_OFFICIAL_DAILY_OHLC",
+          ok: true, provider: "UPSTOX", source: "UPSTOX_OFFICIAL_DAILY_CLOSE",
           receivedAt: new Date().toISOString(),
           matchedCloses, expectedCloses: Object.keys(resolved).length,
+          ohlcStatus: ohlcUsable ? String(ohlcBody.status) :
+            "HTTP_" + ohlcResponse.status + "_" + String(ohlcBody?.errors?.[0]?.message || ohlcBody?.error || "UNAVAILABLE"),
           marketStatuses, indices
         }, 200, { ...headers, "Cache-Control": "no-store" });
       } catch (error) {
