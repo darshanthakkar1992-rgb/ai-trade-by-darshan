@@ -1752,6 +1752,11 @@ function scheduleChartDraw() {
 function drawChart() {
   const canvas = $("chart");
   if (!canvas) return;
+  // The chart belongs to the index-detail view. Do not paint its hidden
+  // legacy location before the dashboard shell is assembled or while the
+  // Market Overview watchlist is on screen.
+  const dashboardDetail = $("dashboardIndexDetail");
+  if (!dashboardDetail || dashboardDetail.hidden) return;
 
   const ctx = canvas.getContext("2d");
   const r = canvas.getBoundingClientRect();
@@ -2412,6 +2417,28 @@ async function refreshUpstoxMarketStatus() {
 
 const UPSTOX_PROTO = "syntax = \"proto3\";\npackage com.upstox.marketdatafeederv3udapi.rpc.proto;\nmessage DoubleValue { double value = 1; }\nmessage LTPC { double ltp = 1; int64 ltt = 2; int64 ltq = 3; double cp = 4; DoubleValue iep = 5; DoubleValue ctsVwap = 6; }\nmessage Quote { int64 bidQ = 1; double bidP = 2; int64 askQ = 3; double askP = 4; }\nmessage MarketLevel { repeated Quote bidAskQuote = 1; }\nmessage OHLC { string interval = 1; double open = 2; double high = 3; double low = 4; double close = 5; int64 vol = 6; int64 ts = 7; }\nmessage MarketOHLC { repeated OHLC ohlc = 1; }\nmessage OptionGreeks { double delta = 1; double theta = 2; double gamma = 3; double vega = 4; double rho = 5; }\nmessage MarketFullFeed { LTPC ltpc = 1; MarketLevel marketLevel = 2; OptionGreeks optionGreeks = 3; MarketOHLC marketOHLC = 4; double atp = 5; int64 vtt = 6; double oi = 7; double iv = 8; double tbq = 9; double tsq = 10; double iep = 11; double rp = 12; int64 ieq = 13; int64 iiqTotal = 14; int64 iiqM = 15; bool casEligible = 16; }\nmessage IndexFullFeed { LTPC ltpc = 1; MarketOHLC marketOHLC = 2; }\nmessage FullFeed { oneof FullFeedUnion { MarketFullFeed marketFF = 1; IndexFullFeed indexFF = 2; } }\nmessage FirstLevelWithGreeks { LTPC ltpc = 1; Quote firstDepth = 2; OptionGreeks optionGreeks = 3; int64 vtt = 4; double oi = 5; double iv = 6; }\nenum RequestMode { ltpc = 0; full_d5 = 1; option_greeks = 2; full_d30 = 3; }\nmessage Feed { oneof FeedUnion { LTPC ltpc = 1; FullFeed fullFeed = 2; FirstLevelWithGreeks firstLevelWithGreeks = 3; } RequestMode requestMode = 4; }\nenum Type { initial_feed = 0; live_feed = 1; market_info = 2; }\nenum MarketStatus { PRE_OPEN_START = 0; PRE_OPEN_END = 1; NORMAL_OPEN = 2; NORMAL_CLOSE = 3; CLOSING_START = 4; CLOSING_END = 5; }\nmessage StatusInfo { string status = 1; int64 updatedTime = 2; }\nmessage MarketInfo { map<string, MarketStatus> segmentStatus = 1; map<string, StatusInfo> casMarketStatus = 2; map<string, StatusInfo> preOpenSessionStatus = 3; map<string, StatusInfo> expiringIndexStatus = 4; }\nmessage FeedResponse { Type type = 1; map<string, Feed> feeds = 2; int64 currentTs = 3; MarketInfo marketInfo = 4; }";
 let upstoxFeedType = null;
+let protobufLoadPromise = null;
+
+// protobufjs is needed only for the live binary WebSocket feed. Load it on
+// demand so a third-party CDN cannot delay the first Market Overview paint.
+function ensureProtobufLibrary() {
+  if (window.protobuf) return Promise.resolve(window.protobuf);
+  if (protobufLoadPromise) return protobufLoadPromise;
+  protobufLoadPromise = new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "https://cdn.jsdelivr.net/npm/protobufjs@7.4.0/dist/protobuf.min.js";
+    script.async = true;
+    script.onload = () => window.protobuf
+      ? resolve(window.protobuf)
+      : reject(new Error("Protobuf decoder library did not initialize"));
+    script.onerror = () => reject(new Error("Protobuf decoder library download failed"));
+    document.head.appendChild(script);
+  }).catch(error => {
+    protobufLoadPromise = null;
+    throw error;
+  });
+  return protobufLoadPromise;
+}
 
 function decodeUpstoxFeed(buffer) {
   if (!window.protobuf) throw new Error("Protobuf decoder library unavailable");
@@ -2499,9 +2526,11 @@ async function connectUpstoxWebSocket() {
   if (liveWs && (liveWs.readyState === WebSocket.OPEN || liveWs.readyState === WebSocket.CONNECTING)) return;
   liveWsAuthInFlight = true;
   try {
-    $("liveConnectionState").textContent = "CONNECTING SERVER-SIDE MARKET FEED";
+    $("liveConnectionState").textContent = "PREPARING LIVE FEED DECODER";
+    await ensureProtobufLibrary();
     if (!isLiveMode || indexName !== selectedIndex ||
         liveIndexInstrumentOwner !== selectedIndex || liveIndexInstrumentKey !== instrumentKey) return;
+    $("liveConnectionState").textContent = "CONNECTING SERVER-SIDE MARKET FEED";
     const relayUrl = new URL(LIVE_API + "/api/market-feed/socket");
     relayUrl.protocol = relayUrl.protocol === "https:" ? "wss:" : "ws:";
     const socket = new WebSocket(relayUrl.toString());
@@ -3482,6 +3511,36 @@ function renderOptionChainRows(rows, spot) {
   if (optionChainScrollBox) optionChainScrollBox.scrollLeft = optionChainScrollLeft;
 }
 
+function isOptionChainPanelVisible() {
+  if (window.AITradeDashboardLayoutReady !== true) return false;
+  const panel = $("optionChainPanel");
+  if (!panel) return false;
+  for (let node = panel; node; node = node.parentElement) {
+    if (node.hidden) return false;
+    if (String(node.tagName || "").toUpperCase() === "DETAILS" && !node.open) return false;
+  }
+  return true;
+}
+
+function renderOptionChainSnapshotIfVisible() {
+  if (!isOptionChainPanelVisible()) return false;
+  const snapshot = optionChainSnapshot;
+  if (!snapshot || snapshot.index !== indexName || !Array.isArray(snapshot.rows)) {
+    refreshOptionChain();
+    return false;
+  }
+  const receivedAt = Date.parse(snapshot.receivedAt || "");
+  const age = Date.now() - receivedAt;
+  if (!Number.isFinite(receivedAt) || age < -30000 || age > 120000) {
+    refreshOptionChain();
+    return false;
+  }
+  renderOptionChainRows(snapshot.rows, snapshot.spot);
+  return true;
+}
+
+window.AITradeRenderOptionChain = renderOptionChainSnapshotIfVisible;
+
 function setOptionChainView(view) {
   const table = $("optionChainTable");
   if (!table) return;
@@ -3743,7 +3802,9 @@ async function refreshOptionChain() {
     $("optionChainSupport").textContent = maxPut ? String(maxPut.strikePrice) : "--";
     if ($("optionChainSpot")) $("optionChainSpot").textContent = optionChainNumber(spot, 2);
     if ($("optionChainStrikeCount")) $("optionChainStrikeCount").textContent = String(rows.length);
-    renderOptionChainRows(rows, spot);
+    // Fetch and validate the chain in the background for OI/signal logic, but
+    // defer thousands of table DOM nodes until the user opens an index detail.
+    if (isOptionChainPanelVisible()) renderOptionChainRows(rows, spot);
 
     const optionHeading = $("optionChainPanel")?.querySelector("h2");
     if (optionHeading) optionHeading.textContent = selectedIndex + " OPTION CHAIN • " + primaryExpiry;
