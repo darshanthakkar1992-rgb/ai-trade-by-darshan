@@ -960,6 +960,33 @@
     return Number.isFinite(validatedAt) && age >= -30000 && age <= SIGNAL_VALIDATION_MAX_AGE_MS;
   }
 
+  // Hand a validated option candidate to the paper monitor as soon as it
+  // appears during the progressive scan. Do not wait for all 60 candle feeds.
+  // A candidate is forwarded once per index/timeframe/candle/contract per scan.
+  function publishPaperCandidateProgress(rows, notifiedKeys = new Set(),
+      stage = "EARLY TIMEFRAME SIGNAL AVAILABLE", now = Date.now()) {
+    const paperMonitor = root.MultiIndexPaperTrading;
+    if (!Array.isArray(rows) || !(notifiedKeys instanceof Set) ||
+        typeof paperMonitor?.onScanProgress !== "function") return 0;
+    let hasNewCandidate = false;
+    for (const row of rows) {
+      if (!isFreshSignalCandidate(row, now)) continue;
+      const contract = row.optionAnalysis?.contract || {};
+      const key = [
+        row.index, row.interval, row.lastCandleAt,
+        contract.instrumentKey || ""
+      ].join("|");
+      if (!key || notifiedKeys.has(key)) continue;
+      notifiedKeys.add(key);
+      hasNewCandidate = true;
+    }
+    if (!hasNewCandidate) return 0;
+    paperMonitor.onScanProgress(rows, {
+      stage, receivedAt: now, complete: false, historical: false
+    });
+    return 1;
+  }
+
   function countGatedSetups(results, now = Date.now()) {
     return results.filter(item =>
       isFreshSignalCandidate(item, now) ||
@@ -1125,10 +1152,50 @@
     return true;
   }
 
+  function renderSignalAudit() {
+    const body = document.getElementById("multiIndexSignalAuditRows");
+    if (!body) return false;
+    const events = root.MultiIndexPaperTrading?.getSignalAudit?.() || [];
+    body.replaceChildren();
+    const recent = events.slice(-20).reverse();
+    if (!recent.length) {
+      const row = document.createElement("tr");
+      const cell = document.createElement("td");
+      cell.colSpan = 5;
+      cell.textContent = "No validated candidate or blocked-setup events recorded on this device yet.";
+      cell.style.cssText = "padding:9px;text-align:center;color:#9eb6ce";
+      row.appendChild(cell);
+      body.appendChild(row);
+      return true;
+    }
+    for (const event of recent) {
+      const row = document.createElement("tr");
+      const timestamp = Date.parse(event.at || "");
+      const values = [
+        Number.isFinite(timestamp)
+          ? new Date(timestamp).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit" })
+          : "--",
+        event.index || "--",
+        (event.optionType || "--") + " • " + (event.interval ? event.interval + "m" : "--"),
+        event.event || "--",
+        event.reason || "--"
+      ];
+      for (const value of values) {
+        const cell = document.createElement("td");
+        cell.textContent = String(value);
+        cell.style.cssText = "padding:6px;border-top:1px solid #294563;vertical-align:top";
+        row.appendChild(cell);
+      }
+      body.appendChild(row);
+    }
+    return true;
+  }
+
   function render(results, scanAt, stage = "LAST SCAN", force = false) {
     lastRenderedResults = results;
     lastRenderedAt = scanAt instanceof Date && Number.isFinite(scanAt.getTime()) ? scanAt : new Date();
     lastRenderedStage = String(stage || "LAST SCAN");
+    renderSignalAudit();
 
     const body = document.getElementById("multiIndexScanRows");
     // The 60-feed scan continues in the background, but rebuilding 60 table
@@ -1564,6 +1631,7 @@
       lastScanAt = scanStartedAt;
       renderProgress(progressRows, "VALIDATION COMPLETE • BACKGROUND CANDLE FEEDS 6/60");
 
+      const paperCandidateNotifications = new Set();
       const secondaryResults = await runPool(tasks.slice(INDEXES.length), CONCURRENCY, item => {
         if (!isCurrent()) return;
         recordCandleProgress(item);
@@ -1576,6 +1644,9 @@
         const stage = readySignals.length
           ? "EARLY TIMEFRAME SIGNALS AVAILABLE • " + readySignals.join(" / ") + " • " + candleCompleted + "/60 FEEDS"
           : "BACKGROUND CANDLE FEEDS • " + candleCompleted + "/60";
+        if (readySignals.length) {
+          publishPaperCandidateProgress(progressRows, paperCandidateNotifications, stage);
+        }
         lastResults = progressRows;
         lastScanAt = scanStartedAt;
         renderProgress(progressRows, stage);
@@ -1836,7 +1907,8 @@
   root.MultiIndexScanner = Object.freeze({
     start, startHistorical, stop, refresh, refreshHistorical, renderLatest, warmOverview, fetchBreadth, evaluateFutureVwap,
     formatFutureQualityStatus,
-    isScannerDisplayVisible,
+    isScannerDisplayVisible, renderSignalAudit,
+    publishPaperCandidateProgress,
     getResults: () => lastResults, getLastScanAt: () => lastScanAt, getMode: () => scannerMode,
     analyzeCandles: biasFromCandles, isRegularCashSessionCandle, isFreshCandleRow,
     evaluateMultiTimeframeAlignment, applyCandidateAnalysis, isFreshSignalCandidate,
