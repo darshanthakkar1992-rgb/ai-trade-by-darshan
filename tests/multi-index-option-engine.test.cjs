@@ -384,9 +384,9 @@ const chainReadinessDiagnostic = globalThis.MultiIndexOptionEngine.evaluate({
 assert.equal(chainReadinessDiagnostic.action, "WAIT");
 assert.match(chainReadinessDiagnostic.reason, /CHANGE_IN_OI_DATA_NOT_READY/,
   "the option engine must expose why the otherwise returned chains are not valid");
-assert.match(chainReadinessDiagnostic.reason, /OI 4\/9 • CURRENT 9\/9 • PREVIOUS 4\/9/,
+assert.match(chainReadinessDiagnostic.reason, /FULL 4\/9 \(MIN 5\) • CURRENT 9\/9 • PREVIOUS 4\/9/,
   "diagnostics must distinguish current OI from previous OI completeness");
-assert.match(chainReadinessDiagnostic.reason, /OI 4\/9 • CURRENT 9\/9 • PREVIOUS 4\/9/,
+assert.match(chainReadinessDiagnostic.reason, /FULL 4\/9 \(MIN 5\) • CURRENT 9\/9 • PREVIOUS 4\/9/,
   "the second expiry must report its own OI coverage");
 
 
