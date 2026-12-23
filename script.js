@@ -4847,6 +4847,9 @@ function updateCandleCountdown() {
   if (!el) return;
 
   if (isLiveMode) {
+    // Re-evaluate the shared quote freshness every second so a quiet/stale feed
+    // cannot leave the selected chart showing an old live price.
+    renderIndexPriceHeader();
     const now = new Date();
     if (!hasFreshUpstoxMarketStatus()) {
       el.textContent = "STATUS UNKNOWN";
