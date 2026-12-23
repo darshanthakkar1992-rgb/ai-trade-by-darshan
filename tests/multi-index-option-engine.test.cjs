@@ -155,7 +155,8 @@ const conflictingExpiries = globalThis.MultiIndexOptionEngine.evaluate({
 assert.equal(conflictingExpiries.action, "WAIT");
 assert.equal(conflictingExpiries.reason, "OPTION_EXPIRIES_DIRECTION_CONFLICT");
 
-// One directional expiry plus one neutral expiry is also insufficient.
+// One directional expiry plus one neutral expiry is usable only when at least
+// one independent confirmation (VWAP volume or weighted breadth) also agrees.
 const neutralNextChain = {
   ...bullishNextChain,
   data: bullishNextChain.data.map(row => ({
@@ -173,8 +174,50 @@ const oneDirectionalExpiry = globalThis.MultiIndexOptionEngine.evaluate({
   priceAction: { valid: true, side: "BULLISH", level: 25420, entry: 25450, stopLoss: 25350, target: 25600, riskPct: 0.39, rewardRisk: 1.5 },
   chains: [bullishChain, neutralNextChain]
 });
-assert.equal(oneDirectionalExpiry.action, "WAIT");
-assert.equal(oneDirectionalExpiry.reason, "TWO_EXPIRY_CONFIRMATION_NOT_ALIGNED");
+assert.equal(oneDirectionalExpiry.action, "PRELIMINARY_CANDIDATE", JSON.stringify(oneDirectionalExpiry));
+assert.equal(oneDirectionalExpiry.confirmationScore, 3);
+
+const mixedWeightedBreadth = {
+  ...bullishBreadth, status: "MIXED / NO BREADTH CONFIRMATION"
+};
+const twoExpiryWithSoftConfirmations = globalThis.MultiIndexOptionEngine.evaluate({
+  technical: { status: "BULLISH BIAS", index: "NIFTY" },
+  breadth: mixedWeightedBreadth,
+  futuresStatus: "BULLISH VWAP CONFIRM • VOLUME BELOW AVERAGE",
+  futuresReceivedAt: new Date(fixtureNow).toISOString(),
+  spot: 25400,
+  priceAction: { valid: true, side: "BULLISH", level: 25420, entry: 25450, stopLoss: 25350, target: 25600, riskPct: 0.39, rewardRisk: 1.5 },
+  chains: [bullishChain, bullishNextChain]
+});
+assert.equal(twoExpiryWithSoftConfirmations.action, "PRELIMINARY_CANDIDATE", JSON.stringify(twoExpiryWithSoftConfirmations));
+assert.equal(twoExpiryWithSoftConfirmations.confirmationScore, 2);
+
+const oneExpiryOnlyWeakConfirmations = globalThis.MultiIndexOptionEngine.evaluate({
+  technical: { status: "BULLISH BIAS", index: "NIFTY" },
+  breadth: mixedWeightedBreadth,
+  futuresStatus: "BULLISH VWAP CONFIRM • VOLUME BELOW AVERAGE",
+  futuresReceivedAt: new Date(fixtureNow).toISOString(),
+  spot: 25400,
+  priceAction: { valid: true, side: "BULLISH", level: 25420, entry: 25450, stopLoss: 25350, target: 25600, riskPct: 0.39, rewardRisk: 1.5 },
+  chains: [bullishChain, neutralNextChain]
+});
+assert.equal(oneExpiryOnlyWeakConfirmations.action, "WAIT");
+assert.match(oneExpiryOnlyWeakConfirmations.reason, /INSUFFICIENT_INDEPENDENT_CONFIRMATIONS • 1\/4/);
+
+const opposingWeightedBreadth = {
+  ...bullishBreadth, status: "BEARISH BREADTH CONFIRM"
+};
+const hardOpposingBreadth = globalThis.MultiIndexOptionEngine.evaluate({
+  technical: { status: "BULLISH BIAS", index: "NIFTY" },
+  breadth: opposingWeightedBreadth,
+  futuresStatus: "BULLISH VWAP CONFIRM",
+  futuresReceivedAt: new Date(fixtureNow).toISOString(),
+  spot: 25400,
+  priceAction: { valid: true, side: "BULLISH", level: 25420, entry: 25450, stopLoss: 25350, target: 25600, riskPct: 0.39, rewardRisk: 1.5 },
+  chains: [bullishChain, bullishNextChain]
+});
+assert.equal(hardOpposingBreadth.action, "WAIT");
+assert.equal(hardOpposingBreadth.reason, "WEIGHTED_BREADTH_OPPOSES_TECHNICAL_BIAS");
 
 // BSE membership-only breadth is visible as context but cannot pass the heavyweight gate.
 const bseUnweightedBreadth = {
