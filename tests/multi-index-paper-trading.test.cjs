@@ -84,6 +84,40 @@ test("progressive validated signals and blocked setup reasons are retained in lo
   }
 });
 
+test("all six index signals remain audited while only one paper entry may wait for a quote", async () => {
+  const originalStatus = globalThis.AITradeGetExchangeMarketStatus;
+  paperTrading.start({ allowNewEntries: true });
+  globalThis.AITradeGetExchangeMarketStatus = exchange => ({
+    exchange, open: false, marketStatus: "NORMAL_CLOSE", receivedAt: Date.now()
+  });
+  try {
+    const signals = [
+      candidate("NIFTY", "CE", 5),
+      candidate("BANKNIFTY", "PE", 5),
+      candidate("FINNIFTY", "CE", 5),
+      candidate("MIDCPNIFTY", "PE", 5),
+      candidate("SENSEX", "CE", 5),
+      candidate("BANKEX", "PE", 5)
+    ];
+    paperTrading.onScanProgress(signals, {
+      stage: "SIX INDEX SIGNALS", receivedAt: now, complete: true, historical: false
+    });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(paperTrading.getPendingCandidates().length, 1,
+      "only one global paper-entry candidate may wait for a quote");
+    const audited = paperTrading.getSignalAudit().filter(item =>
+      item.event === "VALIDATED • PAPER ENTRY CANDIDATE"
+    );
+    assert.deepEqual(audited.map(item => item.index).sort(),
+      ["BANKEX", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "NIFTY", "SENSEX"].sort(),
+      "all six validated signals must still be visible in the audit");
+  } finally {
+    paperTrading.stop();
+    if (originalStatus === undefined) delete globalThis.AITradeGetExchangeMarketStatus;
+    else globalThis.AITradeGetExchangeMarketStatus = originalStatus;
+  }
+});
+
 test("fresh quote validation rejects stale and future snapshots", () => {
   assert.equal(isFreshQuote(quote("NIFTY"), now), true);
   assert.equal(isFreshQuote(quote("NIFTY", "CE", {
