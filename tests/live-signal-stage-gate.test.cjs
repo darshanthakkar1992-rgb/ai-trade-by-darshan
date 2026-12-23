@@ -45,18 +45,36 @@ test("non-rate-limited futures errors fall through to alternate contracts for ev
   assert.ok(!worker.includes('if (indexId !== "BANKEX") {\n              return json({\n                ok: false, provider: "UPSTOX", index: indexId,\n                error: "INDEX_FUTURES_UPSTREAM_FAILED"'));
 });
 
+test("selected non-NIFTY indices refresh their own option chain immediately", () => {
+  const start = script.indexOf("function changeIndex(value)");
+  const end = script.indexOf("/* BUTTONS */", start);
+  assert.ok(start >= 0 && end > start, "index change handler must exist");
+  const handler = script.slice(start, end);
+  assert.match(handler, /refreshOptionChain\(\)/);
+  assert.match(script, /refreshOptionChain\(\);\s*return;\s*}\s*\n\s*activeSide = null/);
+  assert.doesNotMatch(script, /if \(indexName === "NIFTY" && timeframeMinutes === 5\) refreshOptionChain\(\)/);
+});
+
+test("partial option-chain data can render but cannot feed live signals or paper exits", () => {
+  assert.match(script, /partial: payload\.partial === true \|\| payload\.upstreamChainStatus === "partial_success"/);
+  assert.match(script, /const partialData = available\.some\(item => item\.partial === true\)/);
+  assert.match(script, /const expiryCoverageReady = comparedExpiries\.length >= 2 && !partialData/);
+  assert.match(script, /optionChainSnapshot = partialData \? null : nextSnapshot/);
+  assert.match(script, /if \(partialData\) \{\s*optionChainLiveCells\.clear\(\);/);
+});
+
 test("HTML, service worker and versioned signal assets stay synchronized", () => {
   assert.match(html, /multi-index-option-engine\.js\?v=20261222-13/);
   assert.match(html, /multi-market-scanner\.js\?v=20261223-02/);
   assert.match(html, /multi-index-paper-trading\.js\?v=20261223-02/);
-  assert.match(html, /script\.js\?v=20261223-03/);
+  assert.match(html, /script\.js\?v=20261223-04/);
   assert.match(html, /styles\.css\?v=20261223-03/);
-  assert.match(sw, /ai-trade-darshan-v193/);
+  assert.match(sw, /ai-trade-darshan-v194/);
   for (const asset of [
     "./multi-index-option-engine.js?v=20261222-13",
     "./multi-market-scanner.js?v=20261223-02",
     "./multi-index-paper-trading.js?v=20261223-02",
-    "./script.js?v=20261223-03",
+    "./script.js?v=20261223-04",
     "./styles.css?v=20261223-03"
   ]) assert.ok(sw.includes(asset), "service worker is missing " + asset);
 });

@@ -279,6 +279,37 @@ async function parseInstrumentMasterResponse(response) {
   return JSON.parse(source);
 }
 
+// Resolve the nearest listed expiries without assuming every index has weekly contracts.
+function resolveIndexOptionExpirySelectors(indexId, availableExpiries) {
+  const byMonth = new Map();
+  for (const date of availableExpiries) {
+    const month = date.slice(0, 7);
+    if (!byMonth.has(month)) byMonth.set(month, []);
+    byMonth.get(month).push(date);
+  }
+  const monthExpiries = [...byMonth.values()].map(dates => dates[dates.length - 1]);
+  const monthEndSet = new Set(monthExpiries);
+  const weeklyExpiries = availableExpiries.filter(date => !monthEndSet.has(date));
+  // SEBI allows one weekly benchmark index per exchange: NIFTY on NSE and
+  // SENSEX on BSE. Other supported indices are monthly-only and use their
+  // nearest listed monthly dates for the legacy week selector aliases.
+  const weeklyBenchmarkIndexes = new Set(["NIFTY", "SENSEX"]);
+  const selectorExpiries = weeklyBenchmarkIndexes.has(indexId)
+    ? availableExpiries
+    : weeklyExpiries.length ? weeklyExpiries : availableExpiries;
+  return {
+    nearest_expiry: availableExpiries[0],
+    next_expiry: availableExpiries[1],
+    third_expiry: availableExpiries[2],
+    current_week: selectorExpiries[0],
+    next_week: selectorExpiries[1],
+    far_week: selectorExpiries[2],
+    current_month: monthExpiries[0],
+    next_month: monthExpiries[1],
+    far_month: monthExpiries[2]
+  };
+}
+
 // Share a compact exchange-specific instrument snapshot across concurrent requests
 // in the same Worker isolate. Never load Upstox's much larger complete master here.
 const exchangeMasterMemory = new Map();
@@ -1942,26 +1973,7 @@ export default {
         const availableExpiries = [...expirySet].sort();
         let resolvedExpiry = expiry;
         if (!/^\d{4}-\d{2}-\d{2}$/.test(expiry)) {
-          const byMonth = new Map();
-          for (const date of availableExpiries) {
-            const month = date.slice(0, 7);
-            if (!byMonth.has(month)) byMonth.set(month, []);
-            byMonth.get(month).push(date);
-          }
-          const monthExpiries = [...byMonth.values()].map(dates => dates[dates.length - 1]);
-          const monthEndSet = new Set(monthExpiries);
-          const weeklyExpiries = availableExpiries.filter(date => !monthEndSet.has(date));
-          const selectors = {
-            nearest_expiry: availableExpiries[0],
-            next_expiry: availableExpiries[1],
-            third_expiry: availableExpiries[2],
-            current_week: weeklyExpiries[0],
-            next_week: weeklyExpiries[1],
-            far_week: weeklyExpiries[2],
-            current_month: monthExpiries[0],
-            next_month: monthExpiries[1],
-            far_month: monthExpiries[2]
-          };
+          const selectors = resolveIndexOptionExpirySelectors(indexId, availableExpiries);
           resolvedExpiry = selectors[expiry];
         }
         if (!resolvedExpiry || !availableExpiries.includes(resolvedExpiry)) {
@@ -1978,18 +1990,35 @@ export default {
           headers: { "Accept": "application/json", "Authorization": "Bearer " + env.UPSTOX_ACCESS_TOKEN }
         });
         const body = await upstream.json().catch(() => ({}));
-        if (!upstream.ok || body?.status !== "success" || !Array.isArray(body?.data) || !body.data.length) {
+        const upstreamChainStatus = String(body?.status || "").toLowerCase();
+        const chainStatusAccepted = ["success", "partial_success"].includes(upstreamChainStatus);
+        if (!upstream.ok || !chainStatusAccepted || !Array.isArray(body?.data) || body.data.length < 5) {
           const rateLimited = upstream.status === 429;
           const retryAfterSeconds = rateLimited ? Math.max(1, rateLimitRetrySeconds()) : null;
           return json({
             ok: false, provider: "UPSTOX", index: indexId,
-            error: rateLimited ? "UPSTOX_RATE_LIMITED" : "OPTION_CHAIN_NOT_AVAILABLE_FOR_INDEX",
+            error: rateLimited ? "UPSTOX_RATE_LIMITED" :
+              upstreamChainStatus === "partial_success" ? "OPTION_CHAIN_PARTIAL_DATA_INSUFFICIENT" :
+              "OPTION_CHAIN_NOT_AVAILABLE_FOR_INDEX",
             upstreamStatus: upstream.status,
+            upstreamChainStatus: upstreamChainStatus || null,
+            receivedStrikes: Array.isArray(body?.data) ? body.data.length : 0,
             rateLimited,
             retryAfterSeconds,
             details: body
           }, upstream.ok ? 422 : upstream.status,
           rateLimited ? { ...headers, "Retry-After": String(retryAfterSeconds) } : headers);
+        }
+        const partialChain = upstreamChainStatus === "partial_success";
+        const mismatchedUnderlyingRows = body.data.filter(row =>
+          row?.underlying_key && row.underlying_key !== indexKey
+        ).length;
+        if (mismatchedUnderlyingRows > 0) {
+          return json({
+            ok: false, provider: "UPSTOX", index: indexId,
+            error: "OPTION_CHAIN_UNDERLYING_MISMATCH",
+            mismatchedUnderlyingRows
+          }, 502, headers);
         }
         const optionLotSizes = new Map(rows
           .filter(item => item?.segment === target.exchange + "_FO" &&
@@ -2062,6 +2091,8 @@ export default {
           ok: true, provider: "UPSTOX", index: indexId,
           instrumentKey: indexKey,
           expiry: data[0]?.expiry || resolvedExpiry,
+          partial: partialChain,
+          upstreamChainStatus,
           availableExpiries: availableExpiries.slice(0, 24),
           underlyingSpotPrice: referenceSpot,
           receivedAt: new Date().toISOString(),
