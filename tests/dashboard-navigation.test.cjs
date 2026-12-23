@@ -121,14 +121,14 @@ test("Option Chain exposes LTP, OI, Greeks and the complete Full Chain view", ()
     assert.match(html, new RegExp('data-option-view="' + view + '"'));
     assert.match(styles, new RegExp('data-view="' + view + '"'));
   }
-  assert.match(html, /data-option-view="full"[^>]*aria-pressed="true"[^>]*>FULL CHAIN</);
-  assert.match(html, /id="optionChainTable"[^>]*data-view="full"/);
+  assert.match(html, /data-option-view="ltp"[^>]*aria-pressed="true"[^>]*>LTP</);\n  assert.match(html, /data-option-view="full"[^>]*aria-pressed="false"[^>]*>FULL CHAIN</);
+  assert.match(html, /id="optionChainTable"[^>]*data-view="ltp"/);
   assert.match(script, /full:\s*\{\s*callSpan:\s*11,\s*putSpan:\s*11/);
-  assert.match(script, /setOptionChainView\("full"\)/);
+  assert.match(script, /setOptionChainView\("ltp"\)/);
   assert.match(styles, /\.option-chain-table\[data-view="full"\]\{width:max-content;min-width:2380px\}/);
   assert.match(styles, /#dashboardOptionChainModal \.option-chain-view-buttons\{grid-template-columns:repeat\(4,minmax\(0,1fr\)\)\}/);
   assert.match(html, /id="optionChainViewHint"/);
-  assert.match(html, /id="optionChainTable"[^>]*data-view="full"/);
+  assert.match(html, /id="optionChainTable"[^>]*data-view="ltp"/);
   assert.match(script, /function setOptionChainView\(view\)/);
   assert.match(script, /setOptionChainView\("full"\)/);
   assert.match(script, /option-strike-pcr/);
