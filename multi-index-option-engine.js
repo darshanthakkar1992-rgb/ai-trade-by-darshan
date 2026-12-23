@@ -146,7 +146,7 @@
         if (item.reason !== "CHANGE_IN_OI_DATA_NOT_READY") return item.reason;
         const expiryLabel = item.expiry || "EXPIRY";
         return item.reason + " " + expiryLabel +
-          " • OI " + item.oiRows + "/" + item.requiredOiRows +
+          " • FULL " + item.oiRows + "/" + item.rowCount + " (MIN " + item.requiredOiRows + ")" +
           " • CURRENT " + item.currentOiRows + "/" + item.rowCount +
           " • PREVIOUS " + item.previousOiRows + "/" + item.rowCount;
       });
