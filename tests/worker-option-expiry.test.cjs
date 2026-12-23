@@ -42,7 +42,7 @@ test("generic option-chain resolver exposes the two nearest listed expiry select
 
 test("expiry selector resolves monthly-only indices and includes NIFTY month-end expiry", () => {
   const start = worker.indexOf("function resolveIndexOptionExpirySelectors(");
-  const end = worker.indexOf("\\n}\\n", start);
+  const end = worker.indexOf("\n}\n", start);
   assert.ok(start >= 0 && end > start, "pure expiry resolver must exist");
   const resolverSource = worker.slice(start, end + 2);
   const resolve = new Function(resolverSource + "; return resolveIndexOptionExpirySelectors;")();
@@ -173,7 +173,7 @@ test("generic option-chain resolver uses exact index instrument keys and exchang
   assert.ok(start >= 0 && end > start, "generic option chain endpoint must exist");
   const route = worker.slice(start, end);
   const resolverStart = worker.indexOf("function resolveIndexOptionExpirySelectors(");
-  const resolverEnd = worker.indexOf("\\n}\\n", resolverStart);
+  const resolverEnd = worker.indexOf("\n}\n", resolverStart);
   const expiryResolver = worker.slice(resolverStart, resolverEnd + 2);
   assert.ok(expiryResolver.includes("const monthEndSet = new Set(monthExpiries)"));
   assert.ok(expiryResolver.includes("const weeklyExpiries = availableExpiries.filter(date => !monthEndSet.has(date))"),
