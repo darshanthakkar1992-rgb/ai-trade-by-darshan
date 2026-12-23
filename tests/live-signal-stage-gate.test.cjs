@@ -12,6 +12,7 @@ const publicScript = fs.readFileSync("cloudflare/public/script.js", "utf8");
 const publicHtml = fs.readFileSync("cloudflare/public/index.html", "utf8");
 const publicCss = fs.readFileSync("cloudflare/public/styles.css", "utf8");
 const publicSw = fs.readFileSync("cloudflare/public/sw.js", "utf8");
+const worker = fs.readFileSync("cloudflare/worker.js", "utf8");
 
 test("legacy NIFTY paper entry creation is explicitly disabled", () => {
   assert.match(script, /const LEGACY_NIFTY_PAPER_ENTRIES_ENABLED = false;/);
@@ -20,10 +21,23 @@ test("legacy NIFTY paper entry creation is explicitly disabled", () => {
   assert.match(script, /No paper position, wallet debit or broker order is created\./);
 });
 
-test("paper wallet and paper journal panels stay hidden during live validation", () => {
-  assert.match(css, /#multiIndexPaperPanel,[\s\S]*?#paperJournalPanel\{display:none!important\}/);
-  assert.match(html, /OPTION SIGNAL VALIDATION[^<]*DISPLAY ONLY/);
-  assert.doesNotMatch(html, /Option BUY signals are experimental and paper-only/);
+test("live mode enables read-only paper entries only after the signal engine validates a setup", () => {
+  assert.ok(script.includes('MultiIndexPaperTrading?.start?.({ allowNewEntries: true })'));
+  assert.ok(!css.includes('#multiIndexPaperPanel,\n#paperJournalPanel{display:none!important}'));
+  assert.ok(html.includes('OPTION SIGNAL VALIDATION • CURRENT + NEXT EXPIRY • PAPER-TRADE GATE'));
+  assert.ok(html.includes('Paper trades only; no broker orders are sent.'));
+  assert.ok(script.includes('fully validated BUY CE / BUY PE signal and a fresh executable option quote'));
+});
+
+test("non-rate-limited futures errors fall through to alternate contracts for every index", () => {
+  const start = worker.indexOf('if (!historicalResponse.ok || !intradayResponse.ok');
+  const end = worker.indexOf('const historicalCandles =', start);
+  assert.ok(start >= 0 && end > start);
+  const block = worker.slice(start, end);
+  assert.ok(block.includes('if (rateLimited)'));
+  assert.ok(block.includes('Try the next listed future for every index'));
+  assert.ok(block.includes('continue;'));
+  assert.ok(!block.includes('indexId !== "BANKEX"'));
 });
 
 test("HTML, service worker and versioned signal assets stay synchronized", () => {
