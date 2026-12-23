@@ -427,34 +427,19 @@
       };
     }
 
-    // A dense current-session feed alone is not enough: require same-time
-    // volume to exceed the average of at least three prior sessions, matching
-    // the main NIFTY 5-minute engine's confirmation standard.
+    // A three-candle (15-minute) same-time comparison reduces single-bar
+    // noise. It still requires three prior complete sessions and volume above
+    // that baseline before a directional VWAP confirmation can be issued.
     const relativeVolume = root.MarketMath?.evaluateIntradayRelativeVolume(rawCandles, now, {
-      sessionEndMinute
+      sessionEndMinute, windowBars: 3
     });
-    if (!relativeVolume?.available) {
-      return {
-        status: "FUTURES VOLUME NOT READY",
-        reason: relativeVolume?.reason || "RELATIVE_VOLUME_BASELINE_NOT_AVAILABLE",
-        sessionCandleCount: completed.length, positiveBars: positive.length,
-        expectedBars, minimumPositiveBars, latestTime: latest.time,
-        historicalSamples: relativeVolume?.historicalSamples || 0,
-        requiredHistoricalSamples: 3
-      };
-    }
-    if (relativeVolume.volumeOK !== true) {
-      return {
-        status: "FUTURES VOLUME BELOW AVERAGE",
-        sessionCandleCount: completed.length, positiveBars: positive.length,
-        expectedBars, minimumPositiveBars, latestTime: latest.time,
-        latestVolume: relativeVolume.latestVolume,
-        averageVolume: relativeVolume.averageVolume,
-        historicalSamples: relativeVolume.historicalSamples,
-        requiredHistoricalSamples: 3
-      };
-    }
+    const relativeVolumeAvailable = relativeVolume?.available === true;
+    const volumeOK = relativeVolumeAvailable && relativeVolume.volumeOK === true;
 
+    // VWAP is a price/volume calculation and remains measurable when the
+    // relative-volume check is weak or its historical baseline is unavailable.
+    // The scanner keeps those separate and will not confirm a side without
+    // the independent 15-minute relative-volume gate.
     let totalVolume = 0;
     let totalPriceVolume = 0;
     for (const bar of positive) {
@@ -475,12 +460,22 @@
       minimumPositiveBars,
       latestTime: latest.time,
       density,
-      volumeOK: true,
-      volumeBaseline: relativeVolume.averageVolume,
-      volumeSamples: relativeVolume.historicalSamples
+      volumeOK,
+      relativeVolumeAvailable,
+      relativeVolumeReason: relativeVolumeAvailable ? null :
+        (relativeVolume?.reason || "RELATIVE_VOLUME_BASELINE_NOT_AVAILABLE"),
+      volumeWindowMinutes: Number(relativeVolume?.windowMinutes) || 15,
+      currentWindowVolume: Number.isFinite(relativeVolume?.comparisonVolume)
+        ? relativeVolume.comparisonVolume : null,
+      latestVolume: Number.isFinite(relativeVolume?.latestVolume)
+        ? relativeVolume.latestVolume : null,
+      volumeBaseline: Number.isFinite(relativeVolume?.averageVolume)
+        ? relativeVolume.averageVolume : null,
+      averageVolume: Number.isFinite(relativeVolume?.averageVolume)
+        ? relativeVolume.averageVolume : null,
+      volumeSamples: Number(relativeVolume?.historicalSamples) || 0
     };
   }
-
 
   function formatFutureQualityStatus(quality, contract = {}) {
     const status = String(quality?.status || "FUTURES DATA NOT READY");
@@ -502,9 +497,13 @@
         (Number.isFinite(quality?.requiredHistoricalSamples) ? quality.requiredHistoricalSamples : 3) +
         " PRIOR SAME-TIME SESSIONS");
     }
-    if (Number.isFinite(quality?.latestVolume) && Number.isFinite(quality?.averageVolume)) {
+    const volumeWindowMinutes = Number.isFinite(quality?.volumeWindowMinutes)
+      ? quality.volumeWindowMinutes : 5;
+    const comparisonVolume = Number.isFinite(quality?.currentWindowVolume)
+      ? quality.currentWindowVolume : quality?.latestVolume;
+    if (Number.isFinite(comparisonVolume) && Number.isFinite(quality?.averageVolume)) {
       const formatVolume = value => Math.round(value).toLocaleString("en-IN");
-      details.push("LAST 5M VOL " + formatVolume(quality.latestVolume) +
+      details.push("LAST " + volumeWindowMinutes + "M VOL " + formatVolume(comparisonVolume) +
         " VS AVG " + formatVolume(quality.averageVolume));
     }
     const feed = contract?.candleDiagnostics;
@@ -707,6 +706,10 @@
       vwap: quality.vwap,
       futureClose: quality.futureClose,
       volumeOK: quality.volumeOK === true,
+      relativeVolumeAvailable: quality.relativeVolumeAvailable === true,
+      relativeVolumeReason: quality.relativeVolumeReason || null,
+      volumeWindowMinutes: quality.volumeWindowMinutes,
+      currentWindowVolume: quality.currentWindowVolume,
       volumeBaseline: quality.volumeBaseline,
       volumeSamples: quality.volumeSamples,
       dataResponseReceived: true,
@@ -724,6 +727,11 @@
         !Number.isFinite(futureClose) || futureClose <= 0) {
       return "FUTURES VWAP DATA NOT READY";
     }
+    if (futuresData.relativeVolumeAvailable === false) {
+      return "FUTURES RELATIVE VOLUME NOT READY" +
+        (futuresData.relativeVolumeReason ? " • " + futuresData.relativeVolumeReason : "");
+    }
+    if (futuresData.volumeOK === false) return "FUTURES VOLUME BELOW AVERAGE";
     if (side === "BULLISH") {
       return futureClose > vwap ? "BULLISH VWAP CONFIRM" : "FUTURES DIRECTION CONFLICT";
     }
@@ -1427,7 +1435,7 @@
         }).length;
         const futuresFeeds = INDEXES.filter(index =>
           results.some(row => row.index === index &&
-            /FUTURES VWAP READY|VWAP CONFIRM|FUTURES DIRECTION CONFLICT/.test(String(row.futuresStatus || "")))
+            /FUTURES VWAP READY|VWAP CONFIRM|FUTURES DIRECTION CONFLICT|FUTURES VOLUME BELOW AVERAGE|FUTURES RELATIVE VOLUME NOT READY/.test(String(row.futuresStatus || "")))
         ).length;
         const futuresConfirms = INDEXES.filter(index =>
           results.some(row => row.index === index &&

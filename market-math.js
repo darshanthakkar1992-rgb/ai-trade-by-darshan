@@ -98,6 +98,10 @@
   // Compare a completed 5-minute futures candle with the same time slot
   // from recent prior sessions. This avoids waiting for 21 candles after
   // today's open and reduces time-of-day volume bias.
+  // Compare a completed futures-volume window with the same window from
+  // recent prior sessions. The multi-index scanner uses three contiguous
+  // 5-minute bars (15 minutes) so one quiet candle cannot veto the whole feed.
+  // The legacy dashboard keeps the one-bar default unless it opts in.
   function evaluateIntradayRelativeVolume(rawCandles, now = Date.now(), options = {}) {
     const unavailable = (reason, extra = {}) => ({
       available: false, volumeAvailable: false, volumeOK: false, reason, ...extra
@@ -112,6 +116,8 @@
       ? Math.max(minimumHistory, options.maximumHistoricalSessions) : 5;
     const maximumAgeMs = Number.isFinite(options.maximumAgeMs)
       ? Math.max(5 * 60000, options.maximumAgeMs) : 10 * 60000;
+    const windowBars = Number.isInteger(options.windowBars)
+      ? Math.max(1, Math.min(6, options.windowBars)) : 1;
     const sessionEndMinute = [930, 940, 945].includes(Number(options.sessionEndMinute))
       ? Number(options.sessionEndMinute) : 945;
     const formatter = new Intl.DateTimeFormat("en-GB", {
@@ -158,45 +164,94 @@
     const latest = todayBars[todayBars.length - 1];
     if (!latest) return unavailable("NO_COMPLETED_CURRENT_SESSION_VOLUME_CANDLE");
     if (now - (latest.time + 5 * 60000) > maximumAgeMs) {
-      return unavailable("LATEST_COMPLETED_VOLUME_CANDLE_STALE", { latestTime: latest.time });
+      return unavailable("LATEST_COMPLETED_VOLUME_CANDLE_STALE", {
+        latestTime: latest.time, windowBars, windowMinutes: windowBars * 5
+      });
     }
     if (latest.volume <= 0) {
-      return unavailable("LATEST_COMPLETED_VOLUME_CANDLE_HAS_NO_VOLUME", { latestTime: latest.time });
-    }
-
-    // Keep one observation per prior trading session for the exact same
-    // 5-minute slot (for example, today's 09:20 bar vs prior 09:20 bars).
-    const bySession = new Map();
-    for (const bar of validBars) {
-      if (bar.day >= today || bar.slot !== latest.slot || bar.volume <= 0) continue;
-      const previous = bySession.get(bar.day);
-      if (!previous || bar.time > previous.time) bySession.set(bar.day, bar);
-    }
-    const samples = [...bySession.values()]
-      .sort((a, b) => b.time - a.time)
-      .slice(0, maximumHistory);
-    if (samples.length < minimumHistory) {
-      return unavailable("INSUFFICIENT_SAME_TIME_VOLUME_HISTORY", {
-        latestTime: latest.time, latestVolume: latest.volume,
-        historicalSamples: samples.length, requiredSamples: minimumHistory
+      return unavailable("LATEST_COMPLETED_VOLUME_CANDLE_HAS_NO_VOLUME", {
+        latestTime: latest.time, windowBars, windowMinutes: windowBars * 5
       });
     }
 
-    const averageVolume = samples.reduce((sum, bar) => sum + bar.volume, 0) / samples.length;
+    const firstSlot = latest.slot - windowBars + 1;
+    const currentBySlot = new Map(todayBars.map(bar => [bar.slot, bar]));
+    const currentWindow = [];
+    for (let slot = firstSlot; slot <= latest.slot; slot++) {
+      const bar = currentBySlot.get(slot);
+      if (!bar) {
+        return unavailable("INCOMPLETE_CURRENT_SESSION_VOLUME_WINDOW", {
+          latestTime: latest.time, windowBars, windowMinutes: windowBars * 5,
+          availableWindowBars: currentWindow.length
+        });
+      }
+      currentWindow.push(bar);
+    }
+    const comparisonVolume = currentWindow.reduce((sum, bar) => sum + bar.volume, 0);
+    if (!Number.isFinite(comparisonVolume) || comparisonVolume <= 0) {
+      return unavailable("CURRENT_SESSION_VOLUME_WINDOW_HAS_NO_VOLUME", {
+        latestTime: latest.time, windowBars, windowMinutes: windowBars * 5
+      });
+    }
+
+    // Compare the same contiguous time window (not just the final 5-minute
+    // candle) with up to five prior sessions. Historical windows with missing
+    // or zero-volume slots are excluded from the baseline.
+    const historicalBySession = new Map();
+    for (const bar of validBars) {
+      if (bar.day >= today || bar.slot < firstSlot || bar.slot > latest.slot) continue;
+      if (!historicalBySession.has(bar.day)) historicalBySession.set(bar.day, new Map());
+      historicalBySession.get(bar.day).set(bar.slot, bar);
+    }
+    const samples = [];
+    for (const [day, slots] of historicalBySession) {
+      const window = [];
+      let complete = true;
+      for (let slot = firstSlot; slot <= latest.slot; slot++) {
+        const bar = slots.get(slot);
+        if (!bar || bar.volume <= 0) { complete = false; break; }
+        window.push(bar);
+      }
+      if (complete && window.length === windowBars) {
+        samples.push({
+          day,
+          endTime: window[window.length - 1].time,
+          volume: window.reduce((sum, bar) => sum + bar.volume, 0)
+        });
+      }
+    }
+    samples.sort((a, b) => b.endTime - a.endTime);
+    const recentSamples = samples.slice(0, maximumHistory);
+    if (recentSamples.length < minimumHistory) {
+      return unavailable("INSUFFICIENT_SAME_TIME_VOLUME_HISTORY", {
+        latestTime: latest.time, latestVolume: latest.volume,
+        currentWindowVolume: comparisonVolume,
+        historicalSamples: recentSamples.length, requiredSamples: minimumHistory,
+        windowBars, windowMinutes: windowBars * 5
+      });
+    }
+
+    const averageVolume = recentSamples.reduce((sum, item) => sum + item.volume, 0) /
+      recentSamples.length;
     if (!Number.isFinite(averageVolume) || averageVolume <= 0) {
       return unavailable("HISTORICAL_VOLUME_BASELINE_INVALID", {
-        latestTime: latest.time, historicalSamples: samples.length
+        latestTime: latest.time, historicalSamples: recentSamples.length,
+        windowBars, windowMinutes: windowBars * 5
       });
     }
     return {
       available: true,
       volumeAvailable: true,
-      volumeOK: latest.volume > averageVolume,
+      volumeOK: comparisonVolume > averageVolume,
       latestTime: latest.time,
       latestVolume: latest.volume,
+      comparisonVolume,
+      currentWindowVolume: comparisonVolume,
       averageVolume,
-      historicalSamples: samples.length,
-      slot: latest.slot
+      historicalSamples: recentSamples.length,
+      slot: latest.slot,
+      windowBars,
+      windowMinutes: windowBars * 5
     };
   }
 

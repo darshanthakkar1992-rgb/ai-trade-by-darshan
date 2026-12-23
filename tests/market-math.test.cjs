@@ -95,6 +95,47 @@ test("relative futures volume respects 15:45 regular and 15:30 expiry cutoffs fo
     "expiring index contracts stop trading at 15:30 on expiry day on both exchanges");
 });
 
+
+test("15-minute futures relative volume uses three completed bars and is not vetoed by one quiet final bar", () => {
+  const now = Date.parse("2026-12-17T09:38:00+05:30");
+  const rows = [];
+  for (const day of ["2026-12-11", "2026-12-14", "2026-12-15", "2026-12-16"]) {
+    rows.push(futureVolumeBar(day, "09:20", 1000));
+    rows.push(futureVolumeBar(day, "09:25", 1000));
+    rows.push(futureVolumeBar(day, "09:30", 1000));
+  }
+  rows.push(futureVolumeBar("2026-12-17", "09:20", 2000));
+  rows.push(futureVolumeBar("2026-12-17", "09:25", 2000));
+  rows.push(futureVolumeBar("2026-12-17", "09:30", 500));
+
+  const result = evaluateIntradayRelativeVolume(rows, now, { windowBars: 3 });
+  assert.equal(result.available, true);
+  assert.equal(result.windowBars, 3);
+  assert.equal(result.windowMinutes, 15);
+  assert.equal(result.latestVolume, 500,
+    "the final individual 5-minute bar is below the historical 1,000-share slot average");
+  assert.equal(result.currentWindowVolume, 4500);
+  assert.equal(result.averageVolume, 3000);
+  assert.equal(result.volumeOK, true,
+    "the completed 15-minute total is above the same-time historical window average");
+  assert.equal(result.historicalSamples, 4);
+});
+
+test("15-minute futures relative volume rejects an incomplete current three-candle window", () => {
+  const now = Date.parse("2026-12-17T09:38:00+05:30");
+  const rows = [];
+  for (const day of ["2026-12-11", "2026-12-14", "2026-12-15"]) {
+    rows.push(futureVolumeBar(day, "09:20", 1000));
+    rows.push(futureVolumeBar(day, "09:25", 1000));
+    rows.push(futureVolumeBar(day, "09:30", 1000));
+  }
+  rows.push(futureVolumeBar("2026-12-17", "09:20", 2000));
+  rows.push(futureVolumeBar("2026-12-17", "09:30", 500));
+  const result = evaluateIntradayRelativeVolume(rows, now, { windowBars: 3 });
+  assert.equal(result.available, false);
+  assert.equal(result.reason, "INCOMPLETE_CURRENT_SESSION_VOLUME_WINDOW");
+});
+
 test("EMA uses SMA seed and exponential smoothing", () => {
   assert.equal(ema([1, 2, 3, 4, 5], 3), 4);
   assert.equal(ema([1, 2], 3), null);
