@@ -363,6 +363,22 @@ assert.equal(globalThis.MultiIndexOptionEngine.summarizeChain(mixedExpiry).reaso
 const missingOi = { ...bullishChain, data: bullishChain.data.map((row, i) =>
   i < 5 ? { ...row, call: { ...row.call, previousOi: 0 } } : row) };
 assert.equal(globalThis.MultiIndexOptionEngine.summarizeChain(missingOi).reason, "CHANGE_IN_OI_DATA_NOT_READY");
+const missingOiNext = { ...bullishNextChain, data: bullishNextChain.data.map((row, i) =>
+  i < 5 ? { ...row, put: { ...row.put, previousOi: 0 } } : row) };
+const chainReadinessDiagnostic = globalThis.MultiIndexOptionEngine.evaluate({
+  technical: { status: "BULLISH BIAS", index: "NIFTY" },
+  breadth: bullishBreadth,
+  futuresStatus: "BULLISH VWAP CONFIRM",
+  futuresReceivedAt: new Date(fixtureNow).toISOString(),
+  spot: 25400,
+  priceAction: { valid: true, side: "BULLISH", level: 25420, entry: 25450,
+    stopLoss: 25350, target: 25600, riskPct: 0.39, rewardRisk: 1.5 },
+  chains: [missingOi, missingOiNext]
+});
+assert.equal(chainReadinessDiagnostic.action, "WAIT");
+assert.match(chainReadinessDiagnostic.reason, /CHANGE_IN_OI_DATA_NOT_READY/,
+  "the option engine must expose why the otherwise returned chains are not valid");
+
 
 Date.now = realDateNow;
 console.log("Multi-index option engine tests passed.");

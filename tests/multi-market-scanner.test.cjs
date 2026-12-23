@@ -430,6 +430,13 @@ const alignedScalping = globalThis.MultiIndexScanner.evaluateMultiTimeframeAlign
 ], "NIFTY", "BEARISH", 1, FIXED_NOW);
 assert.equal(alignedScalping.valid, true);
 
+const alignedTenMinute = globalThis.MultiIndexScanner.evaluateMultiTimeframeAlignment([
+  { index: "NIFTY", interval: 15, status: "BEARISH BIAS", lastCandleAt: new Date(FIXED_NOW - 15 * 60000).toISOString() },
+  { index: "NIFTY", interval: 30, status: "BEARISH BIAS", lastCandleAt: new Date(FIXED_NOW - 30 * 60000).toISOString() }
+], "NIFTY", "BEARISH", 10, FIXED_NOW);
+assert.equal(alignedTenMinute.valid, true,
+  "10m setups must use 15m/30m alignment and must not wait for a 60m candle");
+
 const alignedSwing = globalThis.MultiIndexScanner.evaluateMultiTimeframeAlignment([
   { index: "BANKNIFTY", interval: 30, status: "BULLISH BIAS", lastCandleAt: new Date(FIXED_NOW - 30 * 60000).toISOString() },
   { index: "BANKNIFTY", interval: 60, status: "BULLISH BIAS", lastCandleAt: new Date(FIXED_NOW - 60 * 60000).toISOString() }
@@ -827,15 +834,18 @@ test("live dashboard automatically recovers its feed after returning from a back
 
 test("scanner requests and displays raw BANKEX 5-minute session diagnostics without changing other index feeds", () => {
   assert.match(scannerSource, /if \(index === "BANKEX"\) query\.set\("diagnostics", "1"\)/);
-  assert.match(scannerSource, /function formatRawSessionDiagnostics\(diagnostics\)/);
+  assert.match(scannerSource, /function formatRawSessionDiagnostics\(diagnostics, contract = \{\}\)/);
   for (const source of ["historicalSession", "intradaySession", "mergedSession", "missingTimestamps", "zeroVolumeTimestamps"]) {
     assert.ok(scannerSource.includes(source), "scanner diagnostics should consume " + source);
   }
   assert.match(scannerSource, /BANKEX RAW 5M/);
-  assert.match(scannerSource, /QUOTE VOL/);
+  assert.match(scannerSource, /quote\.status === "STALE"/);
+  assert.match(scannerSource, /" • VOL "/);
   assert.match(scannerSource, /CANDLE Σ/);
   assert.match(scannerSource, /LAST TRADE/);
   assert.match(scannerSource, /const formatDateTime = value =>/);
+  assert.match(scannerSource, /formatRawSessionDiagnostics\(payload\.sessionDiagnostics, payload\)/);
+  assert.match(scannerSource, /TODAY POSITIVE\/ZERO VOL/);
   assert.match(scannerSource, /formatDateTime\(quote\.lastTradeAt\)/,
     "BANKEX quote diagnostics must show date as well as time to expose stale timestamps");
   assert.match(scannerSource, /HIST API TODAY/);

@@ -124,7 +124,14 @@
       return { action: "WAIT", reason: "OPTION_CHAIN_STALE_OR_UNVERIFIED" };
     }
     const summaries = chainSummaries.filter(item => item.valid);
-    if (!summaries.length) return { action: "WAIT", reason: "VALID_OPTION_CHAIN_NOT_READY" };
+    if (!summaries.length) {
+      const reasons = [...new Set(chainSummaries.map(item => item.reason).filter(Boolean))];
+      return {
+        action: "WAIT",
+        reason: "VALID_OPTION_CHAIN_NOT_READY" +
+          (reasons.length ? " • " + reasons.join(",") : "")
+      };
+    }
     if (new Set(summaries.map(item => item.expiry)).size < 2) {
       return { action: "WAIT", reason: "TWO_DISTINCT_OPTION_EXPIRIES_REQUIRED" };
     }

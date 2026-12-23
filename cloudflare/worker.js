@@ -1585,11 +1585,21 @@ export default {
           String(sessionEndMinute % 60).padStart(2, "0");
         const sessionEnd = Date.parse(today + "T" + sessionEndTime + ":00+05:30");
         const intervalMs = Number(interval) * 60000;
-        const completedTodayCount = candles.filter(candle => {
+        const completedTodayCandles = candles.filter(candle => {
           const time = Date.parse(candle[0]);
           return Number.isFinite(time) && time >= sessionStart && time < sessionEnd &&
             time + intervalMs <= sessionEnd && time + intervalMs <= fetchedAt;
-        }).length;
+        });
+        const completedTodayCount = completedTodayCandles.length;
+        const positiveVolumeTodayCount = completedTodayCandles.filter(candle =>
+          Number(candle[5]) > 0
+        ).length;
+        const zeroVolumeTodayCount = completedTodayCount - positiveVolumeTodayCount;
+        const todayVolumeTotal = completedTodayCandles.reduce((sum, candle) =>
+          sum + Math.max(0, Number(candle[5]) || 0), 0);
+        const latestCompletedTodayAt = completedTodayCandles.length
+          ? new Date(Math.max(...completedTodayCandles.map(candle => Date.parse(candle[0])))).toISOString()
+          : null;
         const latestCandleAt = rows => {
           const times = rows.map(candle => Date.parse(candle?.[0])).filter(Number.isFinite);
           return times.length ? new Date(Math.max(...times)).toISOString() : null;
@@ -1599,6 +1609,10 @@ export default {
           intradayCount: intradayCandles.length,
           mergedCount: candles.length,
           completedTodayCount,
+          positiveVolumeTodayCount,
+          zeroVolumeTodayCount,
+          todayVolumeTotal,
+          latestCompletedTodayAt,
           latestHistoricalAt: latestCandleAt(historicalCandles),
           latestIntradayAt: latestCandleAt(intradayCandles),
           latestMergedAt: latestCandleAt(candles)
@@ -1668,8 +1682,11 @@ export default {
                   : Date.parse(String(rawLastTradeTime || ""));
                 const bestBid = Array.isArray(quote.depth?.buy) ? quote.depth.buy[0] : null;
                 const bestAsk = Array.isArray(quote.depth?.sell) ? quote.depth.sell[0] : null;
+                const quoteIsCurrentSession = Number.isFinite(parsedLastTradeTime) &&
+                  parsedLastTradeTime >= sessionStart && parsedLastTradeTime <= fetchedAt + 30000 &&
+                  parsedLastTradeTime < sessionEnd;
                 marketQuote = {
-                  status: "READY",
+                  status: quoteIsCurrentSession ? "READY" : "STALE",
                   dailyVolume: Number.isFinite(dailyVolume) ? dailyVolume : null,
                   candleVolumeTotal,
                   volumeDifference: Number.isFinite(dailyVolume) ? dailyVolume - candleVolumeTotal : null,
