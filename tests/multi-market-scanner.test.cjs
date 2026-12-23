@@ -1019,11 +1019,12 @@ test("breadth display and readiness counts separate weighted NSE feeds from unwe
   });
 });
 
-test("BANKEX resolver has a bounded contract fallback guarded by current-session volume and freshness", () => {
-  assert.ok(workerSource.includes('const candidateLimit = indexId === "BANKEX" ? Math.min(4, futureCandidates.length) : 1'));
+test("index futures resolver tries nearby contracts when current-session candles are missing", () => {
+  assert.ok(workerSource.includes('const candidateLimit = Math.min(indexId === "BANKEX" ? 4 : 3, futureCandidates.length)'));
   assert.ok(workerSource.includes("positiveVolumeTodayCount >= minimumPositiveBars"));
   assert.ok(workerSource.includes("latestIsFresh"));
-  assert.ok(workerSource.includes("candidateAttempts"));
+  assert.ok(workerSource.includes("if (readyForCurrentSession)"));
+  assert.ok(workerSource.includes("candidateAttempts.length > 1"));
   assert.ok(scannerSource.includes("CONTRACT CHECK"));
 });
 
