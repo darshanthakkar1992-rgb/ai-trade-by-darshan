@@ -65,14 +65,14 @@ test("partial option-chain data can render but cannot feed live signals or paper
 
 test("HTML, service worker and versioned signal assets stay synchronized", () => {
   assert.match(html, /multi-index-option-engine\.js\?v=20261222-13/);
-  assert.match(html, /multi-market-scanner\.js\?v=20261223-02/);
+  assert.match(html, /multi-market-scanner\.js\?v=20261223-03/);
   assert.match(html, /multi-index-paper-trading\.js\?v=20261223-02/);
   assert.match(html, /script\.js\?v=20261223-07/);
   assert.match(html, /styles\.css\?v=20261223-04/);
-  assert.match(sw, /ai-trade-darshan-v197/);
+  assert.match(sw, /ai-trade-darshan-v198/);
   for (const asset of [
     "./multi-index-option-engine.js?v=20261222-13",
-    "./multi-market-scanner.js?v=20261223-02",
+    "./multi-market-scanner.js?v=20261223-03",
     "./multi-index-paper-trading.js?v=20261223-02",
     "./script.js?v=20261223-07",
     "./styles.css?v=20261223-04"
