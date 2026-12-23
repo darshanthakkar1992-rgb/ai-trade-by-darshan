@@ -709,7 +709,7 @@
 
   function futureStatusForSide(futuresData, side) {
     const status = String(futuresData?.status || "FUTURES DATA NOT READY");
-    if (!/^FUTURES VWAP READY(?:\\s|•|$)/.test(status)) return status;
+    if (!status.startsWith("FUTURES VWAP READY")) return status;
     const vwap = Number(futuresData?.vwap);
     const futureClose = Number(futuresData?.futureClose);
     if (!Number.isFinite(vwap) || vwap <= 0 ||
