@@ -4299,7 +4299,7 @@ function changeTimeframe(value) {
       "WAIT • DATA LOADING", "#ffb52e");
     refreshLiveCandles();
     refreshSelectedIndexFutureCandles();
-    if (indexName === "NIFTY" && timeframeMinutes === 5) refreshOptionChain();
+    refreshOptionChain();
     return;
   }
 
@@ -4442,6 +4442,8 @@ function changeIndex(value) {
 
     refreshLiveCandles();
     refreshUpstoxMarketStatus();
+    // Fetch this index chain immediately instead of waiting for the 60-second poll.
+    refreshOptionChain();
     drawChart();
     return;
   }
