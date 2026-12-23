@@ -602,12 +602,16 @@
     ));
   }
 
-  function getIndexData(index, allRows, scannerMode, now, primaryBatchReady) {
+  function getIndexData(index, allRows, scannerMode, now) {
     const rows = allRows.filter(row => row?.index === index);
     const fiveMinute = rows.find(row => Number(row.interval) === 5) || null;
-    const freshFiveMinute = primaryBatchReady && scannerMode === "live" && !!fiveMinute &&
-      ["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(String(fiveMinute.status || "")) &&
+    // Each index owns its own candle readiness. One missing/stale index (for
+    // example BANKEX) must not suppress the other five Overview mini-charts.
+    const hasPrimaryOverviewRow = Boolean(fiveMinute && fiveMinute.overviewBatchReady === true);
+    const freshFiveMinuteCandles = scannerMode === "live" && hasPrimaryOverviewRow &&
       scannerRowIsFresh(fiveMinute, now);
+    const freshFiveMinute = freshFiveMinuteCandles &&
+      ["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(String(fiveMinute.status || ""));
     const verifiedCandles = Array.isArray(fiveMinute?.candles) ? fiveMinute.candles : [];
     // Chart and Overview share one exchange-status-aware display snapshot.
     const displaySnapshot = scannerMode === "live"
@@ -629,10 +633,12 @@
           (marketConfirmedClosed ? "CLOSE UNAVAILABLE" : "WAITING FOR VERIFIED MARKET STATUS"))
       : validOfficialClose ? "OFFICIAL CLOSE"
       : scannerMode === "historical" ? "CLOSE UNAVAILABLE"
-      : primaryBatchReady ? "PRICE" : "LOADING";
+      : hasPrimaryOverviewRow ? "PRICE" : "LOADING";
     // Live daily change uses exactly the same previous-close value as the chart.
     // If that reference is absent, show no change rather than deriving a different one from candles.
-    const candles = primaryBatchReady && (freshFiveMinute || scannerMode === "historical")
+    // Draw each mini-chart from that index's own fresh 5-minute feed. Do not
+    // make all six charts wait for a global six-index completeness flag.
+    const candles = hasPrimaryOverviewRow && (freshFiveMinuteCandles || scannerMode === "historical")
       ? verifiedCandles : [];
     const hasChangeReference = scannerMode === "live"
       ? Number.isFinite(livePreviousClose) && livePreviousClose > 0
@@ -649,7 +655,7 @@
     if (scannerMode === "live" && price != null && Number.isFinite(price) && price > 0) {
       sparklineCandles.push({ close: price });
     }
-    const historicalBiasReady = primaryBatchReady && scannerMode === "historical" &&
+    const historicalBiasReady = hasPrimaryOverviewRow && scannerMode === "historical" &&
       verifiedCandles.length >= 60 &&
       ["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(String(fiveMinute?.status || ""));
     const rawTrend = freshFiveMinute || historicalBiasReady ? String(fiveMinute.status || "") : "";
@@ -662,7 +668,7 @@
         .sort((a, b) => Number(a.interval) - Number(b.interval))[0]
       : null;
     const signal = liveCandidate?.signalStatus || "WAIT";
-    const state = !primaryBatchReady ? "LOADING" :
+    const state = !hasPrimaryOverviewRow ? "LOADING" :
       scannerMode === "historical" ? "HISTORICAL" :
       scannerMode === "live" && price != null && freshFiveMinute ? "LIVE SCAN" : "WAITING";
     return { index, price, priceLabel, change, trend, candles: sparklineCandles, signal, state, interval: liveCandidate?.interval || 5 };
@@ -674,8 +680,7 @@
     const rows = getScannerRows();
     const scannerMode = window.MultiIndexScanner?.getMode?.() || "idle";
     const now = Date.now();
-    const primaryBatchReady = hasCompletePrimaryOverview(rows);
-    const cards = INDEXES.map(index => getIndexData(index, rows, scannerMode, now, primaryBatchReady));
+    const cards = INDEXES.map(index => getIndexData(index, rows, scannerMode, now));
 
     let closeStatus = byId("dashboardOfficialCloseStatus");
     if (!closeStatus) {
