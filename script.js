@@ -2650,6 +2650,10 @@ function updateFromWebSocketTick(ltp, timestamp, feedIndex = indexName) {
     bar.localLive = true;
   }
   candles = candles.slice(-110);
+  // Publish the validated quote before rendering so the chart header reads
+  // the exact same LTP/previous-close pair as the Market Overview card.
+  coverageLastPrices[feedIndex] = ltp;
+  coverageLastUpdated[feedIndex] = Date.now();
   updateMarket(indicators());
   const timeText = now.toLocaleTimeString();
   const optionSpot = $("optionChainSpot");
@@ -2659,8 +2663,6 @@ function updateFromWebSocketTick(ltp, timestamp, feedIndex = indexName) {
     optionSpotStatus.textContent = "LIVE • " + timeText;
     optionSpotStatus.className = "option-chain-spot-status is-live";
   }
-  coverageLastPrices[feedIndex] = ltp;
-  coverageLastUpdated[feedIndex] = Date.now();
   setCoverageCard(feedIndex, ltp, "WEBSOCKET V3 • LIVE TICK");
   $("lastUpdate").textContent = timeText;
   $("liveLastUpdate").textContent = timeText;
