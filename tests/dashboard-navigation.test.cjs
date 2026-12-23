@@ -259,3 +259,16 @@ test("Market Overview shows point and percent changes and does not wait for cand
   assert.match(styles, /\.dashboard-change-points/);
   assert.match(styles, /\.dashboard-change-percent/);
 });
+
+
+test("Market Overview quote prefetch runs alongside status verification and is displayed only after OPEN is confirmed", () => {
+  const start = script.indexOf("async function refreshAllIndexLiveQuotes()");
+  const end = script.indexOf("function startAllIndexCoverageFeeds()", start);
+  assert.ok(start >= 0 && end > start);
+  const body = script.slice(start, end);
+  assert.doesNotMatch(body, /!isIndianMarketSession\(new Date\(\)\).*return/);
+  assert.match(body, /QUOTES READY • VERIFYING MARKET STATUS/);
+  assert.match(body, /!hasFreshUpstoxMarketStatus\(\) \|\| upstoxMarketStatus\.open !== true/);
+  assert.match(body, /applyAllIndexLiveQuotePayload\(pending\)/);
+  assert.match(script, /coveragePendingOverviewPayload/);
+});

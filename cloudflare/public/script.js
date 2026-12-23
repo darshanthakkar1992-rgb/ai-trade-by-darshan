@@ -2477,6 +2477,12 @@ async function refreshUpstoxMarketStatus() {
     upstoxMarketExchange = exchange;
     upstoxMarketCheckedAt = Date.now();
     refreshOfficialIndexCloses();
+    // The initial LTP request may already have completed while status was
+    // pending. Apply that fresh snapshot immediately now that OPEN is verified.
+    if (!payload.open) {
+      coveragePendingOverviewPayload = null;
+      coveragePendingOverviewAt = 0;
+    }
     if (payload.open && Object.keys(coverageInstrumentKeys).length < Object.keys(COVERAGE_INDEXES).length) {
       // Resolve the six official index keys once; live prices then come from the
       // shared WebSocket. The slower REST timer below is only a recovery fallback.
@@ -2962,6 +2968,8 @@ let coverageInstrumentKeys = {};
 let coverageLastPrices = {};
 let coverageLastUpdated = {};
 let coveragePreviousCloses = {};
+let coveragePendingOverviewPayload = null;
+let coveragePendingOverviewAt = 0;
 
 function subscribeAvailableIndexFeeds(socket = liveWs) {
   if (!socket || socket !== liveWs || socket.readyState !== WebSocket.OPEN) return;
@@ -3019,13 +3027,63 @@ async function refreshAllIndexCoverage() {
   if (status) status.textContent = "WAITING FOR SIX-INDEX BATCH QUOTES";
 }
 
+function applyAllIndexLiveQuotePayload(payload) {
+  let updated = 0;
+  for (const index of Object.keys(COVERAGE_INDEXES)) {
+    const quote = payload.indices[index] || {};
+    const ltp = Number(quote.lastPrice);
+    if (Number.isFinite(ltp) && ltp > 0) {
+      if (quote.instrumentKey) coverageInstrumentKeys[index] = String(quote.instrumentKey);
+      coverageLastPrices[index] = ltp;
+      const previousClose = Number(quote.previousClose);
+      if (Number.isFinite(previousClose) && previousClose > 0) {
+        coveragePreviousCloses[index] = previousClose;
+      }
+      coverageLastUpdated[index] = Date.parse(payload.receivedAt || "") || Date.now();
+      setCoverageCard(index, ltp, "UPSTOX • LIVE LTP");
+      updated++;
+    } else {
+      const state = $(COVERAGE_INDEXES[index].state);
+      if (state && !String(state.textContent).includes("CANDLES READY")) {
+        state.textContent = "UPSTOX • QUOTE PENDING";
+      }
+    }
+  }
+  const status = $("indexCoverageStatus");
+  if (status) status.textContent = updated + "/6 INDEX LIVE QUOTES";
+  subscribeAvailableIndexFeeds();
+}
+
 async function refreshAllIndexLiveQuotes() {
-  if (!isLiveMode || !isIndianMarketSession(new Date()) || coverageQuoteInFlight) return;
+  if (!isLiveMode || coverageQuoteInFlight) return;
+
+  // Start the six-index LTP request alongside the market-status request.
+  // Until the selected exchange is verified OPEN, hold the response without
+  // labelling it live. This removes a serial round trip without weakening the
+  // verified-session gate on displayed live quotes or signal generation.
+  const statusFresh = hasFreshUpstoxMarketStatus();
+  const marketOpen = statusFresh && upstoxMarketStatus.open === true;
+  const marketClosed = statusFresh && upstoxMarketStatus.open === false;
+  const now = Date.now();
+
+  if (marketClosed) {
+    coveragePendingOverviewPayload = null;
+    coveragePendingOverviewAt = 0;
+    return;
+  }
+
+  if (marketOpen && coveragePendingOverviewPayload &&
+      now - coveragePendingOverviewAt >= 0 && now - coveragePendingOverviewAt <= 15000) {
+    const pending = coveragePendingOverviewPayload;
+    coveragePendingOverviewPayload = null;
+    coveragePendingOverviewAt = 0;
+    applyAllIndexLiveQuotePayload(pending);
+    return;
+  }
 
   // Prefer the shared WebSocket when every subscribed index has fresh ticks.
   // REST remains a recovery path for a missing/stale index feed or a dropped socket.
-  const now = Date.now();
-  if (liveWs && liveWs.readyState === WebSocket.OPEN) {
+  if (marketOpen && liveWs && liveWs.readyState === WebSocket.OPEN) {
     const allIndexesFresh = Object.keys(COVERAGE_INDEXES).every(index => {
       const receivedAt = Number(coverageLastUpdated[index]);
       const age = now - receivedAt;
@@ -3033,6 +3091,12 @@ async function refreshAllIndexLiveQuotes() {
     });
     if (allIndexesFresh) return;
   }
+
+  // Avoid duplicate prefetches while a just-arrived snapshot is waiting for
+  // the market-status response that is already in flight.
+  if (!marketOpen && coveragePendingOverviewPayload &&
+      now - coveragePendingOverviewAt >= 0 && now - coveragePendingOverviewAt <= 15000) return;
+
   coverageQuoteInFlight = true;
   try {
     const response = await fetch(LIVE_API + "/api/index-overview", liveRequestOptions(10000));
@@ -3040,35 +3104,27 @@ async function refreshAllIndexLiveQuotes() {
     if (!response.ok || payload?.ok !== true || payload.provider !== "UPSTOX" || !payload.indices) {
       throw new Error(payload?.details || payload?.error || "BATCH INDEX QUOTES UNAVAILABLE");
     }
-    let updated = 0;
-    for (const index of Object.keys(COVERAGE_INDEXES)) {
-      const quote = payload.indices[index] || {};
-      const ltp = Number(quote.lastPrice);
-      if (Number.isFinite(ltp) && ltp > 0) {
-        if (quote.instrumentKey) coverageInstrumentKeys[index] = String(quote.instrumentKey);
-        coverageLastPrices[index] = ltp;
-        const previousClose = Number(quote.previousClose);
-        if (Number.isFinite(previousClose) && previousClose > 0) {
-          coveragePreviousCloses[index] = previousClose;
-        }
-        coverageLastUpdated[index] = Date.parse(payload.receivedAt || "") || Date.now();
-        setCoverageCard(index, ltp, "UPSTOX • LIVE LTP");
-        updated++;
-      } else {
-        const state = $(COVERAGE_INDEXES[index].state);
-        if (state && !String(state.textContent).includes("CANDLES READY")) {
-          state.textContent = "UPSTOX • QUOTE PENDING";
-        }
-      }
+
+    if (!hasFreshUpstoxMarketStatus() || upstoxMarketStatus.open !== true) {
+      coveragePendingOverviewPayload = payload;
+      coveragePendingOverviewAt = Date.now();
+      const status = $("indexCoverageStatus");
+      if (status) status.textContent = "QUOTES READY • VERIFYING MARKET STATUS";
+      return;
     }
-    $("indexCoverageStatus").textContent = updated + "/6 INDEX LIVE QUOTES";
-    subscribeAvailableIndexFeeds();
+
+    coveragePendingOverviewPayload = null;
+    coveragePendingOverviewAt = 0;
+    applyAllIndexLiveQuotePayload(payload);
   } catch (error) {
-    $("indexCoverageStatus").textContent = "BATCH QUOTES UNAVAILABLE";
-    // Keep the last validated candle prices; never mislabel them as live ticks.
-    for (const index of Object.keys(COVERAGE_INDEXES)) {
-      const node = $(COVERAGE_INDEXES[index].state);
-      if (node && node.textContent === "UPSTOX • LIVE LTP") node.textContent = "UPSTOX • LAST CANDLE";
+    // During initial startup a failed speculative prefetch must not replace
+    // the more useful market-status / candle diagnostics.
+    if (hasFreshUpstoxMarketStatus() && upstoxMarketStatus.open === true) {
+      $("indexCoverageStatus").textContent = "BATCH QUOTES UNAVAILABLE";
+      for (const index of Object.keys(COVERAGE_INDEXES)) {
+        const node = $(COVERAGE_INDEXES[index].state);
+        if (node && node.textContent === "UPSTOX • LIVE LTP") node.textContent = "UPSTOX • LAST CANDLE";
+      }
     }
   } finally {
     coverageQuoteInFlight = false;
@@ -3079,7 +3135,11 @@ function startAllIndexCoverageFeeds() {
   if (coverageFeedTimer) clearInterval(coverageFeedTimer);
   if (coverageQuoteTimer) clearInterval(coverageQuoteTimer);
   coverageInstrumentKeys = {};
+  coverageLastPrices = {};
+  coverageLastUpdated = {};
   coveragePreviousCloses = {};
+  coveragePendingOverviewPayload = null;
+  coveragePendingOverviewAt = 0;
   for (const index of Object.keys(COVERAGE_INDEXES)) {
     setCoverageCard(index, null, "LOADING WITH ALL INDEXES");
   }
