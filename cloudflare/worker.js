@@ -2658,15 +2658,24 @@ export default {
           ).sort((a, b) => b.timestamp - a.timestamp);
 
           const latest = candidates[0] || null;
+          const previous = latest
+            ? candidates.find(item => item.timestamp < latest.timestamp) || null
+            : null;
           indices[indexId] = {
             instrumentKey,
             officialClose: latest?.close ?? null,
+            previousClose: previous?.close ?? null,
+            previousSessionDate: previous?.sessionDate ?? null,
+            previousSessionTimestamp: previous?.timestamp ?? null,
             sessionDate: latest?.sessionDate ?? null,
             sessionTimestamp: latest?.timestamp ?? null,
             dailyCandle: latest?.kind ?? null,
-            source: latest ? "UPSTOX_OFFICIAL_DAILY_OHLC" : "UNAVAILABLE"
+            source: latest ? "UPSTOX_OFFICIAL_DAILY_OHLC" : "UNAVAILABLE",
+            previousCloseSource: previous ? "UPSTOX_OFFICIAL_DAILY_OHLC" : null
           };
-          if (!latest) unresolved.push({ indexId, instrumentKey });
+          if (!latest || !previous) {
+            unresolved.push({ indexId, instrumentKey, existingSessionDate: latest?.sessionDate || null });
+          }
         }
 
         // If the quote snapshot omits an index or returns partial data, query
@@ -2697,25 +2706,44 @@ export default {
               Number.isFinite(row.close) && row.close > 0 && row.sessionDate
             ).sort((a, b) => b.timestamp - a.timestamp);
             const latest = candles[0] || null;
-            return latest ? { ...item, latest } : { ...item, error: "HISTORICAL_DAILY_CANDLE_EMPTY" };
+            const closeDate = item.existingSessionDate || latest?.sessionDate || null;
+            const previous = closeDate
+              ? candles.find(row => row.sessionDate < closeDate) || null
+              : candles[1] || null;
+            return latest ? { ...item, latest, previous } : { ...item, error: "HISTORICAL_DAILY_CANDLE_EMPTY" };
           } catch (error) {
             return { ...item, error: String(error?.message || error).slice(0, 120) };
           }
         }));
 
         for (const result of historicalResults) {
-          if (!result.latest) {
-            indices[result.indexId].fallbackError = result.error || "HISTORICAL_DAILY_CANDLE_UNAVAILABLE";
+          const existing = indices[result.indexId] || {
+            instrumentKey: result.instrumentKey,
+            officialClose: null,
+            previousClose: null
+          };
+          if (!result.latest && !existing.officialClose) {
+            existing.fallbackError = result.error || "HISTORICAL_DAILY_CANDLE_UNAVAILABLE";
+            indices[result.indexId] = existing;
             continue;
           }
-          indices[result.indexId] = {
-            instrumentKey: result.instrumentKey,
-            officialClose: result.latest.close,
-            sessionDate: result.latest.sessionDate,
-            sessionTimestamp: result.latest.timestamp,
-            dailyCandle: "HISTORICAL_DAILY_CANDLE",
-            source: "UPSTOX_HISTORICAL_DAILY_CANDLE"
-          };
+          if (!existing.officialClose && result.latest) {
+            existing.officialClose = result.latest.close;
+            existing.sessionDate = result.latest.sessionDate;
+            existing.sessionTimestamp = result.latest.timestamp;
+            existing.dailyCandle = "HISTORICAL_DAILY_CANDLE";
+            existing.source = "UPSTOX_HISTORICAL_DAILY_CANDLE";
+          }
+          if (!existing.previousClose && result.previous) {
+            existing.previousClose = result.previous.close;
+            existing.previousSessionDate = result.previous.sessionDate;
+            existing.previousSessionTimestamp = result.previous.timestamp;
+            existing.previousCloseSource = "UPSTOX_HISTORICAL_DAILY_CANDLE";
+          }
+          if (!existing.previousClose) {
+            existing.previousCloseError = result.error || "PREVIOUS_DAILY_CLOSE_UNAVAILABLE";
+          }
+          indices[result.indexId] = existing;
         }
 
         const marketStatuses = {

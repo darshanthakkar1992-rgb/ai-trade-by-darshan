@@ -1615,44 +1615,31 @@ function updateIndicatorPanel(x) {
 /* MARKET DISPLAY */
 
 function renderIndexPriceHeader() {
-  const officialClose = isLiveMode ? window.AITradeGetOfficialIndexClose?.(indexName) : null;
-  const officialClosePrice = Number(officialClose?.price);
-  const hasOfficialClose = Number.isFinite(officialClosePrice) && officialClosePrice > 0;
-  const liveQuote = isLiveMode ? window.AITradeGetIndexPrice?.(indexName) : null;
-  const liveQuotePrice = Number(liveQuote?.price);
-  const liveQuoteReceivedAt = Number(liveQuote?.receivedAt);
-  const liveQuoteAge = Date.now() - liveQuoteReceivedAt;
-  const hasFreshLiveQuote = Number.isFinite(liveQuotePrice) && liveQuotePrice > 0 &&
-    Number.isFinite(liveQuoteReceivedAt) && liveQuoteAge >= -30000 && liveQuoteAge <= 60000;
+  const displaySnapshot = isLiveMode
+    ? window.AITradeGetIndexDisplaySnapshot?.(indexName) : null;
+  const displayPrice = isLiveMode ? Number(displaySnapshot?.price) : Number(price);
+  const hasDisplayPrice = Number.isFinite(displayPrice) && displayPrice > 0;
+  $("indexPrice").textContent = hasDisplayPrice ? money(displayPrice) : "--";
+  $("indexPrice").title = isLiveMode
+    ? String(displaySnapshot?.priceLabel || "WAITING FOR VERIFIED MARKET STATUS")
+    : "Synthetic chart price";
 
-  // The selected chart header and the matching Market Overview card must use
-  // the exact same validated index quote. Candles remain exclusively for OHLC
-  // and technical analysis; never substitute a candle close for a live LTP.
-  const displayPrice = hasOfficialClose ? officialClosePrice :
-    hasFreshLiveQuote ? liveQuotePrice : isLiveMode ? NaN : price;
-  $("indexPrice").textContent = Number.isFinite(displayPrice) ? money(displayPrice) : "--";
-  $("indexPrice").title = hasOfficialClose
-    ? "OFFICIAL EXCHANGE CLOSE • " + String(officialClose.sessionDate || "")
-    : hasFreshLiveQuote ? "UPSTOX LIVE INDEX QUOTE • SAME SOURCE AS MARKET OVERVIEW"
-    : isLiveMode ? "WAITING FOR A FRESH UPSTOX INDEX QUOTE" : "Synthetic chart price";
-
-  // During an open session, take LTP and previous close from the same Upstox
-  // quote snapshot. After close, retain the verified session reference.
-  const dailyReferenceClose = !isLiveMode ? startPrice :
-    hasOfficialClose ? Number(marketOverviewPreviousClose) :
-    hasFreshLiveQuote ? Number(liveQuote.previousClose) : NaN;
-  const hasPreviousClose = Number.isFinite(dailyReferenceClose) && dailyReferenceClose > 0 &&
-    Number.isFinite(displayPrice);
+  const dailyReferenceClose = isLiveMode
+    ? Number(displaySnapshot?.previousClose) : Number(startPrice);
+  const hasPreviousClose = Number.isFinite(dailyReferenceClose) &&
+    dailyReferenceClose > 0 && hasDisplayPrice;
   const ch = hasPreviousClose ? displayPrice - dailyReferenceClose : NaN;
   const pct = hasPreviousClose ? ch / dailyReferenceClose * 100 : NaN;
 
   $("indexChange").textContent = hasPreviousClose
     ? (ch >= 0 ? "▲ +" : "▼ ") + money(ch) + " (" + pct.toFixed(2) + "%)"
-    : isLiveMode && !hasOfficialClose && !hasFreshLiveQuote
-      ? "WAITING FOR LIVE QUOTE" : "PREVIOUS CLOSE NOT AVAILABLE";
+    : isLiveMode
+      ? hasDisplayPrice ? "PREVIOUS CLOSE NOT AVAILABLE" :
+        String(displaySnapshot?.priceLabel || "WAITING FOR VERIFIED MARKET STATUS")
+      : "PREVIOUS CLOSE NOT AVAILABLE";
   $("indexChange").style.color = hasPreviousClose
     ? ch >= 0 ? "#19e65c" : "#ff3949" : "#ffd323";
-  return { hasPreviousClose, change: ch, percent: pct };
+  return { hasPreviousClose, change: ch, percent: pct, price: hasDisplayPrice ? displayPrice : null };
 }
 
 function updateMarket(x) {
@@ -2399,6 +2386,9 @@ window.AITradeGetOfficialIndexClose = index => {
   }
   return {
     price,
+    previousClose: Number.isFinite(Number(row.previousClose)) && Number(row.previousClose) > 0
+      ? Number(row.previousClose) : null,
+    previousSessionDate: row.previousSessionDate || null,
     sessionDate: row.sessionDate,
     source: row.source,
     receivedAt
@@ -2417,6 +2407,68 @@ window.AITradeGetIndexPrice = index => {
         receivedAt
       } : null;
 };
+
+window.AITradeGetIndexDisplaySnapshot = (index, now = Date.now()) => {
+  const key = String(index || "").toUpperCase();
+  const timestamp = Number.isFinite(Number(now)) ? Number(now) : Date.now();
+  const market = window.AITradeGetIndexExchangeMarketStatus?.(key);
+  const marketOpen = market?.open === true && market.status === "NORMAL_OPEN";
+  const marketClosed = market?.open === false &&
+    ["NORMAL_CLOSE", "CLOSING_END"].includes(market.status);
+
+  if (marketClosed) {
+    const official = window.AITradeGetOfficialIndexClose?.(key);
+    const price = Number(official?.price);
+    const previousClose = Number(official?.previousClose);
+    if (!Number.isFinite(price) || price <= 0) {
+      return {
+        price: null, previousClose: null, receivedAt: official?.receivedAt || null,
+        priceLabel: "OFFICIAL CLOSE UNAVAILABLE", marketStatus: market.status
+      };
+    }
+    return {
+      price,
+      previousClose: Number.isFinite(previousClose) && previousClose > 0 ? previousClose : null,
+      receivedAt: official.receivedAt || null,
+      sessionDate: official.sessionDate || null,
+      source: official.source || "UPSTOX_OFFICIAL_DAILY_CLOSE",
+      priceLabel: "OFFICIAL CLOSE",
+      marketStatus: market.status
+    };
+  }
+
+  if (!marketOpen) {
+    return {
+      price: null, previousClose: null, receivedAt: market?.receivedAt || null,
+      priceLabel: "WAITING FOR VERIFIED MARKET STATUS",
+      marketStatus: market?.status || "UNKNOWN"
+    };
+  }
+
+  const live = window.AITradeGetIndexPrice?.(key);
+  const price = Number(live?.price);
+  const previousClose = Number(live?.previousClose);
+  const receivedAt = Number(live?.receivedAt);
+  const age = timestamp - receivedAt;
+  if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(receivedAt) ||
+      age < -30000 || age > 15000) {
+    return {
+      price: null, previousClose: null,
+      receivedAt: Number.isFinite(receivedAt) ? receivedAt : null,
+      priceLabel: "WAITING FOR FRESH LIVE QUOTE",
+      marketStatus: market.status
+    };
+  }
+  return {
+    price,
+    previousClose: Number.isFinite(previousClose) && previousClose > 0 ? previousClose : null,
+    receivedAt,
+    source: "UPSTOX_LIVE_INDEX_QUOTE",
+    priceLabel: "LIVE PRICE",
+    marketStatus: market.status
+  };
+};
+
 
 function isIndianMarketSession(date = new Date()) {
   if (isLiveMode) return hasFreshUpstoxMarketStatus(date.getTime()) && upstoxMarketStatus.open === true;
@@ -4795,6 +4847,11 @@ function updateCandleCountdown() {
   if (!el) return;
 
   if (isLiveMode) {
+    // Re-evaluate the shared quote freshness every second so a quiet/stale feed
+    // cannot leave the selected chart showing an old live price.
+    renderIndexPriceHeader();
+    // Keep the visible Overview cards on the same freshness transition.
+    window.dispatchEvent(new Event("ai-trade-index-quotes-updated"));
     const now = new Date();
     if (!hasFreshUpstoxMarketStatus()) {
       el.textContent = "STATUS UNKNOWN";
