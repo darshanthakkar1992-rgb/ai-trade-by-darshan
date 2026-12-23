@@ -1605,13 +1605,9 @@ export default {
                 historicalStatus: historicalResponse.status, intradayStatus: intradayResponse.status
               }, 429, { ...headers, "Retry-After": String(retryAfterSeconds) });
             }
-            if (indexId !== "BANKEX") {
-              return json({
-                ok: false, provider: "UPSTOX", index: indexId,
-                error: "INDEX_FUTURES_UPSTREAM_FAILED", rateLimited: false,
-                historicalStatus: historicalResponse.status, intradayStatus: intradayResponse.status
-              }, 502, headers);
-            }
+            // A non-rate-limit failure may be isolated to this contract/expiry.
+            // Try the next listed future for every index; HTTP 429 still stops
+            // immediately above to protect the shared Upstox quota.
             continue;
           }
 
