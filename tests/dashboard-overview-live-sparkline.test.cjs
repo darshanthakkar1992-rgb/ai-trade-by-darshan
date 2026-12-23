@@ -52,3 +52,75 @@ test("REST quote batches and WebSocket tick batches directly refresh the Overvie
   assert.ok(source.includes("window.AITradeRefreshDashboardOverview = renderDashboardCards;"));
   assert.ok(source.includes('window.addEventListener("ai-trade-index-quotes-updated", () => {'));
 });
+
+
+function loadOverviewIndexData(snapshot, scannerMode, officialClose = null) {
+  const start = source.indexOf("function getIndexData(");
+  const end = source.indexOf("function renderDashboardCards()", start);
+  assert.ok(start >= 0 && end > start, "Overview index data function must exist");
+  const context = {
+    window: {
+      AITradeGetIndexDisplaySnapshot: () => snapshot,
+      AITradeGetOfficialIndexClose: () => officialClose,
+      AITradeGetIndexExchangeMarketStatus: () => ({
+        open: snapshot?.marketStatus === "NORMAL_CLOSE" ? false : true,
+        status: snapshot?.marketStatus || "NORMAL_OPEN"
+      })
+    },
+    scannerRowIsFresh: () => false,
+    dashboardLiveSparklineCandles: (...args) => {
+      context.sparklineArgs = args;
+      return [];
+    },
+    sessionChange: (...args) => {
+      context.sessionChangeArgs = args;
+      return { points: 1, percent: 0.01 };
+    }
+  };
+  vm.runInNewContext(source.slice(start, end), context);
+  const now = Date.now();
+  return {
+    item: context.getIndexData("NIFTY", [], scannerMode, now),
+    context,
+    now
+  };
+}
+
+test("Overview uses the same fresh live price as the chart even when scanner mode is historical", () => {
+  const snapshot = {
+    price: 23512.5,
+    previousClose: 23480,
+    receivedAt: Date.now(),
+    source: "UPSTOX_LIVE_INDEX_QUOTE",
+    priceLabel: "LIVE PRICE",
+    marketStatus: "NORMAL_OPEN"
+  };
+  const { item, context } = loadOverviewIndexData(snapshot, "historical");
+
+  assert.equal(item.price, 23512.5);
+  assert.equal(item.priceLabel, "LIVE PRICE");
+  assert.equal(context.sessionChangeArgs[4], 23480,
+    "daily change uses the exact previous close shared with the chart");
+  assert.equal(context.sessionChangeArgs[3], true,
+    "live price mode is retained for the shared live quote");
+  assert.equal(context.sparklineArgs[4], true,
+    "the Overview sparkline consumes each validated live quote tick");
+});
+
+test("Overview displays the official close consistently when the exchange is closed", () => {
+  const snapshot = {
+    price: 23495,
+    previousClose: 23420,
+    receivedAt: Date.now(),
+    source: "UPSTOX_OFFICIAL_DAILY_CLOSE",
+    priceLabel: "OFFICIAL CLOSE",
+    marketStatus: "NORMAL_CLOSE"
+  };
+  const { item, context } = loadOverviewIndexData(snapshot, "historical");
+
+  assert.equal(item.price, 23495);
+  assert.equal(item.priceLabel, "OFFICIAL CLOSE");
+  assert.equal(context.sessionChangeArgs[4], 23420);
+  assert.equal(context.sparklineArgs[4], false,
+    "an official close is not misrepresented as a live tick");
+});
