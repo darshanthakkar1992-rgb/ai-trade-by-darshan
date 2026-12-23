@@ -556,33 +556,6 @@
     } catch (_) { return []; }
   }
 
-  function freshIndexQuote(index, now) {
-    try {
-      const snapshot = window.AITradeGetIndexPrice?.(index);
-      const price = Number(snapshot?.price);
-      const receivedAt = Number(snapshot?.receivedAt);
-      const age = now - receivedAt;
-      return Number.isFinite(price) && price > 0 && Number.isFinite(receivedAt) &&
-        age >= -30000 && age <= 15000 ? price : null;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  function freshIndexPreviousClose(index, now) {
-    try {
-      const snapshot = window.AITradeGetIndexPrice?.(index);
-      const previousClose = Number(snapshot?.previousClose);
-      const receivedAt = Number(snapshot?.receivedAt);
-      const age = now - receivedAt;
-      return Number.isFinite(previousClose) && previousClose > 0 &&
-        Number.isFinite(receivedAt) && age >= -30000 && age <= 15000
-        ? previousClose : null;
-    } catch (_) {
-      return null;
-    }
-  }
-
   function scannerRowIsFresh(row, now) {
     try {
       return window.MultiIndexScanner?.isFreshCandleRow?.(row, now) === true;
@@ -626,27 +599,38 @@
       ["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(String(fiveMinute.status || "")) &&
       scannerRowIsFresh(fiveMinute, now);
     const verifiedCandles = Array.isArray(fiveMinute?.candles) ? fiveMinute.candles : [];
-    // Show a fresh six-index quote as soon as it arrives. Do not hold the
-    // Market Overview price card behind the slower historical candle warm-up.
-    const livePrice = scannerMode === "live" ? freshIndexQuote(index, now) : null;
-    const livePreviousClose = livePrice != null ? freshIndexPreviousClose(index, now) : null;
+    // Chart and Overview share one exchange-status-aware display snapshot.
+    const displaySnapshot = scannerMode === "live"
+      ? window.AITradeGetIndexDisplaySnapshot?.(index, now) : null;
+    const livePrice = Number(displaySnapshot?.price);
+    const livePreviousClose = Number(displaySnapshot?.previousClose);
+    const hasLiveDisplayPrice = Number.isFinite(livePrice) && livePrice > 0;
     const officialClose = window.AITradeGetOfficialIndexClose?.(index) || null;
     const officialClosePrice = Number(officialClose?.price);
     const validOfficialClose = Number.isFinite(officialClosePrice) && officialClosePrice > 0;
     const exchangeStatus = window.AITradeGetIndexExchangeMarketStatus?.(index) || null;
     const marketConfirmedClosed = exchangeStatus?.open === false &&
       ["NORMAL_CLOSE", "CLOSING_END"].includes(exchangeStatus?.status);
-    const price = livePrice != null ? livePrice : validOfficialClose ? officialClosePrice : null;
-    const priceLabel = livePrice != null ? "LIVE PRICE" :
-      validOfficialClose ? "OFFICIAL CLOSE" :
-      marketConfirmedClosed || scannerMode === "historical" ? "CLOSE UNAVAILABLE" :
-      primaryBatchReady ? "PRICE" : "LOADING";
-    // Historical context can populate the daily change independently of the
-    // stricter fresh-candle trend and signal checks.
+    const price = scannerMode === "live"
+      ? hasLiveDisplayPrice ? livePrice : null
+      : validOfficialClose ? officialClosePrice : null;
+    const priceLabel = scannerMode === "live"
+      ? String(displaySnapshot?.priceLabel ||
+          (marketConfirmedClosed ? "CLOSE UNAVAILABLE" : "WAITING FOR VERIFIED MARKET STATUS"))
+      : validOfficialClose ? "OFFICIAL CLOSE"
+      : scannerMode === "historical" ? "CLOSE UNAVAILABLE"
+      : primaryBatchReady ? "PRICE" : "LOADING";
+    // Live daily change uses exactly the same previous-close value as the chart.
+    // If that reference is absent, show no change rather than deriving a different one from candles.
     const candles = primaryBatchReady && (freshFiveMinute || scannerMode === "historical")
       ? verifiedCandles : [];
-    const change = price != null && (isPositive(livePreviousClose) || verifiedCandles.length)
-      ? sessionChange(price, verifiedCandles, now, scannerMode === "live", livePreviousClose) : null;
+    const hasChangeReference = scannerMode === "live"
+      ? Number.isFinite(livePreviousClose) && livePreviousClose > 0
+      : verifiedCandles.length > 0;
+    const change = price != null && hasChangeReference
+      ? sessionChange(price, candles, now, scannerMode === "live",
+          scannerMode === "live" ? livePreviousClose : null)
+      : null;
     const historicalBiasReady = primaryBatchReady && scannerMode === "historical" &&
       verifiedCandles.length >= 60 &&
       ["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(String(fiveMinute?.status || ""));
