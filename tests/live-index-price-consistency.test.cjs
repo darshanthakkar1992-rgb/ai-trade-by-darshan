@@ -100,6 +100,8 @@ test("chart header and Market Overview both consume the shared display snapshot"
   const countdown = script.slice(countdownStart, countdownEnd);
   assert.match(countdown, /renderIndexPriceHeader\(\)/,
     "the chart must re-check quote freshness even when no new WebSocket tick arrives");
+  assert.match(countdown, /ai-trade-index-quotes-updated/,
+    "the visible Overview must refresh on the same one-second freshness check");
 });
 
 test("six-index REST quote refresh immediately updates the selected chart header from the same snapshot", () => {
