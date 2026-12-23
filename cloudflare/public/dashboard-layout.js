@@ -633,7 +633,7 @@
           (marketConfirmedClosed ? "CLOSE UNAVAILABLE" : "WAITING FOR VERIFIED MARKET STATUS"))
       : validOfficialClose ? "OFFICIAL CLOSE"
       : scannerMode === "historical" ? "CLOSE UNAVAILABLE"
-      : primaryBatchReady ? "PRICE" : "LOADING";
+      : hasPrimaryOverviewRow ? "PRICE" : "LOADING";
     // Live daily change uses exactly the same previous-close value as the chart.
     // If that reference is absent, show no change rather than deriving a different one from candles.
     // Draw each mini-chart from that index's own fresh 5-minute feed. Do not
