@@ -503,6 +503,7 @@
       details.push("LAST 5M VOL " + formatVolume(quality.latestVolume) +
         " VS AVG " + formatVolume(quality.averageVolume));
     }
+    const feed = contract?.candleDiagnostics;
     if (Number.isFinite(feed?.positiveVolumeTodayCount) && Number.isFinite(feed?.zeroVolumeTodayCount)) {
       details.push("TODAY POSITIVE/ZERO VOL " + feed.positiveVolumeTodayCount + "/" + feed.zeroVolumeTodayCount);
     }
@@ -511,7 +512,6 @@
     }
     const contractName = String(contract?.tradingSymbol || contract?.instrumentKey || "").trim();
     if (contractName) details.push("CONTRACT " + contractName);
-    const feed = contract?.candleDiagnostics;
     if (feed && Number.isFinite(feed.historicalCount) &&
         Number.isFinite(feed.intradayCount) && Number.isFinite(feed.completedTodayCount)) {
       details.push("API HIST " + feed.historicalCount + " • INTRA " + feed.intradayCount +
