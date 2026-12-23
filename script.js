@@ -4850,6 +4850,8 @@ function updateCandleCountdown() {
     // Re-evaluate the shared quote freshness every second so a quiet/stale feed
     // cannot leave the selected chart showing an old live price.
     renderIndexPriceHeader();
+    // Keep the visible Overview cards on the same freshness transition.
+    window.dispatchEvent(new Event("ai-trade-index-quotes-updated"));
     const now = new Date();
     if (!hasFreshUpstoxMarketStatus()) {
       el.textContent = "STATUS UNKNOWN";
