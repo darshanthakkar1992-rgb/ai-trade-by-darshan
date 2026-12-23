@@ -313,6 +313,7 @@ function resolveIndexOptionExpirySelectors(indexId, availableExpiries) {
 // Share a compact exchange-specific instrument snapshot across concurrent requests
 // in the same Worker isolate. Never load Upstox's much larger complete master here.
 const exchangeMasterMemory = new Map();
+const exchangeMasterInFlight = new Map();
 
 async function loadExchangeInstrumentMaster(exchange) {
   if (!["NSE", "BSE"].includes(exchange)) {
@@ -321,7 +322,14 @@ async function loadExchangeInstrumentMaster(exchange) {
   const now = Date.now();
   const memoryEntry = exchangeMasterMemory.get(exchange);
   if (memoryEntry && memoryEntry.expiresAt > now) return memoryEntry.rows;
-  const rows = await (async () => {
+
+  // Several routes can need the same exchange master during app startup
+  // (index overview, market status, chart candles and scanner). Share one
+  // in-flight download/parse per exchange instead of duplicating it.
+  const pending = exchangeMasterInFlight.get(exchange);
+  if (pending) return pending;
+
+  const loadPromise = (async () => {
     const cache = typeof caches !== "undefined" ? caches.default : null;
     const cacheKey = new Request(
       "https://ai-trade-by-darshan.internal/compact-instrument-master-v5-" + exchange
@@ -432,7 +440,14 @@ async function loadExchangeInstrumentMaster(exchange) {
     });
     return rows;
   })();
-  return rows;
+  exchangeMasterInFlight.set(exchange, loadPromise);
+  try {
+    return await loadPromise;
+  } finally {
+    if (exchangeMasterInFlight.get(exchange) === loadPromise) {
+      exchangeMasterInFlight.delete(exchange);
+    }
+  }
 }
 
 
@@ -2791,11 +2806,13 @@ export default {
         for (const [indexId, instrumentKey] of Object.entries(resolved)) {
           const quote = findQuoteForInstrumentKey(quoteData, instrumentKey);
           const lastPrice = Number(quote?.last_price ?? quote?.lastPrice ?? quote?.ltp);
+          const previousClose = Number(quote?.cp);
           const validPrice = Number.isFinite(lastPrice) && lastPrice > 0;
           if (quote && validPrice) matchedQuotes++;
           indices[indexId] = {
             instrumentKey,
             lastPrice: validPrice ? lastPrice : null,
+            previousClose: Number.isFinite(previousClose) && previousClose > 0 ? previousClose : null,
             quoteMatched: Boolean(quote && validPrice)
           };
         }
