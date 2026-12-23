@@ -1430,7 +1430,7 @@
           item.index === "BANKEX" && item.interval === 5
         )?.futuresDiagnostics;
         summary.textContent = (lastCompleteSnapshotMode ? "LAST COMPLETE SNAPSHOT • " : "") +
-          ready + "/60 feeds validated • " + bull + " bullish bias • " +
+          ready + "/60 timeframes with valid technical bias • " + bull + " bullish bias • " +
           bear + " bearish bias" + optionSummary + futuresSummary + breadthSummary +
           (bankexDiagnostic ? " • " + bankexDiagnostic : "") +
           " • " + candidates + " confirmed CE/PE signals across timeframes" +
