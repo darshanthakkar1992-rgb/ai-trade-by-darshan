@@ -458,6 +458,7 @@
       positiveBars: positive.length,
       expectedBars,
       minimumPositiveBars,
+      latestTime: latest.time,
       density,
       volumeOK,
       relativeVolumeAvailable,
@@ -469,6 +470,8 @@
       latestVolume: Number.isFinite(relativeVolume?.latestVolume)
         ? relativeVolume.latestVolume : null,
       volumeBaseline: Number.isFinite(relativeVolume?.averageVolume)
+        ? relativeVolume.averageVolume : null,
+      averageVolume: Number.isFinite(relativeVolume?.averageVolume)
         ? relativeVolume.averageVolume : null,
       volumeSamples: Number(relativeVolume?.historicalSamples) || 0
     };
