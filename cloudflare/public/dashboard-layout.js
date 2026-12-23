@@ -16,6 +16,7 @@
   };
   const THEME_KEY = "ai-trade-by-darshan-dashboard-theme-v1";
   const dashboardCardNodes = new Map();
+  const dashboardLiveSparklineHistory = new Map();
   let previousDayLevelsSignature = "";
   let liveSignalCardsSignature = "";
   const byId = id => document.getElementById(id);
@@ -556,6 +557,36 @@
     } catch (_) { return []; }
   }
 
+  function dashboardLiveSparklineCandles(index, candles, price, receivedAt, useLiveQuote) {
+    const baseline = (Array.isArray(candles) ? candles : [])
+      .slice(-12)
+      .map(bar => Number(bar?.close))
+      .filter(value => Number.isFinite(value) && value > 0);
+    const baselineSignature = baseline.join("|");
+    let history = dashboardLiveSparklineHistory.get(index);
+    if (!history || history.baselineSignature !== baselineSignature) {
+      history = {
+        baselineSignature,
+        baseline,
+        livePoints: [],
+        lastReceivedAt: 0
+      };
+    }
+    const quotePrice = Number(price);
+    const quoteStamp = Number(receivedAt);
+    if (useLiveQuote && Number.isFinite(quotePrice) && quotePrice > 0 &&
+        Number.isFinite(quoteStamp) && quoteStamp > history.lastReceivedAt) {
+      history.livePoints.push({ close: quotePrice });
+      history.livePoints = history.livePoints.slice(-14);
+      history.lastReceivedAt = quoteStamp;
+    }
+    dashboardLiveSparklineHistory.set(index, history);
+    return [
+      ...history.baseline.map(close => ({ close })),
+      ...history.livePoints
+    ].slice(-14);
+  }
+
   function freshIndexQuote(index, now) {
     try {
       const snapshot = window.AITradeGetIndexDisplaySnapshot?.(index, now);
@@ -651,10 +682,10 @@
     // The main chart updates on every live tick, while verifiedCandles only
     // changes when a completed 5-minute candle is published; without this
     // provisional point the mini-chart looks frozen between candle closes.
-    const sparklineCandles = candles.slice();
-    if (scannerMode === "live" && price != null && Number.isFinite(price) && price > 0) {
-      sparklineCandles.push({ close: price });
-    }
+    const sparklineCandles = dashboardLiveSparklineCandles(
+      index, candles, price, displaySnapshot?.receivedAt,
+      scannerMode === "live" && displaySnapshot?.source === "UPSTOX_LIVE_INDEX_QUOTE"
+    );
     const historicalBiasReady = hasPrimaryOverviewRow && scannerMode === "historical" &&
       verifiedCandles.length >= 60 &&
       ["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(String(fiveMinute?.status || ""));
@@ -814,6 +845,10 @@
     const previewText = "READ-ONLY • NO BROKER ORDERS";
     if (tag && tag.textContent !== previewText) tag.textContent = previewText;
   }
+
+  // The market-data layer calls this directly after REST/WebSocket quote batches,
+  // even when the Overview panel is temporarily hidden behind the index chart.
+  window.AITradeRefreshDashboardOverview = renderDashboardCards;
 
   function renderPreviousDayLevels() {
     const host = byId("dashboardPreviousDayLevels");
@@ -1196,9 +1231,8 @@
   }
 
   window.addEventListener("ai-trade-index-quotes-updated", () => {
-    // Market Overview prices and daily change now render with each validated
-    // WebSocket tick, matching the selected chart's live update cadence.
-    if (!byId("view-dashboard")?.hidden) renderDashboardCards();
+    // Keep the Overview cards current even while the chart detail is open.
+    renderDashboardCards();
   });
 
   refresh();
