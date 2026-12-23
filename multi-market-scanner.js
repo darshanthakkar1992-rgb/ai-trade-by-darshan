@@ -838,28 +838,21 @@
       retryAfterSeconds: Number(trigger?.retryAfterSeconds) || null
     });
 
-    const weeklyResult = await fetchPair(["current_week", "next_week"]);
-    if (weeklyResult.rateLimit) return paused(weeklyResult.rateLimit);
-    const weekly = weeklyResult.available;
-    let available = weekly;
-    let coverage = "WEEKLY";
-    if (weekly.length < 2) {
+    // Validate the two nearest listed expiries, regardless of whether either
+    // one is weekly or month-end monthly. This avoids skipping a nearer monthly
+    // expiry when two later weekly contracts are also listed.
+    const nearestResult = await fetchPair(["nearest_expiry", "next_expiry"]);
+    if (nearestResult.rateLimit) return paused(nearestResult.rateLimit);
+    let available = nearestResult.available;
+    if (available.length < 2) {
       const monthlyResult = await fetchPair(["current_month", "next_month"]);
       if (monthlyResult.rateLimit) return paused(monthlyResult.rateLimit);
-      const monthly = monthlyResult.available;
-      if (monthly.length >= 2) {
-        available = monthly;
-        coverage = "MONTHLY FALLBACK";
-      } else {
-        available = uniqueExpiries([...weekly, ...monthly]);
-        coverage = available.length >= 2 ? "WEEKLY + MONTHLY" : "WEEKLY / MONTHLY";
-      }
+      available = uniqueExpiries([...available, ...monthlyResult.available]);
     }
     if (available.length < 2) {
       const farResult = await fetchPair(["far_week", "far_month"]);
       if (farResult.rateLimit) return paused(farResult.rateLimit);
       available = uniqueExpiries([...available, ...farResult.available]);
-      coverage = "FAR-EXPIRY FALLBACK";
     }
     if (available.length < 2) {
       return {
