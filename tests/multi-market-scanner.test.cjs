@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 const fs = require("node:fs");
 const scannerSource = fs.readFileSync("multi-market-scanner.js", "utf8");
+const workerSource = fs.readFileSync("cloudflare/worker.js", "utf8");
 require("../market-math.js");
 require("../dashboard-market-levels.js");
 require("../multi-index-price-action.js");
@@ -20,6 +21,25 @@ globalThis.MarketMath = {
 require("../multi-market-scanner.js");
 
 const FIXED_NOW = Date.parse("2026-12-16T10:00:00+05:30");
+
+test("option expiry classifier distinguishes weekly dates from each month's last listed expiry", () => {
+  const scanner = globalThis.MultiIndexScanner;
+  const listed = [
+    "2026-12-24", "2026-12-29", "2027-01-05",
+    "2027-01-12", "2027-01-19", "2027-01-25"
+  ];
+  assert.equal(scanner.classifyOptionExpiry("2026-12-24", listed), "WEEKLY");
+  assert.equal(scanner.classifyOptionExpiry("2026-12-29", listed), "MONTHLY");
+  assert.equal(scanner.classifyOptionExpiry("2027-01-19", listed), "WEEKLY");
+  assert.equal(scanner.classifyOptionExpiry("2027-01-25", listed), "MONTHLY");
+  assert.equal(scanner.formatOptionExpiryCoverage([
+    { expiryType: "MONTHLY" }, { expiryType: "MONTHLY" }
+  ]), "MONTHLY");
+  assert.equal(scanner.formatOptionExpiryCoverage([
+    { expiryType: "WEEKLY" }, { expiryType: "MONTHLY" }
+  ]), "MONTHLY + WEEKLY");
+  assert.equal(scanner.classifyOptionExpiry("2027-02-01", listed), "UNVERIFIED");
+});
 
 test("live BUY candidates expire when their option-chain validation is older than two minutes", () => {
   const fresh = {
@@ -924,6 +944,14 @@ test("breadth display and readiness counts separate weighted NSE feeds from unwe
   assert.deepEqual(scanner.summarizeBreadthReadiness(rows), {
     checked: 6, weightedReady: 3, unweightedMonitoring: 2, unavailable: 1
   });
+});
+
+test("BANKEX resolver has a bounded contract fallback guarded by current-session volume and freshness", () => {
+  assert.ok(workerSource.includes('const candidateLimit = indexId === "BANKEX" ? Math.min(4, futureCandidates.length) : 1'));
+  assert.ok(workerSource.includes("positiveVolumeTodayCount >= minimumPositiveBars"));
+  assert.ok(workerSource.includes("latestIsFresh"));
+  assert.ok(workerSource.includes("candidateAttempts"));
+  assert.ok(scannerSource.includes("CONTRACT CHECK"));
 });
 
 test("BANKEX is explicitly signal-locked when diagnostics confirm zero completed current-session futures candles", () => {
