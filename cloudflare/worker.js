@@ -1503,7 +1503,7 @@ export default {
         // Cache only the tiny resolved index/future pair, not the entire multi-megabyte
         // instrument master. Serializing and caching every instrument can itself exhaust
         // the Worker CPU/memory budget on a cold request.
-        const cacheKey = new Request("https://ai-trade-by-darshan.internal/resolved-index-future-v2-" + indexId);
+        const cacheKey = new Request("https://ai-trade-by-darshan.internal/resolved-index-futures-v3-" + indexId);
         let resolved = null;
         if (cache) {
           const cached = await cache.match(cacheKey);
@@ -1511,8 +1511,13 @@ export default {
         }
         const now = Date.now();
         let indexKey = resolved?.indexKey || null;
-        let future = resolved?.future || null;
-        if (!indexKey || !future || !Number.isFinite(Number(future.expiry)) || Number(future.expiry) < now) {
+        let futureCandidates = Array.isArray(resolved?.futureCandidates)
+          ? resolved.futureCandidates.filter(item =>
+            typeof item?.instrument_key === "string" &&
+            Number.isFinite(Number(item.expiry)) && Number(item.expiry) >= now
+          )
+          : (resolved?.future && Number(resolved.future.expiry) >= now ? [resolved.future] : []);
+        if (!indexKey || !futureCandidates.length) {
           const rows = await loadExchangeInstrumentMaster(target.exchange);
           const aliases = new Set(target.aliases.map(value => value.toUpperCase().replace(/[^A-Z0-9]/g, "")));
           let indexMatchCount = 0;
@@ -1524,8 +1529,7 @@ export default {
             if (matched) { indexKey = row.instrument_key; indexMatchCount++; }
           }
           if (indexMatchCount !== 1) throw new Error(indexMatchCount ? "AMBIGUOUS_INDEX_INSTRUMENT" : "INDEX_INSTRUMENT_NOT_FOUND");
-          let futureMatchCount = 0;
-          future = null;
+          const byInstrument = new Map();
           for (const row of rows) {
             if (String(row?.segment || "").toUpperCase() !== target.exchange + "_FO" ||
                 String(row?.instrument_type || "").toUpperCase() !== "FUT" ||
@@ -1533,91 +1537,198 @@ export default {
                 row?.underlying_key !== indexKey || typeof row?.instrument_key !== "string") continue;
             const expiry = Number(row?.expiry);
             if (!Number.isFinite(expiry) || expiry < now) continue;
-            futureMatchCount++;
-            if (!future || expiry < Number(future.expiry)) {
-              future = {
+            if (!byInstrument.has(row.instrument_key)) {
+              byInstrument.set(row.instrument_key, {
                 instrument_key: row.instrument_key,
                 trading_symbol: row.trading_symbol || null,
                 expiry
-              };
+              });
             }
           }
-          if (!future) return json({
+          const eligibleFutureCount = byInstrument.size;
+          futureCandidates = [...byInstrument.values()]
+            .sort((a, b) => Number(a.expiry) - Number(b.expiry))
+            .slice(0, 4);
+          if (!futureCandidates.length) return json({
             ok: false, provider: "UPSTOX", index: indexId,
-            error: "INDEX_FUTURE_NOT_AVAILABLE", eligibleFutureCount: futureMatchCount
+            error: "INDEX_FUTURE_NOT_AVAILABLE", eligibleFutureCount
           }, 422, headers);
           if (cache) {
-            await cache.put(cacheKey, new Response(JSON.stringify({ indexKey, future }), {
+            await cache.put(cacheKey, new Response(JSON.stringify({ indexKey, futureCandidates }), {
               headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=1800" }
             }));
           }
         }
+
         const today = istDateString(new Date());
         const lookbackDays = Number(interval) <= 5 ? 7 : Number(interval) <= 15 ? 14 : 89;
         const fromDate = subtractCalendarDays(today, lookbackDays);
-        const encodedKey = encodeURIComponent(future.instrument_key);
         const authHeaders = { "Accept": "application/json", "Authorization": "Bearer " + env.UPSTOX_ACCESS_TOKEN };
-        const historicalUrl = "https://api.upstox.com/v3/historical-candle/" + encodedKey + "/minutes/" + interval + "/" + today + "/" + fromDate;
-        const intradayUrl = "https://api.upstox.com/v3/historical-candle/intraday/" + encodedKey + "/minutes/" + interval;
-        const [historicalResponse, intradayResponse] = await Promise.all([fetchHistoricalCandleCached(historicalUrl, { headers: authHeaders }), fetchUpstream(intradayUrl, { headers: authHeaders })]);
-        const [historicalData, intradayData] = await Promise.all([historicalResponse.json().catch(() => ({})), intradayResponse.json().catch(() => ({}))]);
-        if (!historicalResponse.ok || !intradayResponse.ok || historicalData?.status !== "success" || intradayData?.status !== "success") {
-          const rateLimited = historicalResponse.status === 429 || intradayResponse.status === 429;
-          const retryAfterSeconds = rateLimited ? Math.max(1, rateLimitRetrySeconds()) : null;
+        const intervalMs = Number(interval) * 60000;
+        const sessionStart = Date.parse(today + "T09:15:00+05:30");
+        const fetchedAt = Date.now();
+        const candidateLimit = indexId === "BANKEX" ? Math.min(4, futureCandidates.length) : 1;
+        const candidateAttempts = [];
+        let selectedCandidate = null;
+        let bestCandidate = null;
+
+        for (const futureCandidate of futureCandidates.slice(0, candidateLimit)) {
+          const encodedKey = encodeURIComponent(futureCandidate.instrument_key);
+          const historicalUrl = "https://api.upstox.com/v3/historical-candle/" + encodedKey +
+            "/minutes/" + interval + "/" + today + "/" + fromDate;
+          const intradayUrl = "https://api.upstox.com/v3/historical-candle/intraday/" + encodedKey +
+            "/minutes/" + interval;
+          const [historicalResponse, intradayResponse] = await Promise.all([
+            fetchHistoricalCandleCached(historicalUrl, { headers: authHeaders }),
+            fetchUpstream(intradayUrl, { headers: authHeaders })
+          ]);
+          const [historicalData, intradayData] = await Promise.all([
+            historicalResponse.json().catch(() => ({})),
+            intradayResponse.json().catch(() => ({}))
+          ]);
+          if (!historicalResponse.ok || !intradayResponse.ok ||
+              historicalData?.status !== "success" || intradayData?.status !== "success") {
+            const rateLimited = historicalResponse.status === 429 || intradayResponse.status === 429;
+            candidateAttempts.push({
+              symbol: futureCandidate.trading_symbol || futureCandidate.instrument_key,
+              expiry: futureCandidate.expiry,
+              error: "HIST " + historicalResponse.status + " / INTRA " + intradayResponse.status
+            });
+            if (rateLimited) {
+              const retryAfterSeconds = Math.max(1, rateLimitRetrySeconds());
+              return json({
+                ok: false, provider: "UPSTOX", index: indexId,
+                error: "INDEX_FUTURES_UPSTREAM_FAILED", rateLimited, retryAfterSeconds,
+                historicalStatus: historicalResponse.status, intradayStatus: intradayResponse.status
+              }, 429, { ...headers, "Retry-After": String(retryAfterSeconds) });
+            }
+            if (indexId !== "BANKEX") {
+              return json({
+                ok: false, provider: "UPSTOX", index: indexId,
+                error: "INDEX_FUTURES_UPSTREAM_FAILED", rateLimited: false,
+                historicalStatus: historicalResponse.status, intradayStatus: intradayResponse.status
+              }, 502, headers);
+            }
+            continue;
+          }
+
+          const historicalCandles = Array.isArray(historicalData?.data?.candles) ? historicalData.data.candles : [];
+          const intradayCandles = Array.isArray(intradayData?.data?.candles) ? intradayData.data.candles : [];
+          const candleMap = new Map();
+          for (const candle of [...historicalCandles, ...intradayCandles]) {
+            if (Array.isArray(candle) && candle.length >= 6 && candle[0]) candleMap.set(String(candle[0]), candle);
+          }
+          const candles = Array.from(candleMap.values()).sort((a, b) => Date.parse(a[0]) - Date.parse(b[0]));
+          const sessionEndMinute = istDateString(new Date(Number(futureCandidate.expiry))) === today ? 930 : 945;
+          const sessionEndTime = String(Math.floor(sessionEndMinute / 60)).padStart(2, "0") + ":" +
+            String(sessionEndMinute % 60).padStart(2, "0");
+          const sessionEnd = Date.parse(today + "T" + sessionEndTime + ":00+05:30");
+          const completedTodayCandles = candles.filter(candle => {
+            const time = Date.parse(candle[0]);
+            return Number.isFinite(time) && time >= sessionStart && time < sessionEnd &&
+              time + intervalMs <= sessionEnd && time + intervalMs <= fetchedAt;
+          });
+          const positiveVolumeTodayCount = completedTodayCandles.filter(candle =>
+            Number(candle[5]) > 0
+          ).length;
+          const zeroVolumeTodayCount = completedTodayCandles.length - positiveVolumeTodayCount;
+          const todayVolumeTotal = completedTodayCandles.reduce((sum, candle) =>
+            sum + Math.max(0, Number(candle[5]) || 0), 0);
+          const latestCompletedTodayTime = completedTodayCandles.length
+            ? Math.max(...completedTodayCandles.map(candle => Date.parse(candle[0])))
+            : null;
+          const latestCompletedTodayAt = Number.isFinite(latestCompletedTodayTime)
+            ? new Date(latestCompletedTodayTime).toISOString() : null;
+          const minutesIntoSession = Math.max(0, Math.min(sessionEnd - sessionStart, fetchedAt - sessionStart));
+          const maximumSessionBars = Math.floor((sessionEnd - sessionStart) / intervalMs);
+          const expectedBars = Math.min(maximumSessionBars,
+            Math.max(0, Math.floor((minutesIntoSession - intervalMs) / intervalMs) + 1));
+          const minimumPositiveBars = Math.max(3, Math.ceil(expectedBars * 0.5));
+          const latestIsFresh = Number.isFinite(latestCompletedTodayTime) &&
+            fetchedAt - (latestCompletedTodayTime + intervalMs) <= 10 * 60000 &&
+            latestCompletedTodayTime + intervalMs <= fetchedAt;
+          const readyForCurrentSession = positiveVolumeTodayCount >= minimumPositiveBars && latestIsFresh;
+          const latestCandleAt = sourceRows => {
+            const times = sourceRows.map(candle => Date.parse(candle?.[0])).filter(Number.isFinite);
+            return times.length ? new Date(Math.max(...times)).toISOString() : null;
+          };
+          const attempt = {
+            future: futureCandidate,
+            historicalCandles,
+            intradayCandles,
+            candles,
+            sessionEndMinute,
+            sessionEnd,
+            completedTodayCandles,
+            candleDiagnostics: {
+              historicalCount: historicalCandles.length,
+              intradayCount: intradayCandles.length,
+              mergedCount: candles.length,
+              completedTodayCount: completedTodayCandles.length,
+              positiveVolumeTodayCount,
+              zeroVolumeTodayCount,
+              todayVolumeTotal,
+              latestCompletedTodayAt,
+              latestHistoricalAt: latestCandleAt(historicalCandles),
+              latestIntradayAt: latestCandleAt(intradayCandles),
+              latestMergedAt: latestCandleAt(candles)
+            },
+            positiveVolumeTodayCount,
+            latestCompletedTodayTime,
+            readyForCurrentSession
+          };
+          candidateAttempts.push({
+            symbol: futureCandidate.trading_symbol || futureCandidate.instrument_key,
+            expiry: futureCandidate.expiry,
+            completed: completedTodayCandles.length,
+            positive: positiveVolumeTodayCount,
+            minimumPositive: minimumPositiveBars,
+            latest: latestCompletedTodayAt,
+            ready: readyForCurrentSession
+          });
+          if (!bestCandidate ||
+              attempt.positiveVolumeTodayCount > bestCandidate.positiveVolumeTodayCount ||
+              (attempt.positiveVolumeTodayCount === bestCandidate.positiveVolumeTodayCount &&
+               Number(attempt.latestCompletedTodayTime || 0) > Number(bestCandidate.latestCompletedTodayTime || 0))) {
+            bestCandidate = attempt;
+          }
+          // Try the next BANKEX future only when the nearer contract lacks a fresh,
+          // sufficiently dense current-session feed. Scanner VWAP/relative-volume
+          // and direction checks remain mandatory after contract selection.
+          if (indexId !== "BANKEX" || readyForCurrentSession) {
+            selectedCandidate = attempt;
+            break;
+          }
+        }
+
+        selectedCandidate = selectedCandidate || bestCandidate;
+        if (!selectedCandidate) {
           return json({
             ok: false, provider: "UPSTOX", index: indexId,
-            error: "INDEX_FUTURES_UPSTREAM_FAILED", rateLimited, retryAfterSeconds,
-            historicalStatus: historicalResponse.status, intradayStatus: intradayResponse.status
-          }, rateLimited ? 429 : 502,
-          rateLimited ? { ...headers, "Retry-After": String(retryAfterSeconds) } : headers);
+            error: "INDEX_FUTURES_DATA_UNAVAILABLE",
+            candidateAttempts
+          }, 502, headers);
         }
-        const historicalCandles = Array.isArray(historicalData?.data?.candles) ? historicalData.data.candles : [];
-        const intradayCandles = Array.isArray(intradayData?.data?.candles) ? intradayData.data.candles : [];
-        const candleMap = new Map();
-        for (const candle of [...historicalCandles, ...intradayCandles]) {
-          if (Array.isArray(candle) && candle.length >= 6 && candle[0]) candleMap.set(String(candle[0]), candle);
-        }
-        const candles = Array.from(candleMap.values()).sort((a, b) => Date.parse(a[0]) - Date.parse(b[0]));
-        const fetchedAt = Date.now();
-        const sessionStart = Date.parse(today + "T09:15:00+05:30");
-        const sessionEndMinute = istDateString(new Date(Number(future.expiry))) === today ? 930 : 945;
-        const sessionEndTime = String(Math.floor(sessionEndMinute / 60)).padStart(2, "0") + ":" +
-          String(sessionEndMinute % 60).padStart(2, "0");
-        const sessionEnd = Date.parse(today + "T" + sessionEndTime + ":00+05:30");
-        const intervalMs = Number(interval) * 60000;
-        const completedTodayCandles = candles.filter(candle => {
-          const time = Date.parse(candle[0]);
-          return Number.isFinite(time) && time >= sessionStart && time < sessionEnd &&
-            time + intervalMs <= sessionEnd && time + intervalMs <= fetchedAt;
-        });
-        const completedTodayCount = completedTodayCandles.length;
-        const positiveVolumeTodayCount = completedTodayCandles.filter(candle =>
-          Number(candle[5]) > 0
-        ).length;
-        const zeroVolumeTodayCount = completedTodayCount - positiveVolumeTodayCount;
-        const todayVolumeTotal = completedTodayCandles.reduce((sum, candle) =>
-          sum + Math.max(0, Number(candle[5]) || 0), 0);
-        const latestCompletedTodayAt = completedTodayCandles.length
-          ? new Date(Math.max(...completedTodayCandles.map(candle => Date.parse(candle[0])))).toISOString()
-          : null;
-        const latestCandleAt = rows => {
-          const times = rows.map(candle => Date.parse(candle?.[0])).filter(Number.isFinite);
+        const future = selectedCandidate.future;
+        const historicalCandles = selectedCandidate.historicalCandles;
+        const intradayCandles = selectedCandidate.intradayCandles;
+        const candles = selectedCandidate.candles;
+        const sessionEndMinute = selectedCandidate.sessionEndMinute;
+        const sessionEnd = selectedCandidate.sessionEnd;
+        const completedTodayCandles = selectedCandidate.completedTodayCandles;
+        const completedTodayCount = selectedCandidate.candleDiagnostics.completedTodayCount;
+        const positiveVolumeTodayCount = selectedCandidate.candleDiagnostics.positiveVolumeTodayCount;
+        const zeroVolumeTodayCount = selectedCandidate.candleDiagnostics.zeroVolumeTodayCount;
+        const todayVolumeTotal = selectedCandidate.candleDiagnostics.todayVolumeTotal;
+        const latestCompletedTodayAt = selectedCandidate.candleDiagnostics.latestCompletedTodayAt;
+        const latestCandleAt = sourceRows => {
+          const times = sourceRows.map(candle => Date.parse(candle?.[0])).filter(Number.isFinite);
           return times.length ? new Date(Math.max(...times)).toISOString() : null;
         };
         const candleDiagnostics = {
-          historicalCount: historicalCandles.length,
-          intradayCount: intradayCandles.length,
-          mergedCount: candles.length,
-          completedTodayCount,
-          positiveVolumeTodayCount,
-          zeroVolumeTodayCount,
-          todayVolumeTotal,
-          latestCompletedTodayAt,
-          latestHistoricalAt: latestCandleAt(historicalCandles),
-          latestIntradayAt: latestCandleAt(intradayCandles),
-          latestMergedAt: latestCandleAt(candles)
+          ...selectedCandidate.candleDiagnostics,
+          ...(indexId === "BANKEX" && Number(interval) === 5 ? { candidateAttempts } : {})
         };
-
         // Opt-in raw feed diagnostics for BANKEX 5-minute candles. Keep the
         // normal six-index response lean; this exposes source-level timestamps
         // and volumes only when the scanner explicitly requests diagnostics.
@@ -1836,10 +1947,12 @@ export default {
             byMonth.get(month).push(date);
           }
           const monthExpiries = [...byMonth.values()].map(dates => dates[dates.length - 1]);
+          const monthEndSet = new Set(monthExpiries);
+          const weeklyExpiries = availableExpiries.filter(date => !monthEndSet.has(date));
           const selectors = {
-            current_week: availableExpiries[0],
-            next_week: availableExpiries[1],
-            far_week: availableExpiries[2],
+            current_week: weeklyExpiries[0],
+            next_week: weeklyExpiries[1],
+            far_week: weeklyExpiries[2],
             current_month: monthExpiries[0],
             next_month: monthExpiries[1],
             far_month: monthExpiries[2]
