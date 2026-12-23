@@ -543,6 +543,17 @@
           })
         : String(value || "--");
     };
+    // Keep the calendar date with the exchange quote timestamp. A time-only
+    // value can look like a future trade when the quote is actually stale.
+    const formatDateTime = value => {
+      const timestamp = Date.parse(value);
+      return Number.isFinite(timestamp)
+        ? new Date(timestamp).toLocaleString("en-IN", {
+            timeZone: "Asia/Kolkata", day: "2-digit", month: "short",
+            hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+          })
+        : formatTime(value);
+    };
     const formatRows = (rows, includeSource = false) =>
       (Array.isArray(rows) ? rows : []).map(row => {
         const volume = Number(row?.volume);
@@ -571,7 +582,7 @@
       ? " • QUOTE VOL " + formatNumber(quote.dailyVolume) +
         " VS CANDLE Σ " + formatNumber(quote.candleVolumeTotal) +
         " (Δ " + formatNumber(quote.volumeDifference) + ")" +
-        " • LAST TRADE " + formatTime(quote.lastTradeAt) +
+        " • LAST TRADE " + formatDateTime(quote.lastTradeAt) +
         " • OI " + formatNumber(quote.openInterest) +
         " • BID " + formatNumber(quote.bestBidPrice) + "x" + formatNumber(quote.bestBidQuantity) +
         " / ASK " + formatNumber(quote.bestAskPrice) + "x" + formatNumber(quote.bestAskQuantity)
