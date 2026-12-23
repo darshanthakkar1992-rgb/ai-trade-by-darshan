@@ -53,6 +53,10 @@ test("live scanner requests the two nearest listed expiries before fallback sele
   assert.match(body, /const coverage = formatOptionExpiryCoverage\(available\);/);
 });
 
+test("live scan summary clearly describes 60-row technical readiness, not scan progress", () => {
+  assert.match(scannerSource, /\/60 timeframes with valid technical bias/);
+});
+
 test("live BUY candidates expire when their option-chain validation is older than two minutes", () => {
   const fresh = {
     interval: 5,
