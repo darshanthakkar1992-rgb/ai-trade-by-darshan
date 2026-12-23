@@ -501,21 +501,22 @@ test("changing timeframe clears previous option candidate and immediately refres
 });
 
 
-test("daily percentage change uses the independent selected-index 5-minute previous-session close for every chart timeframe", () => {
+test("live daily percentage uses the same Upstox quote previous close as the selected index LTP", () => {
   assert.ok(script.includes("let marketOverviewPreviousClose = null"));
-  const start = script.indexOf("function updateMarket(x)");
-  const end = script.indexOf("function showNoLiveData()", start);
-  const body = script.slice(start, end);
-  assert.ok(body.includes("const dailyReferenceClose = isLiveMode"));
-  assert.ok(body.includes("marketOverviewIndex === indexName ? Number(marketOverviewPreviousClose) : NaN"));
-  assert.ok(body.includes("ch / dailyReferenceClose * 100"));
-  assert.ok(body.includes("PREVIOUS CLOSE NOT AVAILABLE"));
+  const headerStart = script.indexOf("function renderIndexPriceHeader()");
+  const headerEnd = script.indexOf("function updateMarket(", headerStart);
+  const header = script.slice(headerStart, headerEnd);
+  assert.ok(header.includes("hasFreshLiveQuote ? Number(liveQuote.previousClose) : NaN"));
+  assert.ok(header.includes("hasOfficialClose ? Number(marketOverviewPreviousClose)"));
+  assert.ok(header.includes("ch / dailyReferenceClose * 100"));
+  assert.ok(header.includes("PREVIOUS CLOSE NOT AVAILABLE"));
 
   const overviewStart = script.indexOf("async function refreshSelectedIndexOverviewCandles");
   const overviewEnd = script.indexOf("async function refreshLiveCandles()", overviewStart);
   const overview = script.slice(overviewStart, overviewEnd);
   assert.ok(overview.includes('new URLSearchParams({ index: selectedIndex, interval: "5" })'));
-  assert.ok(overview.includes("marketOverviewPreviousClose = previousSessionClose(rows) || 0"));
+  assert.ok(overview.includes("marketOverviewPreviousClose = previousSessionClose(rows) || 0"),
+    "verified candle reference remains available for the post-close official-close comparison");
 });
 
 test("daily percentage stays unavailable when the selected index 5-minute reference fails", () => {
