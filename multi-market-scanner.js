@@ -863,7 +863,7 @@
       };
     }
     available = available.slice(0, 2);
-    coverage = formatOptionExpiryCoverage(available);
+    const coverage = formatOptionExpiryCoverage(available);
     return {
       status: "TWO EXPIRY RESPONSES RECEIVED • " + coverage,
       chains: available.map(item => ({
