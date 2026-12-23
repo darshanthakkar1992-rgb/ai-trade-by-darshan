@@ -362,7 +362,13 @@ assert.equal(globalThis.MultiIndexOptionEngine.summarizeChain(mixedExpiry).reaso
 
 const missingOi = { ...bullishChain, data: bullishChain.data.map((row, i) =>
   i < 5 ? { ...row, call: { ...row.call, previousOi: 0 } } : row) };
-assert.equal(globalThis.MultiIndexOptionEngine.summarizeChain(missingOi).reason, "CHANGE_IN_OI_DATA_NOT_READY");
+const missingOiSummary = globalThis.MultiIndexOptionEngine.summarizeChain(missingOi);
+assert.equal(missingOiSummary.reason, "CHANGE_IN_OI_DATA_NOT_READY");
+assert.equal(missingOiSummary.rowCount, bullishChain.data.length);
+assert.equal(missingOiSummary.requiredOiRows, Math.ceil(bullishChain.data.length * 0.5));
+assert.equal(missingOiSummary.oiRows, bullishChain.data.length - 5);
+assert.equal(missingOiSummary.currentOiRows, bullishChain.data.length);
+assert.equal(missingOiSummary.previousOiRows, bullishChain.data.length - 5);
 const missingOiNext = { ...bullishNextChain, data: bullishNextChain.data.map((row, i) =>
   i < 5 ? { ...row, put: { ...row.put, previousOi: 0 } } : row) };
 const chainReadinessDiagnostic = globalThis.MultiIndexOptionEngine.evaluate({
@@ -378,6 +384,10 @@ const chainReadinessDiagnostic = globalThis.MultiIndexOptionEngine.evaluate({
 assert.equal(chainReadinessDiagnostic.action, "WAIT");
 assert.match(chainReadinessDiagnostic.reason, /CHANGE_IN_OI_DATA_NOT_READY/,
   "the option engine must expose why the otherwise returned chains are not valid");
+assert.match(chainReadinessDiagnostic.reason, /FULL 4\/9 \(MIN 5\) • CURRENT 9\/9 • PREVIOUS 4\/9/,
+  "diagnostics must distinguish current OI from previous OI completeness");
+assert.match(chainReadinessDiagnostic.reason, /FULL 4\/9 \(MIN 5\) • CURRENT 9\/9 • PREVIOUS 4\/9/,
+  "the second expiry must report its own OI coverage");
 
 
 Date.now = realDateNow;

@@ -849,6 +849,11 @@ test("scanner requests and displays raw BANKEX 5-minute session diagnostics with
   assert.match(scannerSource, /formatDateTime\(quote\.lastTradeAt\)/,
     "BANKEX quote diagnostics must show date as well as time to expose stale timestamps");
   assert.match(scannerSource, /HIST API TODAY/);
+  assert.match(scannerSource, /API RAW H\/I\/M/);
+  assert.match(scannerSource, /LAST RAW/);
+  assert.match(scannerSource, /api\.latestHistoricalAt/);
+  assert.match(scannerSource, /api\.latestIntradayAt/);
+  assert.match(scannerSource, /api\.latestMergedAt/);
   assert.match(scannerSource, /bankexDiagnostic \? " • " \+ bankexDiagnostic/);
   assert.match(scannerSource, /item\.futuresDiagnostics = typeof futuresData\.diagnosticsText === "string"/,
     "raw diagnostics must be copied to the final 60-row scan result before rendering");
