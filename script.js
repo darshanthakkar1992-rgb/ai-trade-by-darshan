@@ -4135,7 +4135,7 @@ async function refreshOptionChain() {
 document.querySelectorAll("[data-option-view]").forEach(button => {
   button.addEventListener("click", () => setOptionChainView(button.dataset.optionView));
 });
-setOptionChainView("full");
+setOptionChainView("ltp");
 
 $("optionExpirySelect")?.addEventListener("change", event => {
   const selected = String(event.target?.value || "");
