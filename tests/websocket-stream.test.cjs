@@ -506,10 +506,17 @@ test("live daily percentage uses the same Upstox quote previous close as the sel
   const headerStart = script.indexOf("function renderIndexPriceHeader()");
   const headerEnd = script.indexOf("function updateMarket(", headerStart);
   const header = script.slice(headerStart, headerEnd);
-  assert.ok(header.includes("hasFreshLiveQuote ? Number(liveQuote.previousClose) : NaN"));
-  assert.ok(header.includes("hasOfficialClose ? Number(marketOverviewPreviousClose)"));
+  assert.ok(header.includes("AITradeGetIndexDisplaySnapshot"));
+  assert.ok(header.includes("displaySnapshot?.previousClose"));
   assert.ok(header.includes("ch / dailyReferenceClose * 100"));
   assert.ok(header.includes("PREVIOUS CLOSE NOT AVAILABLE"));
+
+  const selectorStart = script.indexOf("window.AITradeGetIndexDisplaySnapshot =");
+  const selectorEnd = script.indexOf("\n};", selectorStart);
+  const selector = script.slice(selectorStart, selectorEnd);
+  assert.ok(selector.includes("marketClosed"));
+  assert.ok(selector.includes("official?.previousClose"));
+  assert.ok(selector.includes("age > 15000"));
 
   const overviewStart = script.indexOf("async function refreshSelectedIndexOverviewCandles");
   const overviewEnd = script.indexOf("async function refreshLiveCandles()", overviewStart);
