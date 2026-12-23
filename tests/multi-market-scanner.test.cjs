@@ -80,7 +80,13 @@ test("futures VWAP direction is resolved against each candidate timeframe, not t
   }, "BEARISH"), "FUTURES RELATIVE VOLUME NOT READY • INSUFFICIENT_SAME_TIME_VOLUME_HISTORY");
   assert.equal(scanner.futureStatusForSide({
     ...ready, volumeOK: false
-  }, "BEARISH"), "FUTURES VOLUME BELOW AVERAGE");
+  }, "BEARISH"), "BEARISH VWAP CONFIRM • VOLUME BELOW AVERAGE");
+  assert.equal(scanner.futureStatusForSide({
+    ...ready, futureClose: 101, volumeOK: false
+  }, "BULLISH"), "BULLISH VWAP CONFIRM • VOLUME BELOW AVERAGE");
+  assert.equal(scanner.futureStatusForSide({
+    ...ready, futureClose: 101, volumeOK: false
+  }, "BEARISH"), "FUTURES DIRECTION CONFLICT");
   assert.equal(scanner.futureStatusForSide({
     ...ready, status: "FUTURES VOLUME BELOW AVERAGE"
   }, "BEARISH"), "FUTURES VOLUME BELOW AVERAGE");
@@ -383,7 +389,7 @@ assert.equal(globalThis.MultiIndexScanner.futureStatusForSide({
   futureClose: belowAverageFuture.futureClose,
   relativeVolumeAvailable: belowAverageFuture.relativeVolumeAvailable,
   volumeOK: belowAverageFuture.volumeOK
-}, "BULLISH"), "FUTURES VOLUME BELOW AVERAGE");
+}, "BULLISH"), "BULLISH VWAP CONFIRM • VOLUME BELOW AVERAGE");
 relativeVolumeFixture = originalRelativeVolumeFixture;
 
 
@@ -884,7 +890,7 @@ test("scanner keeps computable futures VWAP separate from the mandatory relative
     futureClose: belowAverage.futureClose,
     relativeVolumeAvailable: belowAverage.relativeVolumeAvailable,
     volumeOK: belowAverage.volumeOK
-  }, "BULLISH"), "FUTURES VOLUME BELOW AVERAGE");
+  }, "BULLISH"), "BULLISH VWAP CONFIRM • VOLUME BELOW AVERAGE");
 
   relativeVolumeFixture = {
     available: true, volumeOK: true,

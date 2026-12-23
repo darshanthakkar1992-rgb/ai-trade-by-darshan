@@ -82,7 +82,9 @@
       technical.status === "BEARISH BIAS" ? "BEARISH" : null;
     if (!side) return { action: "WAIT", reason: "NO_CLEAR_TECHNICAL_DIRECTION" };
     const futures = String(input.futuresStatus || "");
-    if (futures !== (side === "BULLISH" ? "BULLISH VWAP CONFIRM" : "BEARISH VWAP CONFIRM")) {
+    const expectedFutures = side === "BULLISH" ? "BULLISH VWAP CONFIRM" : "BEARISH VWAP CONFIRM";
+    const futuresVolumeBelowAverage = futures === expectedFutures + " • VOLUME BELOW AVERAGE";
+    if (futures !== expectedFutures && !futuresVolumeBelowAverage) {
       return { action: "WAIT", reason: "FUTURES_CONFIRMATION_MISSING_OR_CONFLICTING" };
     }
     const now = Date.now();
@@ -101,6 +103,8 @@
       }
     }
     const expectedWeightedBreadth = side === "BULLISH" ? "BULLISH BREADTH CONFIRM" : "BEARISH BREADTH CONFIRM";
+    const opposingWeightedBreadth = side === "BULLISH" ? "BEARISH BREADTH CONFIRM" : "BULLISH BREADTH CONFIRM";
+    const neutralWeightedBreadth = "MIXED / NO BREADTH CONFIRMATION";
     const breadthReceivedAt = Date.parse(breadth?.receivedAt || "");
     const allowedBreadthSources = breadth?.exchange === "NSE"
       ? breadth?.source === "NSE_OFFICIAL_CONSTITUENT_FILE"
@@ -110,8 +114,11 @@
       : "BSE_OFFICIAL_INDEX_COMPONENT_WEIGHTS";
     const weightAsOf = Date.parse(breadth?.weightAsOf || "");
     const maxWeightAgeDays = breadth?.exchange === "NSE" ? 45 : 100;
+    const weightedStatusValid = [
+      expectedWeightedBreadth, opposingWeightedBreadth, neutralWeightedBreadth
+    ].includes(breadth?.status);
     const weightedMode = breadth?.mode === "WEIGHTED_CONSTITUENT" &&
-      breadth?.status === expectedWeightedBreadth &&
+      weightedStatusValid &&
       breadth?.weightSource === expectedWeightSource &&
       Number.isFinite(weightAsOf) && weightAsOf <= now + 86400000 &&
       now - weightAsOf <= maxWeightAgeDays * 86400000 &&
@@ -136,6 +143,11 @@
     if (!breadth?.valid || !weightedMode || !allowedBreadthSources ||
         !breadthIsFresh || !breadthIndexMatches) {
       return { action: "WAIT", reason: "OFFICIAL_CONSTITUENT_BREADTH_MISSING_STALE_OR_CONFLICTING" };
+    }
+    // A verified mixed breadth snapshot is neutral, not a directional veto.
+    // A fresh, verified opposite-side breadth remains a hard block.
+    if (breadth.status === opposingWeightedBreadth) {
+      return { action: "WAIT", reason: "WEIGHTED_BREADTH_OPPOSES_TECHNICAL_BIAS" };
     }
     const chains = Array.isArray(input.chains) ? input.chains : [];
     const chainSummaries = chains.map(chain => summarizeChain(chain, now));
@@ -177,10 +189,21 @@
     if (opposing.length) {
       return { action: "WAIT", reason: "OPTION_EXPIRY_CONFLICTS_WITH_TECHNICAL_BIAS" };
     }
-    // Both distinct expiries must independently confirm the same direction.
-    // One confirming expiry plus one neutral expiry is not enough to create a candidate.
-    if (directional.length !== summaries.length) {
-      return { action: "WAIT", reason: "TWO_EXPIRY_CONFIRMATION_NOT_ALIGNED" };
+    // At least one distinct expiry must confirm; a neutral second expiry is
+    // tolerated, but any opposing expiry remains a hard block.
+    if (!directional.length) {
+      return { action: "WAIT", reason: "TWO_EXPIRY_DIRECTIONAL_CONFIRMATION_MISSING" };
+    }
+    const expiryConfirmationPoints = directional.length === summaries.length ? 2 : 1;
+    const futuresConfirmationPoints = futuresVolumeBelowAverage ? 0 : 1;
+    const breadthConfirmationPoints = breadth.status === expectedWeightedBreadth ? 1 : 0;
+    const confirmationScore = expiryConfirmationPoints +
+      futuresConfirmationPoints + breadthConfirmationPoints;
+    if (confirmationScore < 2) {
+      return {
+        action: "WAIT",
+        reason: "INSUFFICIENT_INDEPENDENT_CONFIRMATIONS • " + confirmationScore + "/4"
+      };
     }
     const rows = directional.flatMap(item => item.rows);
     const spot = Number(input.spot);
@@ -230,14 +253,21 @@
         put: directional.reduce((sum, item) => sum + item.putOiChange, 0)
       },
       expiriesCompared: [...new Set(directional.map(item => item.expiry))],
+      confirmationScore,
+      confirmationMaxScore: 4,
+      confirmationBreakdown: {
+        futuresVolume: futuresConfirmationPoints,
+        weightedBreadth: breadthConfirmationPoints,
+        optionExpiries: expiryConfirmationPoints
+      },
       priceActionLevel: priceAction.level,
       underlyingPlan: {
         entry: priceAction.entry, stopLoss: priceAction.stopLoss, target: priceAction.target,
         riskPct: priceAction.riskPct, rewardRisk: priceAction.rewardRisk
       },
       reason: contract.greeksAvailable
-        ? "PRELIMINARY ONLY • COMPLETED-CANDLE RETEST + RISK CHECK PASSED; WEIGHTED HEAVYWEIGHT BREADTH CONFIRMATION PASSED"
-        : "PRELIMINARY ONLY • GREEKS UNAVAILABLE; COMPLETED-CANDLE RETEST + RISK CHECK PASSED; WEIGHTED HEAVYWEIGHT BREADTH CONFIRMATION PASSED"
+        ? "PRELIMINARY ONLY • COMPLETED-CANDLE RETEST + RISK CHECK PASSED; INDEPENDENT CONFIRMATIONS " + confirmationScore + "/4"
+        : "PRELIMINARY ONLY • GREEKS UNAVAILABLE; COMPLETED-CANDLE RETEST + RISK CHECK PASSED; INDEPENDENT CONFIRMATIONS " + confirmationScore + "/4"
     };
   }
 
