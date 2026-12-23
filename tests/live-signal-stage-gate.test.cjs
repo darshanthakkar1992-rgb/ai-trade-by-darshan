@@ -21,6 +21,14 @@ test("legacy NIFTY paper entry creation is explicitly disabled", () => {
   assert.match(script, /No paper position, wallet debit or broker order is created\./);
 });
 
+test("live paper monitor enforces one global open or pending position without hiding six-index signals", () => {
+  const source = fs.readFileSync("multi-index-paper-trading.js", "utf8");
+  assert.match(source, /const MAX_OPEN_POSITIONS = 1/);
+  assert.match(source, /Object\\.keys\\(state\\.positions\\)\\.length >= MAX_OPEN_POSITIONS/);
+  assert.match(source, /pending\\.size >= MAX_OPEN_POSITIONS/);
+  assert.match(source, /PAPER ENTRY SKIPPED • ONE POSITION LIMIT/);
+});
+
 test("live mode enables read-only paper entries only after the signal engine validates a setup", () => {
   assert.ok(script.includes('MultiIndexPaperTrading?.start?.({ allowNewEntries: true })'));
   assert.ok(!css.includes('#multiIndexPaperPanel,\n#paperJournalPanel{display:none!important}'));
