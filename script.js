@@ -3888,7 +3888,7 @@ async function refreshOptionChain() {
           ...returnedExpiries, resolvedExpiry,
           ...rows.map(row => String(row.expiry || "")).filter(value => /^\d{4}-\d{2}-\d{2}$/.test(value))
         ])].sort();
-        return { requested: expiry, payload, rows, spot, ready: true, expiry: resolvedExpiry, availableExpiries };
+        return { requested: expiry, payload, rows, spot, ready: true, partial: payload.partial === true || payload.upstreamChainStatus === "partial_success", expiry: resolvedExpiry, availableExpiries };
       } catch (error) {
         return { requested: expiry, ready: false, reason: String(error?.message || error).slice(0, 120) };
       }
@@ -3937,12 +3937,14 @@ async function refreshOptionChain() {
     const nearCallDelta = near.reduce((sum, row) => sum + (row.call.oi - row.call.previousOi), 0);
     const nearPutDelta = near.reduce((sum, row) => sum + (row.put.oi - row.put.previousOi), 0);
     const comparedExpiries = available.map(item => item.expiry);
-    const expiryCoverageReady = comparedExpiries.length >= 2;
+    const partialData = available.some(item => item.partial === true);
+    const expiryCoverageReady = comparedExpiries.length >= 2 && !partialData;
 
     const nextSnapshot = {
       index: selectedIndex, pcr, callDelta: nearCallDelta, putDelta: nearPutDelta, spot,
       receivedAt: primary.payload.receivedAt, expiry: primaryExpiry, rows, contractRows,
-      comparedExpiries, expiryCoverageReady, availableExpiries: expiryOptions
+      comparedExpiries, expiryCoverageReady, partialData,
+      primaryPartial: primary.partial === true, availableExpiries: expiryOptions
     };
     optionChainDisplaySnapshot = nextSnapshot;
     try {
@@ -3984,20 +3986,30 @@ async function refreshOptionChain() {
       return;
     }
 
-    optionChainSnapshot = nextSnapshot;
+    // Partial Upstox responses may be displayed, but they are never accepted
+    // as OI/contract evidence for a signal or paper-entry decision.
+    optionChainSnapshot = partialData ? null : nextSnapshot;
     if (window.AITradeOptionChainAutoScrollExpiry === primaryExpiry) {
       window.AITradeOptionChainAutoScrollPending = true;
       window.AITradeOptionChainAutoScrollExpiry = "";
     }
     optionChainLiveSides = new Map();
-    for (const contract of contractRows) {
-      if (contract.call?.instrumentKey) optionChainLiveSides.set(contract.call.instrumentKey, contract.call);
-      if (contract.put?.instrumentKey) optionChainLiveSides.set(contract.put.instrumentKey, contract.put);
+    if (partialData) {
+      optionChainLiveCells.clear();
+    } else {
+      for (const contract of contractRows) {
+        if (contract.call?.instrumentKey) optionChainLiveSides.set(contract.call.instrumentKey, contract.call);
+        if (contract.put?.instrumentKey) optionChainLiveSides.set(contract.put.instrumentKey, contract.put);
+      }
+      subscribeOptionChainFeeds();
     }
-    subscribeOptionChainFeeds();
-    $("optionChainStatus").textContent = expiryCoverageReady
-      ? "LIVE • " + primaryExpiry + " • NEXT EXPIRY VERIFIED"
-      : "LIVE • " + primaryExpiry + " • SINGLE EXPIRY";
+    $("optionChainStatus").textContent = primary.partial
+      ? "LIVE • PARTIAL CHAIN • " + primaryExpiry
+      : available.some(item => item.partial)
+        ? "LIVE • " + primaryExpiry + " • EXPIRY COMPARISON PARTIAL"
+        : expiryCoverageReady
+          ? "LIVE • " + primaryExpiry + " • NEXT EXPIRY VERIFIED"
+          : "LIVE • " + primaryExpiry + " • SINGLE EXPIRY";
     $("optionChainPcr").textContent = Number.isFinite(pcr) ? pcr.toFixed(2) : "--";
     $("optionChainCallOi").textContent = callOi.toLocaleString("en-IN");
     $("optionChainPutOi").textContent = putOi.toLocaleString("en-IN");
