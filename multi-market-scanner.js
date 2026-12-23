@@ -270,12 +270,29 @@
         reason: "INDICATOR_WARMUP_NOT_READY • " + missingIndicators.join(", "), candles: bars };
     }
     const close = closes.at(-1);
-    const bullish = close > e20 && e20 > e50 && rsi >= 52 && macd.hist > 0 && adx >= 15;
-    const bearish = close < e20 && e20 < e50 && rsi <= 48 && macd.hist < 0 && adx >= 15;
+    const biasDiagnostics = {
+      closeAboveEma20: close > e20,
+      closeBelowEma20: close < e20,
+      ema20AboveEma50: e20 > e50,
+      ema20BelowEma50: e20 < e50,
+      rsiBullish: rsi >= 52,
+      rsiBearish: rsi <= 48,
+      macdBullish: macd.hist > 0,
+      macdBearish: macd.hist < 0,
+      adxTrend: adx >= 15,
+      ema20: Number(e20.toFixed(2)),
+      ema50: Number(e50.toFixed(2)),
+      macdHistogram: Number(macd.hist.toFixed(4)),
+      adx: Number(adx.toFixed(1))
+    };
+    const bullish = biasDiagnostics.closeAboveEma20 && biasDiagnostics.ema20AboveEma50 &&
+      biasDiagnostics.rsiBullish && biasDiagnostics.macdBullish && biasDiagnostics.adxTrend;
+    const bearish = biasDiagnostics.closeBelowEma20 && biasDiagnostics.ema20BelowEma50 &&
+      biasDiagnostics.rsiBearish && biasDiagnostics.macdBearish && biasDiagnostics.adxTrend;
     return {
       bias: bullish ? "BULLISH BIAS" : bearish ? "BEARISH BIAS" : "SIDEWAYS / MIXED",
       rsi: Number(rsi.toFixed(1)), close, count: bars.length, lastCandleAt,
-      excludedSessionCandles, candles: bars, reason: null
+      biasDiagnostics, excludedSessionCandles, candles: bars, reason: null
     };
   }
 
@@ -355,6 +372,7 @@
     return {
       index, interval, status: result.bias, rsi: result.rsi, close: result.close,
       candleCount: result.count, lastCandleAt: result.lastCandleAt,
+      biasDiagnostics: result.biasDiagnostics || null,
       excludedSessionCandles: result.excludedSessionCandles || 0,
       candles: result.candles || [], reason: result.reason || null, instrumentKey: payload.instrumentKey,
       receivedAt: payload.receivedAt
@@ -1509,7 +1527,13 @@
           ? " • " + new Date(item.lastCandleAt).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })
           : "") + (item.excludedSessionCandles
             ? " • " + item.excludedSessionCandles + " out-of-session excluded" : "") +
-          (item.reason ? " • " + item.reason : "");
+          (item.reason ? " • " + item.reason : "") +
+          (item.biasDiagnostics ? " • BIAS CHECK " +
+            "EMA20 " + (item.biasDiagnostics.closeAboveEma20 || item.biasDiagnostics.closeBelowEma20 ? "PASS" : "FAIL") +
+            " / STACK " + (item.biasDiagnostics.ema20AboveEma50 || item.biasDiagnostics.ema20BelowEma50 ? "PASS" : "FAIL") +
+            " / RSI " + (item.biasDiagnostics.rsiBullish || item.biasDiagnostics.rsiBearish ? "PASS" : "FAIL") +
+            " / MACD " + (item.biasDiagnostics.macdBullish || item.biasDiagnostics.macdBearish ? "PASS" : "FAIL") +
+            " / ADX " + (item.biasDiagnostics.adxTrend ? "PASS" : "FAIL") : "");
       const values = [
         item.index, item.interval + "m", item.status,
         item.rsi == null ? "--" : item.rsi.toFixed(1),
