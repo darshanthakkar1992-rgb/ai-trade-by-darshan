@@ -32,6 +32,11 @@ test("Dashboard refresh is aligned to the quote cadence and avoids animated full
   assert.doesNotMatch(layout, /scrollIntoView\(\{ behavior: "smooth"/);
 });
 
+test("Market Overview cards render immediately on each validated WebSocket tick batch", () => {
+  assert.match(script, /if \(validTicks\) \{[\s\S]*?window\.dispatchEvent\(new Event\("ai-trade-index-quotes-updated"\)\)/);
+  assert.match(layout, /window\.addEventListener\("ai-trade-index-quotes-updated", \(\) => \{[\s\S]*?renderDashboardCards\(\);/);
+});
+
 test("main Dashboard does not show the Upstox provider/read-only banner", () => {
   assert.doesNotMatch(layout, /UPSTOX DATA\s*•\s*READ-ONLY/i);
   assert.doesNotMatch(layout, /Verified Upstox 5-minute candles/i);

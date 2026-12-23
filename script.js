@@ -2822,6 +2822,9 @@ async function connectUpstoxWebSocket() {
         liveWsIndex = activeIndex;
         liveWsInstrumentKey = activeInstrumentKey;
         if (validTicks) {
+          // Re-render Market Overview immediately on the same validated WebSocket
+          // tick batch that updates the selected chart. This avoids the 3-second UI poll delay.
+          window.dispatchEvent(new Event("ai-trade-index-quotes-updated"));
           $("liveConnectionState").textContent = "WEBSOCKET V3 • MULTI-INDEX ACTIVE";
         } else {
           $("liveConnectionState").textContent = "WEBSOCKET STREAM ACTIVE • WAITING FOR INDEX TICKS";

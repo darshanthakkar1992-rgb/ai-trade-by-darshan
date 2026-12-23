@@ -1182,9 +1182,15 @@
     // Settings are synchronized on open or on a user selection, not every poll.
   }
 
+  window.addEventListener("ai-trade-index-quotes-updated", () => {
+    // Market Overview prices and daily change now render with each validated
+    // WebSocket tick, matching the selected chart's live update cadence.
+    if (!byId("view-dashboard")?.hidden) renderDashboardCards();
+  });
+
   refresh();
-  // The quote feed updates every few seconds; keep the UI polling aligned to
-  // that cadence and avoid needless work while the user is scrolling/clicking.
+  // Retain the low-frequency refresh for signals, wallet and status housekeeping.
+  // Live Overview quotes are event-driven and do not wait for this interval.
   window.setInterval(refresh, 3000);
   window.addEventListener("storage", event => {
     if (event.key === THEME_KEY) applyTheme(event.newValue === "dark" ? "dark" : "light");
