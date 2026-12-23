@@ -850,6 +850,10 @@
     getPositions: () => Object.values(state.positions).map(item => ({ ...item })),
     getHistory: () => state.history.map(item => ({ ...item })),
     getSignalAudit: () => state.signalAudit.map(item => ({ ...item })),
+    getPendingCandidates: () => [...pending.values()].map(item => ({
+      key: item.key, index: item.candidate.index,
+      interval: Number(item.candidate.interval), queuedAt: item.queuedAt, status: item.status
+    })),
     expirePendingCandidates,
     buildPosition, isFreshQuote, updateUnderlyingState,
     getWalletSnapshot, initialWalletBalance: INITIAL_WALLET_BALANCE
