@@ -430,6 +430,13 @@ const alignedScalping = globalThis.MultiIndexScanner.evaluateMultiTimeframeAlign
 ], "NIFTY", "BEARISH", 1, FIXED_NOW);
 assert.equal(alignedScalping.valid, true);
 
+const alignedTenMinute = globalThis.MultiIndexScanner.evaluateMultiTimeframeAlignment([
+  { index: "NIFTY", interval: 15, status: "BEARISH BIAS", lastCandleAt: new Date(FIXED_NOW - 15 * 60000).toISOString() },
+  { index: "NIFTY", interval: 30, status: "BEARISH BIAS", lastCandleAt: new Date(FIXED_NOW - 30 * 60000).toISOString() }
+], "NIFTY", "BEARISH", 10, FIXED_NOW);
+assert.equal(alignedTenMinute.valid, true,
+  "10m setups must use 15m/30m alignment and must not wait for a 60m candle");
+
 const alignedSwing = globalThis.MultiIndexScanner.evaluateMultiTimeframeAlignment([
   { index: "BANKNIFTY", interval: 30, status: "BULLISH BIAS", lastCandleAt: new Date(FIXED_NOW - 30 * 60000).toISOString() },
   { index: "BANKNIFTY", interval: 60, status: "BULLISH BIAS", lastCandleAt: new Date(FIXED_NOW - 60 * 60000).toISOString() }
@@ -836,6 +843,8 @@ test("scanner requests and displays raw BANKEX 5-minute session diagnostics with
   assert.match(scannerSource, /CANDLE Σ/);
   assert.match(scannerSource, /LAST TRADE/);
   assert.match(scannerSource, /const formatDateTime = value =>/);
+  assert.match(scannerSource, /formatRawSessionDiagnostics\(payload\.sessionDiagnostics, payload\)/);
+  assert.match(scannerSource, /TODAY POSITIVE\/ZERO VOL/);
   assert.match(scannerSource, /formatDateTime\(quote\.lastTradeAt\)/,
     "BANKEX quote diagnostics must show date as well as time to expose stale timestamps");
   assert.match(scannerSource, /HIST API TODAY/);
