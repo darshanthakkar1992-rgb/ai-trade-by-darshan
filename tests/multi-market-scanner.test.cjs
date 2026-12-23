@@ -23,6 +23,8 @@ const FIXED_NOW = Date.parse("2026-12-16T10:00:00+05:30");
 
 test("live BUY candidates expire when their option-chain validation is older than two minutes", () => {
   const fresh = {
+    interval: 5,
+    lastCandleAt: new Date(FIXED_NOW - 5 * 60000).toISOString(),
     signalStatus: "BUY CE",
     optionAnalysis: {
       action: "PRELIMINARY_CANDIDATE",
@@ -30,6 +32,8 @@ test("live BUY candidates expire when their option-chain validation is older tha
     }
   };
   const stale = {
+    interval: 5,
+    lastCandleAt: new Date(FIXED_NOW - 5 * 60000).toISOString(),
     signalStatus: "BUY PE",
     optionAnalysis: {
       action: "PRELIMINARY_CANDIDATE",
@@ -845,4 +849,79 @@ test("scanner progress rendering is coalesced while final snapshots remain immed
   assert.match(scannerSource, /const urgent = stage === "LAST SCAN"/);
   assert.match(scannerSource, /render\(lastRenderedResults, lastRenderedAt, lastRenderedStage, true\)/);
   assert.match(scannerSource, /clearTimeout\(renderTimer\)/);
+});
+
+
+test("live candle freshness uses a timeframe-scaled limit rather than a flat ten-minute floor", () => {
+  const scanner = globalThis.MultiIndexScanner;
+  for (const [interval, limitMinutes] of [[1, 2], [2, 4], [3, 6], [5, 10]]) {
+    const within = { interval, lastCandleAt: new Date(FIXED_NOW - limitMinutes * 60000).toISOString() };
+    const outside = { interval, lastCandleAt: new Date(FIXED_NOW - (limitMinutes * 60000 + 1)).toISOString() };
+    assert.equal(scanner.isFreshCandleRow(within, FIXED_NOW), true, interval + "m boundary should remain fresh");
+    assert.equal(scanner.isFreshCandleRow(outside, FIXED_NOW), false, interval + "m stale candle must be rejected");
+  }
+  assert.equal(scanner.analyzeCandles(makeCandles(3), 1, { now: FIXED_NOW }).bias, "STALE DATA",
+    "the indicator path must apply the same short-timeframe freshness window");
+});
+
+test("a recent option validation cannot keep a stale source candle as a BUY candidate", () => {
+  const row = {
+    interval: 1,
+    lastCandleAt: new Date(FIXED_NOW - 3 * 60000).toISOString(),
+    signalStatus: "BUY CE",
+    optionAnalysis: {
+      action: "PRELIMINARY_CANDIDATE",
+      validatedAt: new Date(FIXED_NOW).toISOString()
+    }
+  };
+  assert.equal(globalThis.MultiIndexScanner.isFreshSignalCandidate(row, FIXED_NOW), false);
+});
+
+test("breadth display and readiness counts separate weighted NSE feeds from unweighted BSE monitoring", () => {
+  const scanner = globalThis.MultiIndexScanner;
+  const unweighted = scanner.formatBreadthStatus({
+    valid: true, mode: "UNWEIGHTED_ADVANCE_DECLINE", exchange: "BSE",
+    status: "BEARISH ADVANCE/DECLINE BREADTH"
+  });
+  assert.match(unweighted, /^UNWEIGHTED/);
+  assert.match(unweighted, /BSE OFFICIAL WEIGHTS NOT CONFIGURED/);
+  assert.match(unweighted, /NOT SIGNAL CONFIRMATION/);
+
+  const rows = [
+    ...["NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY"].map(index => ({
+      index, interval: 5, breadthValid: true, breadthMode: "WEIGHTED_CONSTITUENT",
+      breadthSignalGrade: true, breadthStatus: "MIXED / NO BREADTH CONFIRMATION"
+    })),
+    ...["SENSEX", "BANKEX"].map(index => ({
+      index, interval: 5, breadthValid: true, breadthMode: "UNWEIGHTED_ADVANCE_DECLINE",
+      breadthSignalGrade: false, breadthStatus: unweighted
+    }))
+  ];
+  assert.deepEqual(scanner.summarizeBreadthReadiness(rows), {
+    checked: 6, weightedReady: 4, unweightedMonitoring: 2, unavailable: 0
+  });
+  rows[2].breadthValid = false;
+  rows[2].breadthSignalGrade = false;
+  rows[2].breadthStatus = "BREADTH NOT READY • QUOTE_SNAPSHOT_STALE";
+  assert.deepEqual(scanner.summarizeBreadthReadiness(rows), {
+    checked: 6, weightedReady: 3, unweightedMonitoring: 2, unavailable: 1
+  });
+});
+
+test("BANKEX is explicitly signal-locked when diagnostics confirm zero completed current-session futures candles", () => {
+  const scanner = globalThis.MultiIndexScanner;
+  assert.equal(scanner.hasExplicitlyMissingCurrentSessionFutures({
+    candleDiagnostics: { completedTodayCount: 0 }
+  }), true);
+  assert.equal(scanner.hasExplicitlyMissingCurrentSessionFutures({
+    candleDiagnostics: { completedTodayCount: 1 }
+  }), false);
+  assert.equal(scanner.hasExplicitlyMissingCurrentSessionFutures({}), false);
+  assert.match(scannerSource, /BANKEX NO CURRENT-SESSION FUTURES DATA • VWAP NOT AVAILABLE/);
+});
+
+test("live scanner keeps the 429-safe full-scan cycle serialized with a two-minute post-scan pause", () => {
+  assert.match(scannerSource, /const REFRESH_MS = 2 \* 60 \* 1000/);
+  assert.match(scannerSource, /scans serialized with a shorter 2-minute quiet period/);
+  assert.match(scannerSource, /rateLimitCooldownUntil - Date\.now\(\)/);
 });
