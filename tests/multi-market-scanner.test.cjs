@@ -855,8 +855,8 @@ test("scanner uses the same official index-option-chain endpoint for NIFTY and a
 
 
 test("scanner fetches NIFTY and all other index futures through the same official resolver", () => {
-  const start = scannerSource.indexOf("async function fetchFutureConfirmation(index, expectedSpot, spotBias)");
-  const end = scannerSource.indexOf("async function fetchBreadth(index)", start);
+  const start = scannerSource.indexOf("async function fetchFutureConfirmation(index, expectedSpot)");
+  const end = scannerSource.indexOf("function futureStatusForSide", start);
   assert.ok(start >= 0 && end > start);
   const body = scannerSource.slice(start, end);
   assert.ok(body.includes('"/api/index-futures-candles?"'));
