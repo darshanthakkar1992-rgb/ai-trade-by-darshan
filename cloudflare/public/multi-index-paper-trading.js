@@ -16,6 +16,8 @@
       : { method: "GET", cache: "no-store", credentials: "same-origin" };
   }
   const MAX_PENDING_AGE_MS = 45000;
+  // Keep all six index signals visible, but reserve only one global paper slot.
+  const MAX_OPEN_POSITIONS = 1;
   const PREMIUM_STOP_PCT = 20;
   const TARGET_R = 1.5;
   const INITIAL_WALLET_BALANCE = 100000;
@@ -524,7 +526,7 @@
   }
 
   function importLegacy(position) {
-    if (!position || state.positions.NIFTY ||
+    if (!position || Object.keys(state.positions).length >= MAX_OPEN_POSITIONS ||
         !["CE", "PE"].includes(String(position.optionType || "").toUpperCase()) ||
         !position.instrumentKey) return false;
     const entryPremium = finite(position.entryPremium ?? position.entry);
@@ -674,6 +676,13 @@
 
       for (const [index, queuedCandidate] of [...pending.entries()]) {
         if (!liveIndexes.has(index)) continue;
+        if (Object.keys(state.positions).length >= MAX_OPEN_POSITIONS) {
+          pending.delete(index);
+          state.lastEntryByIndex[index] = queuedCandidate.key;
+          recordSignalAudit("PAPER ENTRY SKIPPED • ONE POSITION LIMIT", queuedCandidate.candidate,
+            "Another paper position is already open; signal remains visible without opening a second position", now);
+          continue;
+        }
         const contract = queuedCandidate.candidate.optionAnalysis?.contract;
         const quote = quoteMap[contract?.instrumentKey];
         if (!quote) continue;
@@ -798,6 +807,13 @@
       // contract quote is pending. A slower row must not replace an earlier
       // short-timeframe candidate during the same progressive scan.
       if (existing && Number(existing.candidate.interval) <= Number(row.interval)) continue;
+      if (Object.keys(state.positions).length >= MAX_OPEN_POSITIONS ||
+          (!existing && pending.size >= MAX_OPEN_POSITIONS)) {
+        state.lastEntryByIndex[row.index] = key;
+        recordSignalAudit("PAPER ENTRY SKIPPED • ONE POSITION LIMIT", row,
+          "One paper position is already open or waiting for its executable quote; this signal remains visible", now);
+        continue;
+      }
       const candidate = {
         ...row,
         fiveMinuteCandleAt:

@@ -21,6 +21,14 @@ test("legacy NIFTY paper entry creation is explicitly disabled", () => {
   assert.match(script, /No paper position, wallet debit or broker order is created\./);
 });
 
+test("live paper monitor enforces one global open or pending position without hiding six-index signals", () => {
+  const source = fs.readFileSync("multi-index-paper-trading.js", "utf8");
+  assert.match(source, /const MAX_OPEN_POSITIONS = 1/);
+  assert.match(source, /Object\.keys\(state\.positions\)\.length >= MAX_OPEN_POSITIONS/);
+  assert.match(source, /pending\.size >= MAX_OPEN_POSITIONS/);
+  assert.match(source, /PAPER ENTRY SKIPPED • ONE POSITION LIMIT/);
+});
+
 test("live mode enables read-only paper entries only after the signal engine validates a setup", () => {
   assert.ok(script.includes('MultiIndexPaperTrading?.start?.({ allowNewEntries: true })'));
   assert.ok(!css.includes('#multiIndexPaperPanel,\n#paperJournalPanel{display:none!important}'));
@@ -40,14 +48,14 @@ test("non-rate-limited futures errors fall through to alternate contracts for ev
 test("HTML, service worker and versioned signal assets stay synchronized", () => {
   assert.match(html, /multi-index-option-engine\.js\?v=20261222-13/);
   assert.match(html, /multi-market-scanner\.js\?v=20261223-02/);
-  assert.match(html, /multi-index-paper-trading\.js\?v=20261223-01/);
+  assert.match(html, /multi-index-paper-trading\.js\?v=20261223-02/);
   assert.match(html, /script\.js\?v=20261223-01/);
   assert.match(html, /styles\.css\?v=20261223-01/);
-  assert.match(sw, /ai-trade-darshan-v190/);
+  assert.match(sw, /ai-trade-darshan-v191/);
   for (const asset of [
     "./multi-index-option-engine.js?v=20261222-13",
     "./multi-market-scanner.js?v=20261223-02",
-    "./multi-index-paper-trading.js?v=20261223-01",
+    "./multi-index-paper-trading.js?v=20261223-02",
     "./script.js?v=20261223-01",
     "./styles.css?v=20261223-01"
   ]) assert.ok(sw.includes(asset), "service worker is missing " + asset);
