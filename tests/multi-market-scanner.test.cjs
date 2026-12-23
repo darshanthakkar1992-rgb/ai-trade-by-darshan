@@ -706,6 +706,15 @@ const gatedSummary = globalThis.MultiIndexScanner.countGatedSetups([
 ]);
 assert.equal(gatedSummary, 3, "Summary counts gated CE/PE setups across supported timeframes");
 
+test("technical bias diagnostics expose each independent EMA, RSI, MACD and ADX gate", () => {
+  const source = require("node:fs").readFileSync(require.resolve("../multi-market-scanner.js"), "utf8");
+  for (const field of [
+    "closeAboveEma20", "ema20AboveEma50", "rsiBullish",
+    "macdBullish", "adxTrend", "biasDiagnostics"
+  ]) assert.ok(source.includes(field), "missing technical diagnostic: " + field);
+  assert.match(source, /BIAS CHECK/);
+});
+
 console.log("Multi-index scanner freshness and futures VWAP quality tests passed.");
 
 function sessionBarsForScanner(day, count, base, step = 0) {
