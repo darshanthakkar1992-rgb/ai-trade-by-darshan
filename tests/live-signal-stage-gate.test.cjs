@@ -28,11 +28,15 @@ test("paper wallet and paper journal panels stay hidden during live validation",
 
 test("HTML, service worker and versioned signal assets stay synchronized", () => {
   assert.match(html, /multi-index-option-engine\.js\?v=20261222-13/);
+  assert.match(html, /multi-market-scanner\.js\?v=20261223-01/);
+  assert.match(html, /multi-index-paper-trading\.js\?v=20261223-01/);
   assert.match(html, /script\.js\?v=20261222-15/);
   assert.match(html, /styles\.css\?v=20261222-14/);
-  assert.match(sw, /ai-trade-darshan-v187/);
+  assert.match(sw, /ai-trade-darshan-v188/);
   for (const asset of [
     "./multi-index-option-engine.js?v=20261222-13",
+    "./multi-market-scanner.js?v=20261223-01",
+    "./multi-index-paper-trading.js?v=20261223-01",
     "./script.js?v=20261222-15",
     "./styles.css?v=20261222-14"
   ]) assert.ok(sw.includes(asset), "service worker is missing " + asset);
