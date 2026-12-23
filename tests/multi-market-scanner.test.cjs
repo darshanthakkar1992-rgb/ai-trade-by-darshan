@@ -57,6 +57,38 @@ test("live scan summary clearly describes 60-row technical readiness, not scan p
   assert.match(scannerSource, /\/60 timeframes with valid technical bias/);
 });
 
+test("futures VWAP direction is resolved against each candidate timeframe, not the 5-minute spot bias", () => {
+  const scanner = globalThis.MultiIndexScanner;
+  const ready = {
+    status: "FUTURES VWAP READY",
+    futureClose: 99,
+    vwap: 100,
+    receivedAt: new Date(FIXED_NOW).toISOString()
+  };
+  assert.equal(scanner.futureStatusForSide(ready, "BEARISH"), "BEARISH VWAP CONFIRM");
+  assert.equal(scanner.futureStatusForSide(ready, "BULLISH"), "FUTURES DIRECTION CONFLICT");
+  assert.equal(scanner.futureStatusForSide({ ...ready, futureClose: 101 }, "BULLISH"), "BULLISH VWAP CONFIRM");
+  assert.equal(scanner.futureStatusForSide(ready, null), "FUTURES VWAP READY");
+  assert.equal(scanner.futureStatusForSide({
+    ...ready, status: "FUTURES VOLUME BELOW AVERAGE"
+  }, "BEARISH"), "FUTURES VOLUME BELOW AVERAGE");
+  assert.equal(scanner.futureStatusForSide({
+    ...ready, vwap: null
+  }, "BEARISH"), "FUTURES VWAP DATA NOT READY");
+});
+
+test("futures feed fetch retains VWAP and future close without borrowing the 5-minute spot direction", () => {
+  const start = scannerSource.indexOf("async function fetchFutureConfirmation(index, expectedSpot)");
+  const end = scannerSource.indexOf("function futureStatusForSide", start);
+  assert.ok(start >= 0 && end > start);
+  const body = scannerSource.slice(start, end);
+  assert.doesNotMatch(body, /spotBias/);
+  assert.match(body, /status: "FUTURES VWAP READY"/);
+  assert.match(body, /vwap: quality\.vwap/);
+  assert.match(body, /futureClose: quality\.futureClose/);
+  assert.match(scannerSource, /futureStatusForSide\(futuresData, side\)/);
+});
+
 test("live BUY candidates expire when their option-chain validation is older than two minutes", () => {
   const fresh = {
     interval: 5,
