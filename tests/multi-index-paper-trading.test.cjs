@@ -94,6 +94,41 @@ test("fresh quote validation rejects stale and future snapshots", () => {
   }), now), false);
 });
 
+test("expired quote wait does not permanently consume a still-valid candle candidate", async () => {
+  const originalStatus = globalThis.AITradeGetExchangeMarketStatus;
+  paperTrading.start({ allowNewEntries: true });
+  globalThis.AITradeGetExchangeMarketStatus = exchange => ({
+    exchange, open: false, marketStatus: "NORMAL_CLOSE", receivedAt: Date.now()
+  });
+  try {
+    const signal = candidate("NIFTY", "CE", 5);
+    paperTrading.onScanProgress([signal], {
+      stage: "EARLY TIMEFRAME SIGNAL AVAILABLE", receivedAt: now,
+      complete: false, historical: false
+    });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(paperTrading.getPendingCandidates().length, 1);
+
+    assert.equal(paperTrading.expirePendingCandidates(Date.now() + 45001), 1);
+    assert.equal(paperTrading.getPendingCandidates().length, 0);
+    assert.ok(paperTrading.getSignalAudit().some(item =>
+      item.event === "ENTRY EXPIRED • QUOTE NOT RECEIVED"
+    ));
+
+    // A temporary quote failure is not the same as a completed/consumed entry.
+    paperTrading.onScanProgress([signal], {
+      stage: "EARLY TIMEFRAME SIGNAL AVAILABLE", receivedAt: now + 50000,
+      complete: false, historical: false
+    });
+    assert.equal(paperTrading.getPendingCandidates().length, 1,
+      "the same candle may be retried while its quote/risk validity still passes");
+  } finally {
+    paperTrading.stop();
+    if (originalStatus === undefined) delete globalThis.AITradeGetExchangeMarketStatus;
+    else globalThis.AITradeGetExchangeMarketStatus = originalStatus;
+  }
+});
+
 test("six indices can each create their own independent CE or PE paper position", () => {
   for (const [index, type] of [
     ["NIFTY", "CE"], ["BANKNIFTY", "PE"], ["FINNIFTY", "CE"],
