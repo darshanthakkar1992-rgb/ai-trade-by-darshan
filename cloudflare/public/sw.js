@@ -8,7 +8,7 @@ const FILES_TO_CACHE = [
   "./index.html",
   "./manifest.json",
   "./market-calendar.js?v=20261216-19",
-  "./script.js?v=20261223-01",
+  "./script.js?v=20261223-02",
   "./dashboard-market-levels.js?v=20261219-01",
   "./dashboard-layout.js?v=20261222-07",
   "./market-math.js?v=20261218-06",
