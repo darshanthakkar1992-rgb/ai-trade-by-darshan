@@ -1034,6 +1034,10 @@
       if (!isFreshCandleRow(row, now)) {
         return { valid: false, reason: timeframe + "M_CANDLE_STALE_OR_UNVERIFIED" };
       }
+      // For 1m–10m setups, fresh SIDEWAYS/MIXED 15m/30m context is
+      // neutral rather than a veto. An explicitly opposing higher timeframe
+      // still blocks the candidate; all other signal-quality gates stay intact.
+      if (row.status === "SIDEWAYS / MIXED" && Number(interval) <= 10) continue;
       if (row.status !== expected) {
         return { valid: false, reason: timeframe + "M_DIRECTION_NOT_ALIGNED" };
       }
