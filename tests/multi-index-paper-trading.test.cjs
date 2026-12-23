@@ -2,7 +2,8 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { buildPosition, isFreshQuote, updateUnderlyingState } = require("../multi-index-paper-trading.js");
+const paperTrading = require("../multi-index-paper-trading.js");
+const { buildPosition, isFreshQuote, updateUnderlyingState } = paperTrading;
 const { ema, rsi, macd } = require("../market-math.js");
 
 const now = Date.parse("2026-12-18T13:15:00+05:30");
@@ -38,6 +39,50 @@ function quote(index, type = "CE", overrides = {}) {
     ...overrides
   };
 }
+
+test("progressive validated signals and blocked setup reasons are retained in local audit while entries are locked", () => {
+  paperTrading.start({ allowNewEntries: false });
+  try {
+    const signal = candidate("NIFTY", "CE", 5);
+    signal.optionAnalysis.validatedAt = new Date(now).toISOString();
+    signal.optionAnalysis.reason = "COMPLETED-CANDLE RETEST CONFIRMED";
+    paperTrading.onScanProgress([signal], {
+      stage: "EARLY TIMEFRAME SIGNAL AVAILABLE", receivedAt: now,
+      complete: false, historical: false
+    });
+    const first = paperTrading.getSignalAudit();
+    const candidateEvent = first.find(item => item.event === "VALIDATED • SIGNAL ONLY (ENTRY LOCKED)");
+    assert.ok(candidateEvent, "the valid BUY CE must be recorded even while paper entries are locked");
+    assert.equal(candidateEvent.index, "NIFTY");
+    assert.equal(candidateEvent.optionType, "CE");
+    assert.equal(candidateEvent.interval, 5);
+
+    paperTrading.onScanProgress([signal], {
+      stage: "BACKGROUND CANDLE FEEDS", receivedAt: now + 1000,
+      complete: false, historical: false
+    });
+    assert.equal(paperTrading.getSignalAudit().filter(
+      item => item.event === "VALIDATED • SIGNAL ONLY (ENTRY LOCKED)"
+    ).length, 1, "repeated progress callbacks must not duplicate the same candle signal");
+
+    const blocked = {
+      ...candidate("NIFTY", "PE", 5),
+      status: "BEARISH BIAS",
+      signalStatus: "WAIT • OFFICIAL_CONSTITUENT_BREADTH_MISSING_STALE_OR_CONFLICTING",
+      optionAnalysis: { action: "WAIT", reason: "OFFICIAL_CONSTITUENT_BREADTH_MISSING_STALE_OR_CONFLICTING" }
+    };
+    paperTrading.onScanProgress([blocked], {
+      stage: "LAST SCAN", receivedAt: now + 2000,
+      complete: true, historical: false
+    });
+    assert.ok(paperTrading.getSignalAudit().some(item =>
+      item.event === "WAIT • SETUP BLOCKED" &&
+      item.reason.includes("OFFICIAL_CONSTITUENT_BREADTH_MISSING")
+    ));
+  } finally {
+    paperTrading.stop();
+  }
+});
 
 test("fresh quote validation rejects stale and future snapshots", () => {
   assert.equal(isFreshQuote(quote("NIFTY"), now), true);
