@@ -1348,6 +1348,4 @@ body.ui-light #dashboardOptionChainModal #optionChainPanel{background:transparen
 @media(max-width:620px){#dashboardOptionChainModal .option-chain-view-buttons{grid-template-columns:repeat(3,minmax(0,1fr))}}
 
 
-/* Paper trading is deferred until live data and signal validation are complete. */
-#multiIndexPaperPanel,
-#paperJournalPanel{display:none!important}
+/* Live paper positions are visible when the user switches to LIVE mode. */
