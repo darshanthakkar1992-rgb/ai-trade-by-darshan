@@ -200,6 +200,29 @@ const missing120mAfterClose = globalThis.MultiIndexScanner.analyzeCandles(
 assert.equal(missing120mAfterClose.bias, "STALE DATA",
   "once the first 120m candle should have completed, an absent fresh candle is stale");
 
+const oneMinuteNow = Date.parse("2026-12-23T11:02:25+05:30");
+const oneMinuteLastStart = Date.parse("2026-12-23T11:00:00+05:30");
+const oneMinuteBars = Array.from({ length: 80 }, (_, index) => {
+  const timestamp = oneMinuteLastStart - (79 - index) * 60000;
+  const close = 100 + index * 0.02;
+  return [
+    new Date(timestamp).toISOString(),
+    close - 0.01, close + 0.05, close - 0.05, close, 1000, 0
+  ];
+});
+const oneMinuteFresh = globalThis.MultiIndexScanner.analyzeCandles(
+  oneMinuteBars, 1, { now: oneMinuteNow }
+);
+assert.equal(oneMinuteFresh.bias, "BULLISH BIAS",
+  "a completed 11:00 one-minute candle is only 85 seconds old at 11:02:25");
+assert.equal(globalThis.MultiIndexScanner.isFreshCandleRow({
+  interval: 1, lastCandleAt: new Date(oneMinuteLastStart).toISOString()
+}, oneMinuteNow), true);
+assert.equal(globalThis.MultiIndexScanner.isFreshCandleRow({
+  interval: 1, lastCandleAt: new Date(oneMinuteLastStart).toISOString()
+}, Date.parse("2026-12-23T11:03:01+05:30")), false,
+  "the same candle becomes stale more than two minutes after its close");
+
 const fresh = globalThis.MultiIndexScanner.analyzeCandles(makeCandles(5), 5, { now: FIXED_NOW });
 assert.equal(fresh.bias, "BULLISH BIAS");
 assert.equal(fresh.count, 80);
