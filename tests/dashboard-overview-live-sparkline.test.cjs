@@ -21,3 +21,19 @@ test("live Market Overview sparklines include the latest validated quote", () =>
     /return \{ index, price, priceLabel, change, trend, candles: sparklineCandles,/
   );
 });
+
+test("each index renders its own fresh 5-minute candles without a global six-index gate", () => {
+  const start = source.indexOf("function getIndexData(");
+  const end = source.indexOf("\\n  function renderDashboardCards()", start);
+  assert.ok(start >= 0 && end > start, "per-index Overview card builder must exist");
+  const body = source.slice(start, end);
+  assert.match(body, /const hasPrimaryOverviewRow = Boolean\\(fiveMinute && fiveMinute\\.overviewBatchReady === true\\)/);
+  assert.match(body, /const freshFiveMinuteCandles = scannerMode === "live" && hasPrimaryOverviewRow/);
+  assert.match(body, /const candles = hasPrimaryOverviewRow && \\(freshFiveMinuteCandles \\|\\| scannerMode === "historical"\\)\\s*\\? verifiedCandles : \\[\\]/);
+  assert.doesNotMatch(body, /primaryBatchReady/, "another index must not gate this index's candles");
+  const cardsStart = source.indexOf("function renderDashboardCards()");
+  const cardsEnd = source.indexOf("\\n  function renderPreviousDayLevels()", cardsStart);
+  const cardsBody = source.slice(cardsStart, cardsEnd);
+  assert.match(cardsBody, /INDEXES\\.map\\(index => getIndexData\\(index, rows, scannerMode, now\\)\\)/);
+  assert.doesNotMatch(cardsBody, /hasCompletePrimaryOverview\\(rows\\)/);
+});
