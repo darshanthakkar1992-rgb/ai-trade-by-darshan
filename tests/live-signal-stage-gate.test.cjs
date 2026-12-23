@@ -12,6 +12,7 @@ const publicScript = fs.readFileSync("cloudflare/public/script.js", "utf8");
 const publicHtml = fs.readFileSync("cloudflare/public/index.html", "utf8");
 const publicCss = fs.readFileSync("cloudflare/public/styles.css", "utf8");
 const publicSw = fs.readFileSync("cloudflare/public/sw.js", "utf8");
+const worker = fs.readFileSync("cloudflare/worker.js", "utf8");
 
 test("legacy NIFTY paper entry creation is explicitly disabled", () => {
   assert.match(script, /const LEGACY_NIFTY_PAPER_ENTRIES_ENABLED = false;/);
@@ -20,25 +21,35 @@ test("legacy NIFTY paper entry creation is explicitly disabled", () => {
   assert.match(script, /No paper position, wallet debit or broker order is created\./);
 });
 
-test("paper wallet and paper journal panels stay hidden during live validation", () => {
-  assert.match(css, /#multiIndexPaperPanel,[\s\S]*?#paperJournalPanel\{display:none!important\}/);
-  assert.match(html, /OPTION SIGNAL VALIDATION[^<]*DISPLAY ONLY/);
-  assert.doesNotMatch(html, /Option BUY signals are experimental and paper-only/);
+test("live mode enables read-only paper entries only after the signal engine validates a setup", () => {
+  assert.ok(script.includes('MultiIndexPaperTrading?.start?.({ allowNewEntries: true })'));
+  assert.ok(!css.includes('#multiIndexPaperPanel,\n#paperJournalPanel{display:none!important}'));
+  assert.ok(html.includes('OPTION SIGNAL VALIDATION • CURRENT + NEXT EXPIRY • PAPER-TRADE GATE'));
+  assert.ok(html.includes('Paper trades only; no broker orders are sent.'));
+  assert.ok(script.includes('fully validated BUY CE / BUY PE signal and a fresh executable option quote'));
+});
+
+test("non-rate-limited futures errors fall through to alternate contracts for every index", () => {
+  assert.match(worker, /const rateLimited = historicalResponse\.status === 429 \|\| intradayResponse\.status === 429/);
+  assert.match(worker, /if \(rateLimited\) \{[\s\S]*?error: "INDEX_FUTURES_UPSTREAM_FAILED"[\s\S]*?\}, 429/);
+  assert.ok(worker.includes("Try the next listed future for every index"));
+  assert.match(worker, /Try the next listed future for every index[\s\S]*?continue;/);
+  assert.ok(!worker.includes('if (indexId !== "BANKEX") {\n              return json({\n                ok: false, provider: "UPSTOX", index: indexId,\n                error: "INDEX_FUTURES_UPSTREAM_FAILED"'));
 });
 
 test("HTML, service worker and versioned signal assets stay synchronized", () => {
   assert.match(html, /multi-index-option-engine\.js\?v=20261222-13/);
   assert.match(html, /multi-market-scanner\.js\?v=20261223-02/);
   assert.match(html, /multi-index-paper-trading\.js\?v=20261223-01/);
-  assert.match(html, /script\.js\?v=20261222-15/);
-  assert.match(html, /styles\.css\?v=20261222-14/);
-  assert.match(sw, /ai-trade-darshan-v189/);
+  assert.match(html, /script\.js\?v=20261223-01/);
+  assert.match(html, /styles\.css\?v=20261223-01/);
+  assert.match(sw, /ai-trade-darshan-v190/);
   for (const asset of [
     "./multi-index-option-engine.js?v=20261222-13",
     "./multi-market-scanner.js?v=20261223-02",
     "./multi-index-paper-trading.js?v=20261223-01",
-    "./script.js?v=20261222-15",
-    "./styles.css?v=20261222-14"
+    "./script.js?v=20261223-01",
+    "./styles.css?v=20261223-01"
   ]) assert.ok(sw.includes(asset), "service worker is missing " + asset);
 });
 

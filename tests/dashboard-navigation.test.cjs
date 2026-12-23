@@ -225,7 +225,7 @@ test("Option Chain underlying spot is marked live only from a validated WebSocke
 });
 
 
-test("Live Signals displays fresh scanner candidates independently of paper-position creation", () => {
+test("Live Signals displays fresh scanner candidates while the paper monitor is enabled", () => {
   assert.match(layout, /isFreshSignalCandidate\?\.\(row, now\)/);
   assert.match(layout, /const candidateRows = scannerRows/);
   assert.match(layout, /\["CHAIN LTP", formatPremium\(contract\.ltp\)\]/);
@@ -235,6 +235,6 @@ test("Live Signals displays fresh scanner candidates independently of paper-posi
   const liveStart = script.indexOf("function switchToLive()");
   const liveEnd = script.indexOf("/* TIMEFRAME */", liveStart);
   const liveBody = script.slice(liveStart, liveEnd);
-  assert.match(liveBody, /MultiIndexPaperTrading\?\.start\?\.\(\{ allowNewEntries: false \}\)/);
+  assert.match(liveBody, /MultiIndexPaperTrading\?\.start\?\.\(\{ allowNewEntries: true \}\)/);
   assert.doesNotMatch(liveBody, /MultiIndexPaperTrading\?\.start\?\.\(\)/);
 });

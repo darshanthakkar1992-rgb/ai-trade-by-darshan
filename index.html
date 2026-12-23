@@ -19,7 +19,7 @@
 <title>AI TRADE BY DARSHAN</title>
 
 <link rel="manifest" href="./manifest.json">
-<link rel="stylesheet" href="./styles.css?v=20261222-14">
+<link rel="stylesheet" href="./styles.css?v=20261223-01">
 
 <style>
 .signal-card[hidden],
@@ -498,7 +498,7 @@
   </div>
   <p class="option-chain-footnote">Full strike ladder for the selected expiry. LTP, close price, bid/ask, quantities, OI, volume and Greeks are from the Upstox option-chain snapshot. CHG = LTP − previous close. CHG OI = current OI − previous OI. ATM strike is highlighted. No prices are estimated or filled with synthetic data.</p>
   <div id="optionBuyerPanel" style="margin-top:12px;padding:12px;background:#081b30;border:1px solid #34516e;border-radius:10px">
-    <div style="font-size:12px;color:#9eb6ce;font-weight:900;letter-spacing:.5px">OPTION SIGNAL VALIDATION • CURRENT + NEXT EXPIRY • DISPLAY ONLY</div>
+    <div style="font-size:12px;color:#9eb6ce;font-weight:900;letter-spacing:.5px">OPTION SIGNAL VALIDATION • CURRENT + NEXT EXPIRY • PAPER-TRADE GATE</div>
     <strong id="optionBuyerStatus" style="display:block;margin-top:7px;color:#ffb52e">WAIT • OPTION CONTRACT VALIDATION PENDING</strong>
     <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px">
       <div><small style="color:#9eb6ce">SELECTED CONTRACT</small><strong id="optionBuyerContract" style="display:block;color:#fff">--</strong></div>
@@ -508,7 +508,7 @@
       <div><small style="color:#9eb6ce">SPREAD</small><strong id="optionBuyerSpread" style="display:block;color:#fff">--</strong></div>
       <div><small style="color:#9eb6ce">VOLUME / OI</small><strong id="optionBuyerLiquidity" style="display:block;color:#fff">--</strong></div>
     </div>
-    <p id="optionBuyerReason" style="margin:9px 0 0;color:#ffd58a;font-size:11px">A CE/PE contract appears only after strike, premium, bid/ask, spread, volume and OI checks. Signal display only. Paper-entry and broker-order execution are disabled.</p>
+    <p id="optionBuyerReason" style="margin:9px 0 0;color:#ffd58a;font-size:11px">A paper position opens only after a validated BUY CE / BUY PE signal, fresh executable option quote, verified lot size, acceptable spread and risk checks. Paper trades only; no broker orders are sent.</p>
   </div>
   <div class="option-chain-heavyweight" style="margin-top:12px;padding:10px;background:#10243b;border-radius:8px"><small style="color:#9eb6ce">NIFTY TOP-10 HEAVYWEIGHT CONFIRMATION</small><strong id="heavyweightStatus" style="display:block;color:#fff">WAITING</strong><small id="heavyweightBreadth" style="color:#9eb6ce">--</small></div>
 </section>
@@ -699,7 +699,7 @@
 <script defer src="./multi-index-paper-trading.js?v=20261223-01"></script>
 <script defer src="./multi-market-scanner.js?v=20261223-02"></script>
 <script defer src="./market-calendar.js?v=20261216-19"></script>
-<script defer src="./script.js?v=20261222-15"></script>
+<script defer src="./script.js?v=20261223-01"></script>
 <script defer src="./dashboard-layout.js?v=20261222-07"></script>
 
 <script>
