@@ -232,7 +232,11 @@
     };
     const latestBarTime = Date.parse(bars[bars.length - 1].timestamp);
     const lastCandleAt = new Date(latestBarTime).toISOString();
-    const ageMs = now - latestBarTime;
+    // Upstox timestamps identify the candle's start. Freshness must be measured
+    // from its close, otherwise a completed 1m candle loses a full minute of
+    // its permitted freshness window and is incorrectly marked STALE.
+    const latestBarCloseTime = latestBarTime + intervalMinutes * 60000;
+    const ageMs = now - latestBarCloseTime;
     const maxAgeDays = Number.isFinite(options.maxAgeDays)
       ? options.maxAgeDays : Number(interval) <= 5 ? 7 : Number(interval) <= 15 ? 14 : 89;
     if (!Number.isFinite(latestBarTime) || ageMs < -30000) {
@@ -989,7 +993,9 @@
     const interval = Number(row?.interval);
     const candleAt = Date.parse(row?.lastCandleAt || "");
     if (!Number.isFinite(interval) || interval <= 0 || !Number.isFinite(candleAt)) return false;
-    const ageMs = now - candleAt;
+    // Candle timestamps are start times; use the completed candle's close time
+    // so the freshness gate matches the live feed's completed-bar semantics.
+    const ageMs = now - (candleAt + interval * 60000);
     return ageMs >= -30000 && ageMs <= Math.max(2, interval * 2) * 60000;
   }
 
