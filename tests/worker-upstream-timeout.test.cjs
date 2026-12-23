@@ -133,3 +133,20 @@ test("official six-index daily-close OHLC requests use the bounded Upstox fetch 
   assert.ok(route.includes("fetchUpstream(ohlcUrl.toString()"));
   assert.ok(route.includes("await fetchUpstream(\"https://api.upstox.com/v2/market/status/\" + exchange"));
 });
+
+
+test("concurrent startup routes share one in-flight exchange instrument-master download per exchange", () => {
+  assert.match(worker, /const exchangeMasterInFlight = new Map\(\)/);
+  assert.match(worker, /const pending = exchangeMasterInFlight\.get\(exchange\)/);
+  assert.match(worker, /exchangeMasterInFlight\.set\(exchange, loadPromise\)/);
+  assert.match(worker, /exchangeMasterInFlight\.delete\(exchange\)/);
+});
+
+test("six-index overview returns the Upstox V3 previous close with each LTP quote", () => {
+  const start = worker.indexOf('if (url.pathname === "/api/index-overview")');
+  const end = worker.indexOf('if (url.pathname !== "/api/ltp")', start);
+  assert.ok(start >= 0 && end > start);
+  const route = worker.slice(start, end);
+  assert.match(route, /const previousClose = Number\(quote\?\.cp\)/);
+  assert.match(route, /previousClose: Number\.isFinite\(previousClose\) && previousClose > 0 \? previousClose : null/);
+});
