@@ -40,12 +40,29 @@
     }
     const callOi = rows.reduce((sum, row) => sum + Math.max(0, Number(row.call?.oi) || 0), 0);
     const putOi = rows.reduce((sum, row) => sum + Math.max(0, Number(row.put?.oi) || 0), 0);
-    const oiRows = rows.filter(row => {
-      const values = [row.call?.oi, row.call?.previousOi, row.put?.oi, row.put?.previousOi].map(Number);
-      return values.every(value => Number.isFinite(value) && value > 0);
-    });
-    if (oiRows.length < Math.max(3, Math.ceil(rows.length * 0.5))) {
-      return { valid: false, reason: "CHANGE_IN_OI_DATA_NOT_READY" };
+    const hasPositiveOi = value => Number.isFinite(Number(value)) && Number(value) > 0;
+    const currentOiRows = rows.filter(row =>
+      hasPositiveOi(row.call?.oi) && hasPositiveOi(row.put?.oi)
+    );
+    const previousOiRows = rows.filter(row =>
+      hasPositiveOi(row.call?.previousOi) && hasPositiveOi(row.put?.previousOi)
+    );
+    const oiRows = rows.filter(row =>
+      hasPositiveOi(row.call?.oi) && hasPositiveOi(row.call?.previousOi) &&
+      hasPositiveOi(row.put?.oi) && hasPositiveOi(row.put?.previousOi)
+    );
+    const requiredOiRows = Math.max(3, Math.ceil(rows.length * 0.5));
+    if (oiRows.length < requiredOiRows) {
+      return {
+        valid: false,
+        reason: "CHANGE_IN_OI_DATA_NOT_READY",
+        expiry,
+        rowCount: rows.length,
+        oiRows: oiRows.length,
+        requiredOiRows,
+        currentOiRows: currentOiRows.length,
+        previousOiRows: previousOiRows.length
+      };
     }
     const callOiChange = oiRows.reduce((sum, row) =>
       sum + (Number(row.call.oi) - Number(row.call.previousOi)), 0);
@@ -125,11 +142,18 @@
     }
     const summaries = chainSummaries.filter(item => item.valid);
     if (!summaries.length) {
-      const reasons = [...new Set(chainSummaries.map(item => item.reason).filter(Boolean))];
+      const reasons = chainSummaries.filter(item => item.reason).map(item => {
+        if (item.reason !== "CHANGE_IN_OI_DATA_NOT_READY") return item.reason;
+        const expiryLabel = item.expiry || "EXPIRY";
+        return item.reason + " " + expiryLabel +
+          " • OI " + item.oiRows + "/" + item.requiredOiRows +
+          " • CURRENT " + item.currentOiRows + "/" + item.rowCount +
+          " • PREVIOUS " + item.previousOiRows + "/" + item.rowCount;
+      });
       return {
         action: "WAIT",
         reason: "VALID_OPTION_CHAIN_NOT_READY" +
-          (reasons.length ? " • " + reasons.join(",") : "")
+          (reasons.length ? " • " + reasons.join(" / ") : "")
       };
     }
     if (new Set(summaries.map(item => item.expiry)).size < 2) {
