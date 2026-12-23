@@ -94,6 +94,12 @@ test("chart header and Market Overview both consume the shared display snapshot"
   assert.match(cards, /displaySnapshot\?\.previousClose/);
   assert.match(cards, /hasChangeReference/);
   assert.doesNotMatch(cards, /freshIndexQuote|freshIndexPreviousClose/);
+
+  const countdownStart = script.indexOf("function updateCandleCountdown()");
+  const countdownEnd = script.indexOf("\n/* CHART FULL SCREEN */", countdownStart);
+  const countdown = script.slice(countdownStart, countdownEnd);
+  assert.match(countdown, /renderIndexPriceHeader\(\)/,
+    "the chart must re-check quote freshness even when no new WebSocket tick arrives");
 });
 
 test("six-index REST quote refresh immediately updates the selected chart header from the same snapshot", () => {
