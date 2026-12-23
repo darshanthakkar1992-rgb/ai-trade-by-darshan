@@ -539,8 +539,14 @@
       const y = 30 - ((value - min) / range) * 26;
       return x.toFixed(1) + "," + y.toFixed(1);
     }).join(" ");
-    return '<svg class="dashboard-spark ' + tone + '" viewBox="0 0 100 34" role="img" aria-label="Recent price movement"><polyline points="' +
-      points + '" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    const direction = values[values.length - 1] > values[0] ? "positive" :
+      values[values.length - 1] < values[0] ? "negative" : "neutral";
+    const area = "2,33 " + points + " 98,33";
+    const label = direction === "positive" ? "Bullish recent price movement" :
+      direction === "negative" ? "Bearish recent price movement" : "Flat recent price movement";
+    return '<svg class="dashboard-spark ' + direction + '" viewBox="0 0 100 34" role="img" aria-label="' + label + '">' +
+      '<polygon points="' + area + '" fill="currentColor" opacity=".10"/>' +
+      '<polyline points="' + points + '" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   }
 
   function getScannerRows() {
