@@ -1566,7 +1566,6 @@ export default {
         const authHeaders = { "Accept": "application/json", "Authorization": "Bearer " + env.UPSTOX_ACCESS_TOKEN };
         const intervalMs = Number(interval) * 60000;
         const sessionStart = Date.parse(today + "T09:15:00+05:30");
-        const fetchedAt = Date.now();
         const candidateLimit = indexId === "BANKEX" ? Math.min(4, futureCandidates.length) : 1;
         const candidateAttempts = [];
         let selectedCandidate = null;
@@ -1586,6 +1585,7 @@ export default {
             historicalResponse.json().catch(() => ({})),
             intradayResponse.json().catch(() => ({}))
           ]);
+          const candidateFetchedAt = Date.now();
           if (!historicalResponse.ok || !intradayResponse.ok ||
               historicalData?.status !== "success" || intradayData?.status !== "success") {
             const rateLimited = historicalResponse.status === 429 || intradayResponse.status === 429;
@@ -1626,7 +1626,7 @@ export default {
           const completedTodayCandles = candles.filter(candle => {
             const time = Date.parse(candle[0]);
             return Number.isFinite(time) && time >= sessionStart && time < sessionEnd &&
-              time + intervalMs <= sessionEnd && time + intervalMs <= fetchedAt;
+              time + intervalMs <= sessionEnd && time + intervalMs <= candidateFetchedAt;
           });
           const positiveVolumeTodayCount = completedTodayCandles.filter(candle =>
             Number(candle[5]) > 0
@@ -1639,14 +1639,14 @@ export default {
             : null;
           const latestCompletedTodayAt = Number.isFinite(latestCompletedTodayTime)
             ? new Date(latestCompletedTodayTime).toISOString() : null;
-          const minutesIntoSession = Math.max(0, Math.min(sessionEnd - sessionStart, fetchedAt - sessionStart));
+          const minutesIntoSession = Math.max(0, Math.min(sessionEnd - sessionStart, candidateFetchedAt - sessionStart));
           const maximumSessionBars = Math.floor((sessionEnd - sessionStart) / intervalMs);
           const expectedBars = Math.min(maximumSessionBars,
             Math.max(0, Math.floor((minutesIntoSession - intervalMs) / intervalMs) + 1));
           const minimumPositiveBars = Math.max(3, Math.ceil(expectedBars * 0.5));
           const latestIsFresh = Number.isFinite(latestCompletedTodayTime) &&
-            fetchedAt - (latestCompletedTodayTime + intervalMs) <= 10 * 60000 &&
-            latestCompletedTodayTime + intervalMs <= fetchedAt;
+            candidateFetchedAt - (latestCompletedTodayTime + intervalMs) <= 10 * 60000 &&
+            latestCompletedTodayTime + intervalMs <= candidateFetchedAt;
           const readyForCurrentSession = positiveVolumeTodayCount >= minimumPositiveBars && latestIsFresh;
           const latestCandleAt = sourceRows => {
             const times = sourceRows.map(candle => Date.parse(candle?.[0])).filter(Number.isFinite);
@@ -1654,6 +1654,7 @@ export default {
           };
           const attempt = {
             future: futureCandidate,
+            fetchedAt: candidateFetchedAt,
             historicalCandles,
             intradayCandles,
             candles,
@@ -1710,6 +1711,7 @@ export default {
           }, 502, headers);
         }
         const future = selectedCandidate.future;
+        const fetchedAt = selectedCandidate.fetchedAt;
         const historicalCandles = selectedCandidate.historicalCandles;
         const intradayCandles = selectedCandidate.intradayCandles;
         const candles = selectedCandidate.candles;
