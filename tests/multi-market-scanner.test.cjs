@@ -50,6 +50,7 @@ test("live scanner requests the two nearest listed expiries before fallback sele
   assert.ok(body.indexOf('fetchPair(["nearest_expiry", "next_expiry"])') <
     body.indexOf('fetchPair(["current_month", "next_month"])'));
   assert.doesNotMatch(body, /fetchPair\(\["current_week", "next_week"\]\)/);
+  assert.match(body, /const coverage = formatOptionExpiryCoverage\(available\);/);
 });
 
 test("live BUY candidates expire when their option-chain validation is older than two minutes", () => {
