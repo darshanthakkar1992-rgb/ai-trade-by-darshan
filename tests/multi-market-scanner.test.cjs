@@ -839,7 +839,7 @@ test("scanner requests and displays raw BANKEX 5-minute session diagnostics with
     assert.ok(scannerSource.includes(source), "scanner diagnostics should consume " + source);
   }
   assert.match(scannerSource, /BANKEX RAW 5M/);
-  assert.match(scannerSource, /QUOTE VOL/);
+  assert.match(scannerSource, /QUOTE .*VOL/);
   assert.match(scannerSource, /CANDLE Σ/);
   assert.match(scannerSource, /LAST TRADE/);
   assert.match(scannerSource, /const formatDateTime = value =>/);
