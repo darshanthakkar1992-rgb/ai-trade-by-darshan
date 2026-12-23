@@ -2393,9 +2393,14 @@ window.AITradeGetOfficialIndexClose = index => {
 window.AITradeGetIndexPrice = index => {
   const key = String(index || "").toUpperCase();
   const value = Number(coverageLastPrices[key]);
+  const previousClose = Number(coveragePreviousCloses[key]);
   const receivedAt = Number(coverageLastUpdated[key]);
   return Number.isFinite(value) && value > 0 && Number.isFinite(receivedAt)
-    ? { price: value, receivedAt } : null;
+    ? {
+        price: value,
+        previousClose: Number.isFinite(previousClose) && previousClose > 0 ? previousClose : null,
+        receivedAt
+      } : null;
 };
 
 function isIndianMarketSession(date = new Date()) {
@@ -2765,6 +2770,10 @@ async function connectUpstoxWebSocket() {
           validTicks++;
           lastAnyIndexTickAt = Date.now();
           coverageLastPrices[index] = ltp;
+          const previousClose = Number(ltpc?.cp);
+          if (Number.isFinite(previousClose) && previousClose > 0) {
+            coveragePreviousCloses[index] = previousClose;
+          }
           coverageLastUpdated[index] = Date.now();
           if (index === activeIndex && key === activeInstrumentKey) {
             updateFromWebSocketTick(ltp, ltpc.ltt, activeIndex);
@@ -2792,9 +2801,13 @@ async function connectUpstoxWebSocket() {
           const ltpc = feed?.ltpc || feed?.fullFeed?.indexFF?.ltpc ||
             feed?.fullFeed?.marketFF?.ltpc || feed?.firstLevelWithGreeks?.ltpc;
           const ltp = Number(ltpc?.ltp);
+          const previousClose = Number(ltpc?.cp);
           const tickTime = Number(ltpc?.ltt) > 0 ? Number(ltpc.ltt) : Date.now();
           const age = Date.now() - tickTime;
           if (Number.isFinite(ltp) && ltp > 0 && age <= 30000 && age >= -30000) {
+            if (Number.isFinite(previousClose) && previousClose > 0) {
+              coveragePreviousCloses[activeIndex] = previousClose;
+            }
             lastAnyIndexTickAt = Date.now();
             updateFromWebSocketTick(ltp, ltpc.ltt, activeIndex);
             validTicks++;
@@ -2948,6 +2961,7 @@ let coverageQuoteInFlight = false;
 let coverageInstrumentKeys = {};
 let coverageLastPrices = {};
 let coverageLastUpdated = {};
+let coveragePreviousCloses = {};
 
 function subscribeAvailableIndexFeeds(socket = liveWs) {
   if (!socket || socket !== liveWs || socket.readyState !== WebSocket.OPEN) return;
@@ -3033,6 +3047,10 @@ async function refreshAllIndexLiveQuotes() {
       if (Number.isFinite(ltp) && ltp > 0) {
         if (quote.instrumentKey) coverageInstrumentKeys[index] = String(quote.instrumentKey);
         coverageLastPrices[index] = ltp;
+        const previousClose = Number(quote.previousClose);
+        if (Number.isFinite(previousClose) && previousClose > 0) {
+          coveragePreviousCloses[index] = previousClose;
+        }
         coverageLastUpdated[index] = Date.parse(payload.receivedAt || "") || Date.now();
         setCoverageCard(index, ltp, "UPSTOX • LIVE LTP");
         updated++;
@@ -3061,6 +3079,7 @@ function startAllIndexCoverageFeeds() {
   if (coverageFeedTimer) clearInterval(coverageFeedTimer);
   if (coverageQuoteTimer) clearInterval(coverageQuoteTimer);
   coverageInstrumentKeys = {};
+  coveragePreviousCloses = {};
   for (const index of Object.keys(COVERAGE_INDEXES)) {
     setCoverageCard(index, null, "LOADING WITH ALL INDEXES");
   }

@@ -243,3 +243,19 @@ test("Live Signals displays fresh scanner candidates while the paper monitor is 
   assert.match(liveBody, /MultiIndexPaperTrading\?\.start\?\.\(\{ allowNewEntries: true \}\)/);
   assert.doesNotMatch(liveBody, /MultiIndexPaperTrading\?\.start\?\.\(\)/);
 });
+
+
+test("Market Overview shows point and percent changes and does not wait for candle warm-up to show live quotes", () => {
+  assert.match(layout, /function sessionChange\([\s\S]*?previousCloseOverride = null/);
+  assert.match(layout, /return \{ points, percent, previousClose \}/);
+  assert.match(layout, /const livePrice = scannerMode === "live" \? freshIndexQuote\(index, now\) : null/);
+  assert.doesNotMatch(layout, /const livePrice = primaryBatchReady && scannerMode === "live"/);
+  assert.match(layout, /freshIndexPreviousClose\(index, now\)/);
+  assert.match(layout, /dashboard-change-points/);
+  assert.match(layout, /dashboard-change-percent/);
+  assert.match(script, /let coveragePreviousCloses = \{\}/);
+  assert.match(script, /Number\(ltpc\?\.cp\)/);
+  assert.match(script, /previousClose: Number\.isFinite\(previousClose\)/);
+  assert.match(styles, /\.dashboard-change-points/);
+  assert.match(styles, /\.dashboard-change-percent/);
+});
