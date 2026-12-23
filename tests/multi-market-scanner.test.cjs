@@ -529,7 +529,7 @@ assert.equal(missingHigherTimeframe.valid, false);
 assert.equal(missingHigherTimeframe.reason, "30M_DATA_NOT_READY");
 
 const staleHigherTimeframe = globalThis.MultiIndexScanner.evaluateMultiTimeframeAlignment([
-  { index: "NIFTY", interval: 15, status: "BULLISH BIAS", lastCandleAt: new Date(FIXED_NOW - 31 * 60000).toISOString() },
+  { index: "NIFTY", interval: 15, status: "BULLISH BIAS", lastCandleAt: new Date(FIXED_NOW - 46 * 60000).toISOString(),"stale higher TF aligned timestamp },
   { index: "NIFTY", interval: 30, status: "BULLISH BIAS", lastCandleAt: new Date(FIXED_NOW - 30 * 60000).toISOString() }
 ], "NIFTY", "BULLISH", 5, FIXED_NOW);
 assert.equal(staleHigherTimeframe.valid, false);
@@ -537,7 +537,7 @@ assert.equal(staleHigherTimeframe.reason, "15M_CANDLE_STALE_OR_UNVERIFIED");
 
 const staleCandidate = {
   index: "NIFTY", interval: 5, status: "BULLISH BIAS",
-  lastCandleAt: new Date(FIXED_NOW - 11 * 60000).toISOString()
+  lastCandleAt: new Date(FIXED_NOW - 16 * 60000).toISOString()
 };
 assert.equal(globalThis.MultiIndexScanner.applyCandidateAnalysis(
   staleCandidate, [staleCandidate], new Map(), new Map(), new Map(), FIXED_NOW
@@ -550,7 +550,7 @@ const freshCandidate = {
 };
 const staleFiveMinuteSpot = {
   index: "NIFTY", interval: 5, status: "BULLISH BIAS", close: 25400,
-  lastCandleAt: new Date(FIXED_NOW - 11 * 60000).toISOString()
+  lastCandleAt: new Date(FIXED_NOW - 16 * 60000).toISOString()
 };
 const freshHigherFrames = [
   { index: "NIFTY", interval: 30, status: "BULLISH BIAS", lastCandleAt: new Date(FIXED_NOW - 30 * 60000).toISOString() },
@@ -928,19 +928,21 @@ test("scanner progress rendering is coalesced while final snapshots remain immed
 test("live candle freshness uses a timeframe-scaled limit rather than a flat ten-minute floor", () => {
   const scanner = globalThis.MultiIndexScanner;
   for (const [interval, limitMinutes] of [[1, 2], [2, 4], [3, 6], [5, 10]]) {
-    const within = { interval, lastCandleAt: new Date(FIXED_NOW - limitMinutes * 60000).toISOString() };
-    const outside = { interval, lastCandleAt: new Date(FIXED_NOW - (limitMinutes * 60000 + 1)).toISOString() };
-    assert.equal(scanner.isFreshCandleRow(within, FIXED_NOW), true, interval + "m boundary should remain fresh");
-    assert.equal(scanner.isFreshCandleRow(outside, FIXED_NOW), false, interval + "m stale candle must be rejected");
+    const closeAgeLimitMs = limitMinutes * 60000;
+    const candleStartAgeMs = closeAgeLimitMs + interval * 60000;
+    const within = { interval, lastCandleAt: new Date(FIXED_NOW - candleStartAgeMs).toISOString() };
+    const outside = { interval, lastCandleAt: new Date(FIXED_NOW - (candleStartAgeMs + 1)).toISOString() };
+    assert.equal(scanner.isFreshCandleRow(within, FIXED_NOW), true, interval + "m close-age boundary should remain fresh");
+    assert.equal(scanner.isFreshCandleRow(outside, FIXED_NOW), false, interval + "m candle stale after its close-age limit must be rejected");
   }
-  assert.equal(scanner.analyzeCandles(makeCandles(3), 1, { now: FIXED_NOW }).bias, "STALE DATA",
-    "the indicator path must apply the same short-timeframe freshness window");
+  assert.equal(scanner.analyzeCandles(makeCandles(4), 1, { now: FIXED_NOW }).bias, "STALE DATA",
+    "the indicator path must apply the same short-timeframe freshness window after candle close");
 });
 
 test("a recent option validation cannot keep a stale source candle as a BUY candidate", () => {
   const row = {
     interval: 1,
-    lastCandleAt: new Date(FIXED_NOW - 3 * 60000).toISOString(),
+    lastCandleAt: new Date(FIXED_NOW - 4 * 60000).toISOString(),
     signalStatus: "BUY CE",
     optionAnalysis: {
       action: "PRELIMINARY_CANDIDATE",
