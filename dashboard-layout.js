@@ -641,6 +641,14 @@
       ? sessionChange(price, candles, now, scannerMode === "live",
           scannerMode === "live" ? livePreviousClose : null)
       : null;
+    // Feed the current validated WebSocket quote into the Overview sparkline.
+    // The main chart updates on every live tick, while verifiedCandles only
+    // changes when a completed 5-minute candle is published; without this
+    // provisional point the mini-chart looks frozen between candle closes.
+    const sparklineCandles = candles.slice();
+    if (scannerMode === "live" && price != null && Number.isFinite(price) && price > 0) {
+      sparklineCandles.push({ close: price });
+    }
     const historicalBiasReady = primaryBatchReady && scannerMode === "historical" &&
       verifiedCandles.length >= 60 &&
       ["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(String(fiveMinute?.status || ""));
@@ -657,7 +665,7 @@
     const state = !primaryBatchReady ? "LOADING" :
       scannerMode === "historical" ? "HISTORICAL" :
       scannerMode === "live" && price != null && freshFiveMinute ? "LIVE SCAN" : "WAITING";
-    return { index, price, priceLabel, change, trend, candles, signal, state, interval: liveCandidate?.interval || 5 };
+    return { index, price, priceLabel, change, trend, candles: sparklineCandles, signal, state, interval: liveCandidate?.interval || 5 };
   }
 
   function renderDashboardCards() {
