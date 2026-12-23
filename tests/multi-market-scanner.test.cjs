@@ -540,6 +540,41 @@ const alignedTenMinute = globalThis.MultiIndexScanner.evaluateMultiTimeframeAlig
 assert.equal(alignedTenMinute.valid, true,
   "10m setups must use 15m/30m alignment and must not wait for a 60m candle");
 
+const neutralShortTimeframe = globalThis.MultiIndexScanner.evaluateMultiTimeframeAlignment([
+  { index: "NIFTY", interval: 15, status: "SIDEWAYS / MIXED", lastCandleAt: new Date(FIXED_NOW - 15 * 60000).toISOString() },
+  { index: "NIFTY", interval: 30, status: "SIDEWAYS / MIXED", lastCandleAt: new Date(FIXED_NOW - 30 * 60000).toISOString() }
+], "NIFTY", "BULLISH", 5, FIXED_NOW);
+assert.equal(neutralShortTimeframe.valid, true,
+  "fresh neutral 15m/30m context must not veto a fully validated 1m–10m candidate");
+
+const oneAlignedOneNeutral = globalThis.MultiIndexScanner.evaluateMultiTimeframeAlignment([
+  { index: "NIFTY", interval: 15, status: "BULLISH BIAS", lastCandleAt: new Date(FIXED_NOW - 15 * 60000).toISOString() },
+  { index: "NIFTY", interval: 30, status: "SIDEWAYS / MIXED", lastCandleAt: new Date(FIXED_NOW - 30 * 60000).toISOString() }
+], "NIFTY", "BULLISH", 3, FIXED_NOW);
+assert.equal(oneAlignedOneNeutral.valid, true,
+  "one aligned and one fresh neutral higher timeframe must allow short-timeframe validation");
+
+const neutralStillRequiresFreshData = globalThis.MultiIndexScanner.evaluateMultiTimeframeAlignment([
+  { index: "NIFTY", interval: 15, status: "SIDEWAYS / MIXED", lastCandleAt: new Date(FIXED_NOW - 46 * 60000).toISOString() },
+  { index: "NIFTY", interval: 30, status: "SIDEWAYS / MIXED", lastCandleAt: new Date(FIXED_NOW - 30 * 60000).toISOString() }
+], "NIFTY", "BULLISH", 5, FIXED_NOW);
+assert.equal(neutralStillRequiresFreshData.valid, false);
+assert.equal(neutralStillRequiresFreshData.reason, "15M_CANDLE_STALE_OR_UNVERIFIED");
+
+const opposingShortTimeframe = globalThis.MultiIndexScanner.evaluateMultiTimeframeAlignment([
+  { index: "NIFTY", interval: 15, status: "SIDEWAYS / MIXED", lastCandleAt: new Date(FIXED_NOW - 15 * 60000).toISOString() },
+  { index: "NIFTY", interval: 30, status: "BEARISH BIAS", lastCandleAt: new Date(FIXED_NOW - 30 * 60000).toISOString() }
+], "NIFTY", "BULLISH", 5, FIXED_NOW);
+assert.equal(opposingShortTimeframe.valid, false);
+assert.equal(opposingShortTimeframe.reason, "30M_DIRECTION_NOT_ALIGNED");
+
+const neutralSwingStillBlocks = globalThis.MultiIndexScanner.evaluateMultiTimeframeAlignment([
+  { index: "BANKNIFTY", interval: 30, status: "SIDEWAYS / MIXED", lastCandleAt: new Date(FIXED_NOW - 30 * 60000).toISOString() },
+  { index: "BANKNIFTY", interval: 60, status: "BULLISH BIAS", lastCandleAt: new Date(FIXED_NOW - 60 * 60000).toISOString() }
+], "BANKNIFTY", "BULLISH", 15, FIXED_NOW);
+assert.equal(neutralSwingStillBlocks.valid, false,
+  "15m and higher strategies retain strict directional higher-timeframe alignment");
+
 const alignedSwing = globalThis.MultiIndexScanner.evaluateMultiTimeframeAlignment([
   { index: "BANKNIFTY", interval: 30, status: "BULLISH BIAS", lastCandleAt: new Date(FIXED_NOW - 30 * 60000).toISOString() },
   { index: "BANKNIFTY", interval: 60, status: "BULLISH BIAS", lastCandleAt: new Date(FIXED_NOW - 60 * 60000).toISOString() }
