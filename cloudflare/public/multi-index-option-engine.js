@@ -61,7 +61,9 @@
         oiRows: oiRows.length,
         requiredOiRows,
         currentOiRows: currentOiRows.length,
-        previousOiRows: previousOiRows.length
+        previousOiRows: previousOiRows.length,
+        currentOnlyRows: Math.max(0, currentOiRows.length - oiRows.length),
+        previousOnlyRows: Math.max(0, previousOiRows.length - oiRows.length)
       };
     }
     const callOiChange = oiRows.reduce((sum, row) =>
@@ -148,7 +150,9 @@
         return item.reason + " " + expiryLabel +
           " • FULL " + item.oiRows + "/" + item.rowCount + " (MIN " + item.requiredOiRows + ")" +
           " • CURRENT " + item.currentOiRows + "/" + item.rowCount +
-          " • PREVIOUS " + item.previousOiRows + "/" + item.rowCount;
+          " • PREVIOUS " + item.previousOiRows + "/" + item.rowCount +
+          " • CURRENT ONLY " + item.currentOnlyRows +
+          " • PREVIOUS ONLY " + item.previousOnlyRows;
       });
       return {
         action: "WAIT",

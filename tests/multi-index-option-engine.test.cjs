@@ -68,6 +68,21 @@ assert.equal(bullish.contract.optionType, "CE");
 assert.equal(bullish.underlyingPlan.rewardRisk, 1.5);
 assert.equal(bullish.underlyingPlan.stopLoss, 25350);
 
+const oiDiagnosticFixture = makeChain("BEARISH");
+oiDiagnosticFixture.data = oiDiagnosticFixture.data.map((row, index) => {
+  if (index === 0) return { ...row, call: { ...row.call, previousOi: 0 } };
+  if (index === 1) return { ...row, put: { ...row.put, oi: 0 } };
+  if (index >= 2 && index <= 4) {
+    return { ...row, call: { ...row.call, oi: 0, previousOi: 0 } };
+  }
+  return row;
+});
+const oiDiagnostics = globalThis.MultiIndexOptionEngine.summarizeChain(oiDiagnosticFixture, fixtureNow);
+assert.equal(oiDiagnostics.reason, "CHANGE_IN_OI_DATA_NOT_READY");
+assert.equal(oiDiagnostics.requiredOiRows, 5);
+assert.equal(oiDiagnostics.currentOnlyRows, 1);
+assert.equal(oiDiagnostics.previousOnlyRows, 1);
+
 const staleOptionChain = {
   ...bullishChain, receivedAt: new Date(fixtureNow - 121000).toISOString()
 };
