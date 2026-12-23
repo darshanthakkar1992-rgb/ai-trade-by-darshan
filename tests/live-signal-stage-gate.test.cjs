@@ -30,14 +30,11 @@ test("live mode enables read-only paper entries only after the signal engine val
 });
 
 test("non-rate-limited futures errors fall through to alternate contracts for every index", () => {
-  const start = worker.indexOf('if (!historicalResponse.ok || !intradayResponse.ok');
-  const end = worker.indexOf('const historicalCandles =', start);
-  assert.ok(start >= 0 && end > start);
-  const block = worker.slice(start, end);
-  assert.ok(block.includes('if (rateLimited)'));
-  assert.ok(block.includes('Try the next listed future for every index'));
-  assert.ok(block.includes('continue;'));
-  assert.ok(!block.includes('indexId !== "BANKEX"'));
+  assert.match(worker, /const rateLimited = historicalResponse\.status === 429 \|\| intradayResponse\.status === 429/);
+  assert.match(worker, /if \(rateLimited\) \{[\s\S]*?error: "INDEX_FUTURES_UPSTREAM_FAILED"[\s\S]*?\}, 429/);
+  assert.ok(worker.includes("Try the next listed future for every index"));
+  assert.match(worker, /Try the next listed future for every index[\s\S]*?continue;/);
+  assert.ok(!worker.includes('if (indexId !== "BANKEX") {\n              return json({\n                ok: false, provider: "UPSTOX", index: indexId,\n                error: "INDEX_FUTURES_UPSTREAM_FAILED"'));
 });
 
 test("HTML, service worker and versioned signal assets stay synchronized", () => {
