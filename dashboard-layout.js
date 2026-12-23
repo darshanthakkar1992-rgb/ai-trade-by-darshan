@@ -556,6 +556,16 @@
     } catch (_) { return []; }
   }
 
+  function freshIndexQuote(index, now) {
+    try {
+      const snapshot = window.AITradeGetIndexDisplaySnapshot?.(index, now);
+      const price = Number(snapshot?.price);
+      return Number.isFinite(price) && price > 0 ? price : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   function scannerRowIsFresh(row, now) {
     try {
       return window.MultiIndexScanner?.isFreshCandleRow?.(row, now) === true;
