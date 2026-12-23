@@ -504,23 +504,28 @@
     }).format(new Date(stamp));
   }
 
-  function sessionChange(price, candles, now = Date.now(), livePriceMode = false) {
-    if (!Array.isArray(candles) || !candles.length || !isPositive(price)) return null;
-    const ordered = [...candles].filter(bar => Number.isFinite(Date.parse(bar.timestamp || "")))
-      .sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
-    const days = [...new Set(ordered.map(bar => istDay(bar.timestamp)).filter(Boolean))];
-    if (!days.length) return null;
-    const latestDay = days[days.length - 1];
-    // For a live quote before today's first completed candle, yesterday's
-    // session is still the correct comparison close. Historical last-close
-    // views continue to compare against the session before the latest one.
-    const previousDay = livePriceMode && latestDay !== istDay(now)
-      ? latestDay : days.length >= 2 ? days[days.length - 2] : null;
-    if (!previousDay) return null;
-    const previousBars = ordered.filter(bar => istDay(bar.timestamp) === previousDay);
-    const previousClose = Number(previousBars[previousBars.length - 1]?.close);
+  function sessionChange(price, candles, now = Date.now(), livePriceMode = false, previousCloseOverride = null) {
+    if (!isPositive(price)) return null;
+    let previousClose = isPositive(previousCloseOverride) ? Number(previousCloseOverride) : null;
+    if (!isPositive(previousClose)) {
+      if (!Array.isArray(candles) || !candles.length) return null;
+      const ordered = [...candles].filter(bar => Number.isFinite(Date.parse(bar.timestamp || "")))
+        .sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
+      const days = [...new Set(ordered.map(bar => istDay(bar.timestamp)).filter(Boolean))];
+      if (!days.length) return null;
+      const latestDay = days[days.length - 1];
+      // Prefer the exchange-provided previous close from a fresh LTPC tick.
+      // When it is not yet available, preserve the validated candle fallback.
+      const previousDay = livePriceMode && latestDay !== istDay(now)
+        ? latestDay : days.length >= 2 ? days[days.length - 2] : null;
+      if (!previousDay) return null;
+      const previousBars = ordered.filter(bar => istDay(bar.timestamp) === previousDay);
+      previousClose = Number(previousBars[previousBars.length - 1]?.close);
+    }
     if (!isPositive(previousClose)) return null;
-    return ((price - previousClose) / previousClose) * 100;
+    const points = Number(price) - previousClose;
+    const percent = points / previousClose * 100;
+    return { points, percent, previousClose };
   }
 
   function makeSparkline(candles, tone) {
@@ -553,6 +558,20 @@
       const age = now - receivedAt;
       return Number.isFinite(price) && price > 0 && Number.isFinite(receivedAt) &&
         age >= -30000 && age <= 15000 ? price : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function freshIndexPreviousClose(index, now) {
+    try {
+      const snapshot = window.AITradeGetIndexPrice?.(index);
+      const previousClose = Number(snapshot?.previousClose);
+      const receivedAt = Number(snapshot?.receivedAt);
+      const age = now - receivedAt;
+      return Number.isFinite(previousClose) && previousClose > 0 &&
+        Number.isFinite(receivedAt) && age >= -30000 && age <= 15000
+        ? previousClose : null;
     } catch (_) {
       return null;
     }
@@ -601,7 +620,10 @@
       ["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(String(fiveMinute.status || "")) &&
       scannerRowIsFresh(fiveMinute, now);
     const verifiedCandles = Array.isArray(fiveMinute?.candles) ? fiveMinute.candles : [];
-    const livePrice = primaryBatchReady && scannerMode === "live" ? freshIndexQuote(index, now) : null;
+    // Show a fresh six-index quote as soon as it arrives. Do not hold the
+    // Market Overview price card behind the slower historical candle warm-up.
+    const livePrice = scannerMode === "live" ? freshIndexQuote(index, now) : null;
+    const livePreviousClose = livePrice != null ? freshIndexPreviousClose(index, now) : null;
     const officialClose = window.AITradeGetOfficialIndexClose?.(index) || null;
     const officialClosePrice = Number(officialClose?.price);
     const validOfficialClose = Number.isFinite(officialClosePrice) && officialClosePrice > 0;
@@ -617,8 +639,8 @@
     // stricter fresh-candle trend and signal checks.
     const candles = primaryBatchReady && (freshFiveMinute || scannerMode === "historical")
       ? verifiedCandles : [];
-    const change = price != null && verifiedCandles.length
-      ? sessionChange(price, verifiedCandles, now, scannerMode === "live") : null;
+    const change = price != null && (isPositive(livePreviousClose) || verifiedCandles.length)
+      ? sessionChange(price, verifiedCandles, now, scannerMode === "live", livePreviousClose) : null;
     const historicalBiasReady = primaryBatchReady && scannerMode === "historical" &&
       verifiedCandles.length >= 60 &&
       ["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(String(fiveMinute?.status || ""));
@@ -704,9 +726,18 @@
       article.setAttribute("aria-label", item.index + " chart and option chain");
       const chartButton = article.querySelector(".dashboard-index-row");
       if (chartButton) chartButton.setAttribute("aria-label", "Open " + item.index + " chart");
-      const pctText = Number.isFinite(item.change)
-        ? (item.change > 0 ? "+" : "") + item.change.toFixed(2) + "%" : "--";
-      const tone = Number.isFinite(item.change) ? item.change >= 0 ? "positive" : "negative" :
+      const hasChange = Number.isFinite(item.change?.points) && Number.isFinite(item.change?.percent);
+      const pointsValue = hasChange ? Number(item.change.points) : NaN;
+      const percentValue = hasChange ? Number(item.change.percent) : NaN;
+      const pointsText = hasChange
+        ? (pointsValue > 0 ? "+" : pointsValue < 0 ? "-" : "") +
+          Math.abs(pointsValue).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " pts"
+        : "-- pts";
+      const pctText = hasChange
+        ? (percentValue > 0 ? "+" : percentValue < 0 ? "-" : "") +
+          Math.abs(percentValue).toFixed(2) + "%"
+        : "--%";
+      const tone = hasChange ? pointsValue >= 0 ? "positive" : "negative" :
         item.trend === "BEARISH" ? "negative" : item.trend === "BULLISH" ? "positive" : "neutral";
       const signalClass = item.signal === "BUY CE" ? "signal-ce" :
         item.signal === "BUY PE" ? "signal-pe" : "signal-wait";
@@ -728,12 +759,21 @@
       const formattedPrice = money(item.price);
       if (priceValue && priceValue.textContent !== formattedPrice) priceValue.textContent = formattedPrice;
       if (changeNode) {
-        const changeText = (Number.isFinite(item.change) && item.change >= 0 ? "▲ " :
-          Number.isFinite(item.change) ? "▼ " : "") + pctText;
+        let pointsNode = changeNode.querySelector(".dashboard-change-points");
+        let percentNode = changeNode.querySelector(".dashboard-change-percent");
+        if (!pointsNode || !percentNode) {
+          pointsNode = document.createElement("span");
+          pointsNode.className = "dashboard-change-points";
+          percentNode = document.createElement("span");
+          percentNode.className = "dashboard-change-percent";
+          changeNode.replaceChildren(pointsNode, percentNode);
+        }
         if (changeNode.className !== "dashboard-index-change " + tone) {
           changeNode.className = "dashboard-index-change " + tone;
         }
-        if (changeNode.textContent !== changeText) changeNode.textContent = changeText;
+        pointsNode.textContent = pointsText;
+        percentNode.textContent = pctText;
+        changeNode.setAttribute("aria-label", pointsText + ", " + pctText);
       }
 
       const sparkSignature = tone + "|" + (Array.isArray(item.candles)
