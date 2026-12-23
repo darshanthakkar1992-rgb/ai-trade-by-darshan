@@ -251,6 +251,9 @@ test("Live Signals displays fresh scanner candidates while the paper monitor is 
 
 
 test("Market Overview shows point and percent changes and does not wait for candle warm-up to show live quotes", () => {
+  const getStart = layout.indexOf("function getIndexData(");
+  const getEnd = layout.indexOf("\n  function renderDashboardCards()", getStart);
+  const cards = layout.slice(getStart, getEnd);
   assert.match(layout, /function sessionChange\([\s\S]*?previousCloseOverride = null/);
   assert.match(layout, /return \{ points, percent, previousClose \}/);
   assert.match(layout, /const displaySnapshot = scannerMode === "live"[\s\S]*?AITradeGetIndexDisplaySnapshot/);
