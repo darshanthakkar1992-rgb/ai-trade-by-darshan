@@ -503,6 +503,12 @@
       details.push("LAST 5M VOL " + formatVolume(quality.latestVolume) +
         " VS AVG " + formatVolume(quality.averageVolume));
     }
+    if (Number.isFinite(feed?.positiveVolumeTodayCount) && Number.isFinite(feed?.zeroVolumeTodayCount)) {
+      details.push("TODAY POSITIVE/ZERO VOL " + feed.positiveVolumeTodayCount + "/" + feed.zeroVolumeTodayCount);
+    }
+    if (Number.isFinite(feed?.todayVolumeTotal)) {
+      details.push("TODAY FUT VOL " + Math.round(feed.todayVolumeTotal).toLocaleString("en-IN"));
+    }
     const contractName = String(contract?.tradingSymbol || contract?.instrumentKey || "").trim();
     if (contractName) details.push("CONTRACT " + contractName);
     const feed = contract?.candleDiagnostics;
@@ -533,7 +539,7 @@
     return [status, ...details].join(" • ");
   }
 
-  function formatRawSessionDiagnostics(diagnostics) {
+  function formatRawSessionDiagnostics(diagnostics, contract = {}) {
     if (!diagnostics || Number(diagnostics.interval) !== 5) return null;
     const formatTime = value => {
       const timestamp = Date.parse(value);
@@ -578,8 +584,9 @@
     const quote = diagnostics.marketQuote || {};
     const formatNumber = value => Number.isFinite(Number(value))
       ? Math.round(Number(value)).toLocaleString("en-IN") : "--";
-    const quoteSummary = quote.status === "READY"
-      ? " • QUOTE VOL " + formatNumber(quote.dailyVolume) +
+    const quoteSummary = ["READY", "STALE"].includes(quote.status)
+      ? " • QUOTE " + (quote.status === "STALE" ? "STALE" : "CURRENT") +
+        " • VOL " + formatNumber(quote.dailyVolume) +
         " VS CANDLE Σ " + formatNumber(quote.candleVolumeTotal) +
         " (Δ " + formatNumber(quote.volumeDifference) + ")" +
         " • LAST TRADE " + formatDateTime(quote.lastTradeAt) +
@@ -588,7 +595,14 @@
         " / ASK " + formatNumber(quote.bestAskPrice) + "x" + formatNumber(quote.bestAskQuantity)
       : " • QUOTE " + String(quote.status || "NOT RETURNED") +
         (quote.httpStatus ? " HTTP " + quote.httpStatus : "");
-    return "BANKEX RAW 5M • HIST API TODAY[" + historicalRows.length + ":" + (historical || "--") +
+    const contractName = String(contract.tradingSymbol || contract.instrumentKey || "").trim();
+    const rawExpiry = Number(contract.expiry);
+    const contractExpiry = Number.isFinite(rawExpiry) && rawExpiry > 0
+      ? new Date(rawExpiry).toLocaleDateString("en-IN", {
+          timeZone: "Asia/Kolkata", day: "2-digit", month: "short", year: "numeric"
+        }) : "--";
+    const contractSummary = " • FUT " + (contractName || "--") + " • EXP " + contractExpiry;
+    return "BANKEX RAW 5M" + contractSummary + " • HIST API TODAY[" + historicalRows.length + ":" + (historical || "--") +
       "] • I[" + (intraday || "--") + "] • M[" + (merged || "--") +
       "] • ZERO " + zero.length + "/" + mergedRows.length + quoteSummary + gapRange;
   }
@@ -639,7 +653,7 @@
       sessionEndMinute: payload.sessionEndMinute
     });
     const diagnosticsText = index === "BANKEX"
-      ? formatRawSessionDiagnostics(payload.sessionDiagnostics)
+      ? formatRawSessionDiagnostics(payload.sessionDiagnostics, payload)
       : null;
     if (index === "BANKEX" && hasExplicitlyMissingCurrentSessionFutures(payload)) {
       return {
@@ -933,7 +947,7 @@
   function requiredConfirmationIntervals(interval) {
     const map = {
       1: [15, 30], 2: [15, 30], 3: [15, 30], 5: [15, 30],
-      10: [30, 60], 15: [30, 60], 30: [60, 120],
+      10: [15, 30], 15: [30, 60], 30: [60, 120],
       60: [120, 240], 120: [240]
     };
     return map[Number(interval)] || [];
