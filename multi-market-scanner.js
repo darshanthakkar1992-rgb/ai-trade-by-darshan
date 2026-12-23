@@ -4,7 +4,7 @@
   const INDEXES = ["NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "SENSEX", "BANKEX"];
   const TIMEFRAMES = [1, 2, 3, 5, 10, 15, 30, 60, 120, 240];
   const API = "https://ai-trade-by-darshan-server.darshanthakkar1992.workers.dev";
-  const REFRESH_MS = 5 * 60 * 1000;
+  const REFRESH_MS = 2 * 60 * 1000;
   const SIGNAL_VALIDATION_MAX_AGE_MS = 120000;
   // Secondary scans stay bounded. Launch all six primary 5-minute Worker jobs
   // together; the Worker independently paces every Upstox REST request and
@@ -43,7 +43,8 @@
   let overviewWarmAt = 0;
   const OVERVIEW_WARM_REUSE_MS = 45000;
 
-  // Schedule the next live scan only after the current full scan completes.
+  // Keep scans serialized with a shorter 2-minute quiet period after completion.
+  // Upstox 429 cooldowns still override this schedule; never overlap full scans.
   function scheduleLiveRefresh(generation, delayMs = REFRESH_MS) {
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => {
@@ -85,11 +86,14 @@
         futuresStatus: typeof item.futuresStatus === "string" ? item.futuresStatus : "--",
         futuresDataReceived: item.futuresDataReceived === true,
         breadthStatus: typeof item.breadthStatus === "string" ? item.breadthStatus : "--",
+        breadthValid: typeof item.breadthValid === "boolean" ? item.breadthValid : null,
+        breadthMode: typeof item.breadthMode === "string" ? item.breadthMode : null,
+        breadthSignalGrade: item.breadthSignalGrade === true,
         signalStatus: "WAIT • REVALIDATING AFTER TAB RELOAD",
         selectedContract: "--"
       }));
       root.sessionStorage.setItem(SESSION_SNAPSHOT_KEY, JSON.stringify({
-        version: 1, scannedAt: scannedAt.toISOString(), results: safeRows
+        version: 2, scannedAt: scannedAt.toISOString(), results: safeRows
       }));
     } catch (_) {
       // Storage can be unavailable in private/restricted browsing contexts.
@@ -103,7 +107,7 @@
       const saved = JSON.parse(raw);
       const scannedAt = new Date(saved?.scannedAt);
       const age = Date.now() - scannedAt.getTime();
-      if (saved?.version !== 1 || !Number.isFinite(scannedAt.getTime()) ||
+      if (saved?.version !== 2 || !Number.isFinite(scannedAt.getTime()) ||
           age < -30000 || age > SESSION_SNAPSHOT_MAX_AGE_MS ||
           IST_DATE_FORMATTER.format(scannedAt) !== IST_DATE_FORMATTER.format(new Date()) ||
           !Array.isArray(saved.results) || saved.results.length !== 60) return false;
@@ -131,6 +135,9 @@
           futuresStatus: typeof row.futuresStatus === "string" ? row.futuresStatus : "--",
           futuresDataReceived: row.futuresDataReceived === true,
           breadthStatus: typeof row.breadthStatus === "string" ? row.breadthStatus : "--",
+          breadthValid: typeof row.breadthValid === "boolean" ? row.breadthValid : null,
+          breadthMode: typeof row.breadthMode === "string" ? row.breadthMode : null,
+          breadthSignalGrade: row.breadthSignalGrade === true,
           signalStatus: "WAIT • REVALIDATING AFTER TAB RELOAD",
           selectedContract: "--"
         });
@@ -236,7 +243,7 @@
         return { bias: "HISTORICAL DATA TOO OLD", rsi: null, close: bars[bars.length - 1].close, count: bars.length, lastCandleAt, excludedSessionCandles, reason: "HISTORICAL_CANDLE_OLDER_THAN_ALLOWED_WINDOW", candles: [] };
       }
     } else {
-      const maxAgeMs = Math.max(10, Number(interval) * 2) * 60000;
+      const maxAgeMs = Math.max(2, Number(interval) * 2) * 60000;
       if (ageMs > maxAgeMs) {
         return { bias: "STALE DATA", rsi: null, close: bars[bars.length - 1].close, count: bars.length, lastCandleAt, excludedSessionCandles, reason: "LATEST_COMPLETED_CANDLE_EXCEEDS_FRESHNESS_LIMIT", candles: bars };
       }
@@ -575,6 +582,11 @@
       "] • ZERO " + zero.length + "/" + mergedRows.length + quoteSummary + gapRange;
   }
 
+  function hasExplicitlyMissingCurrentSessionFutures(payload) {
+    const count = Number(payload?.candleDiagnostics?.completedTodayCount);
+    return Number.isInteger(count) && count === 0;
+  }
+
   async function fetchFutureConfirmation(index, expectedSpot, spotBias) {
     if (!Number.isFinite(expectedSpot) || expectedSpot <= 0 || !spotBias) {
       return { status: "SPOT DATA NOT READY" };
@@ -618,6 +630,14 @@
     const diagnosticsText = index === "BANKEX"
       ? formatRawSessionDiagnostics(payload.sessionDiagnostics)
       : null;
+    if (index === "BANKEX" && hasExplicitlyMissingCurrentSessionFutures(payload)) {
+      return {
+        status: "BANKEX NO CURRENT-SESSION FUTURES DATA • VWAP NOT AVAILABLE",
+        dataResponseReceived: true,
+        receivedAt: payload.receivedAt,
+        diagnosticsText
+      };
+    }
     if (quality.status !== "READY") {
       return {
         status: formatFutureQualityStatus(quality, payload),
@@ -913,7 +933,7 @@
     const candleAt = Date.parse(row?.lastCandleAt || "");
     if (!Number.isFinite(interval) || interval <= 0 || !Number.isFinite(candleAt)) return false;
     const ageMs = now - candleAt;
-    return ageMs >= -30000 && ageMs <= Math.max(10, interval * 2) * 60000;
+    return ageMs >= -30000 && ageMs <= Math.max(2, interval * 2) * 60000;
   }
 
   function evaluateMultiTimeframeAlignment(results, index, side, interval = 5, now = Date.now()) {
@@ -957,7 +977,8 @@
         row.optionAnalysis?.action !== "PRELIMINARY_CANDIDATE") return false;
     const validatedAt = Date.parse(row.optionAnalysis.validatedAt || "");
     const age = now - validatedAt;
-    return Number.isFinite(validatedAt) && age >= -30000 && age <= SIGNAL_VALIDATION_MAX_AGE_MS;
+    return Number.isFinite(validatedAt) && age >= -30000 && age <= SIGNAL_VALIDATION_MAX_AGE_MS &&
+      isFreshCandleRow(row, now);
   }
 
   // Hand a validated option candidate to the paper monitor as soon as it
@@ -995,6 +1016,60 @@
     ).length;
   }
 
+  function formatBreadthStatus(breadthData) {
+    if (!breadthData || breadthData.valid !== true) {
+      return "BREADTH NOT READY • " + (breadthData?.reason || "BREADTH_FEED_UNAVAILABLE");
+    }
+    if (breadthData.mode === "UNWEIGHTED_ADVANCE_DECLINE") {
+      return "UNWEIGHTED • " + breadthData.status + " • " +
+        (breadthData.exchange === "BSE"
+          ? "BSE OFFICIAL WEIGHTS NOT CONFIGURED"
+          : "OFFICIAL WEIGHTED COMPONENTS NOT CONFIGURED") +
+        " • NOT SIGNAL CONFIRMATION";
+    }
+    return String(breadthData.status || "BREADTH NOT READY");
+  }
+
+  function applyBreadthSnapshot(item, breadthData) {
+    item.breadthValid = breadthData?.valid === true;
+    item.breadthMode = typeof breadthData?.mode === "string" ? breadthData.mode : null;
+    item.breadthSignalGrade = item.breadthValid && item.breadthMode === "WEIGHTED_CONSTITUENT";
+    item.breadthStatus = formatBreadthStatus(breadthData);
+    return item;
+  }
+
+  function summarizeBreadthReadiness(results) {
+    const rows = INDEXES.map(index =>
+      (Array.isArray(results) ? results : []).find(item => item.index === index && Number(item.interval) === 5)
+    );
+    const checkedRows = rows.filter(row => {
+      if (!row) return false;
+      if (typeof row.breadthValid === "boolean") return true;
+      const status = String(row.breadthStatus || "").toUpperCase();
+      return Boolean(status) && status !== "CHECKING" && status !== "REFRESHING";
+    });
+    const unweightedMonitoring = rows.filter(row => {
+      const status = String(row?.breadthStatus || "").toUpperCase();
+      return row?.breadthMode === "UNWEIGHTED_ADVANCE_DECLINE" ||
+        status.includes("UNWEIGHTED") || status.includes("ADVANCE/DECLINE");
+    }).length;
+    const weightedReady = rows.filter(row => {
+      if (!row) return false;
+      const status = String(row.breadthStatus || "").toUpperCase();
+      if (row.breadthMode === "UNWEIGHTED_ADVANCE_DECLINE" ||
+          status.includes("UNWEIGHTED") || status.includes("ADVANCE/DECLINE")) return false;
+      if (row.breadthSignalGrade === true) return true;
+      if (row.breadthValid === true && row.breadthMode === "WEIGHTED_CONSTITUENT") return true;
+      return /BULLISH BREADTH CONFIRM|BEARISH BREADTH CONFIRM|MIXED \/ NO BREADTH CONFIRMATION/.test(status);
+    }).length;
+    return {
+      checked: checkedRows.length,
+      weightedReady,
+      unweightedMonitoring,
+      unavailable: Math.max(0, checkedRows.length - weightedReady - unweightedMonitoring)
+    };
+  }
+
   // Keep completed option/futures/breadth checks visible while the 54
   // secondary candle timeframes are still loading.
   function applyValidationToProgressRows(progressRows, optionMap, futuresMap, breadthMap) {
@@ -1011,15 +1086,7 @@
       item.futuresDataReceived = futuresData.dataResponseReceived === true;
       item.futuresDiagnostics = typeof futuresData.diagnosticsText === "string"
         ? futuresData.diagnosticsText : null;
-      item.breadthStatus = breadthData.valid
-        ? breadthData.mode === "UNWEIGHTED_ADVANCE_DECLINE"
-          ? "UNWEIGHTED • " + breadthData.status + " • " +
-            (breadthData.exchange === "BSE"
-              ? "BSE OFFICIAL WEIGHTS NOT CONFIGURED"
-              : "OFFICIAL WEIGHTED COMPONENTS NOT CONFIGURED") +
-            " • NOT SIGNAL CONFIRMATION"
-          : breadthData.status
-        : "BREADTH NOT READY • " + breadthData.reason;
+      applyBreadthSnapshot(item, breadthData);
       item.signalStatus = "WAIT • SCANNER COMPLETING TIMEFRAME FEEDS";
       item.selectedContract = "--";
     }
@@ -1278,14 +1345,7 @@
           const row = results.find(item => item.index === index);
           return row && String(row.futuresStatus || "").includes("VWAP CONFIRM");
         }).length;
-        const breadthChecksCompleted = INDEXES.filter(index => {
-          const row = results.find(item => item.index === index);
-          return row && row.breadthStatus && row.breadthStatus !== "CHECKING" && row.breadthStatus !== "REFRESHING";
-        }).length;
-        const breadthReady = INDEXES.filter(index => {
-          const row = results.find(item => item.index === index);
-          return row && row.breadthStatus && !String(row.breadthStatus).includes("NOT READY");
-        }).length;
+        const breadthReadiness = summarizeBreadthReadiness(results);
         const candidates = countGatedSetups(results);
         const optionSummary = optionChecksCompleted < 6
           ? " • OPTIONS CHECKING " + optionChecksCompleted + "/6"
@@ -1296,9 +1356,13 @@
           : " • " + futuresDataResponses + "/6 futures candle responses • " +
             futuresFeeds + "/6 futures volume/VWAP data ready • " + futuresConfirms +
             "/6 directional VWAP confirmations";
-        const breadthSummary = breadthChecksCompleted < 6
-          ? " • BREADTH CHECKING " + breadthChecksCompleted + "/6"
-          : " • " + breadthReady + "/6 breadth feeds ready";
+        const breadthSummary = " • BREADTH " + breadthReadiness.weightedReady +
+          "/4 WEIGHTED DATA READY • " + breadthReadiness.unweightedMonitoring +
+          "/2 UNWEIGHTED MONITORING" +
+          (breadthReadiness.unavailable
+            ? " • " + breadthReadiness.unavailable + " UNAVAILABLE" : "") +
+          (breadthReadiness.checked < 6
+            ? " • CHECKED " + breadthReadiness.checked + "/6" : "");
         const bankexDiagnostic = results.find(item =>
           item.index === "BANKEX" && item.interval === 5
         )?.futuresDiagnostics;
@@ -1613,10 +1677,8 @@
       }), 3, result => {
         if (!isCurrent()) return;
         if (!result.skipped) breadthCompleted++;
-        const breadthLabel = result.valid ? result.status :
-          "BREADTH NOT READY • " + result.reason;
         for (const item of results) {
-          if (item.index === result.index) item.breadthStatus = breadthLabel;
+          if (item.index === result.index) applyBreadthSnapshot(item, result);
         }
         renderProgress(results, "MARKET BREADTH • " + breadthCompleted + "/6");
       });
@@ -1673,7 +1735,7 @@
         item.futuresDataReceived = futuresData.dataResponseReceived === true;
         item.futuresDiagnostics = typeof futuresData.diagnosticsText === "string"
           ? futuresData.diagnosticsText : null;
-        item.breadthStatus = breadthData.valid ? breadthData.status : "BREADTH NOT READY • " + breadthData.reason;
+        applyBreadthSnapshot(item, breadthData);
         item.signalStatus = "WAIT • VALIDATION PENDING";
         item.selectedContract = "--";
       }
@@ -1907,6 +1969,8 @@
   root.MultiIndexScanner = Object.freeze({
     start, startHistorical, stop, refresh, refreshHistorical, renderLatest, warmOverview, fetchBreadth, evaluateFutureVwap,
     formatFutureQualityStatus,
+    formatBreadthStatus, applyBreadthSnapshot, summarizeBreadthReadiness,
+    hasExplicitlyMissingCurrentSessionFutures,
     isScannerDisplayVisible, renderSignalAudit,
     publishPaperCandidateProgress,
     getResults: () => lastResults, getLastScanAt: () => lastScanAt, getMode: () => scannerMode,
