@@ -10,9 +10,9 @@ const script = fs.readFileSync("script.js", "utf8");
 
 function loadSparklineHistory() {
   const start = source.indexOf("function dashboardLiveSparklineCandles(");
-  const end = source.indexOf("\\n  function freshIndexQuote(", start);
+  const end = source.indexOf("function freshIndexQuote(", start);
   assert.ok(start >= 0 && end > start, "live sparkline history helper must exist");
-  const context = { Map, Number, Array };
+  const context = { dashboardLiveSparklineHistory: new Map() };
   vm.runInNewContext(source.slice(start, end), context);
   return context;
 }
@@ -48,7 +48,7 @@ test("official close and historical snapshots do not append false live ticks", (
 });
 
 test("REST quote batches and WebSocket tick batches directly refresh the Overview", () => {
-  assert.match(script, /window\\.AITradeRefreshDashboardOverview\\?\\.\\(\\)/);
-  assert.match(source, /window\\.AITradeRefreshDashboardOverview = renderDashboardCards/);
-  assert.match(source, /window\\.addEventListener\\("ai-trade-index-quotes-updated", \\(\\) => \\{\\s*\/\/ Keep the Overview cards current/);
+  assert.ok(script.includes("window.AITradeRefreshDashboardOverview?.();"));
+  assert.ok(source.includes("window.AITradeRefreshDashboardOverview = renderDashboardCards;"));
+  assert.ok(source.includes('window.addEventListener("ai-trade-index-quotes-updated", () => {'));
 });
