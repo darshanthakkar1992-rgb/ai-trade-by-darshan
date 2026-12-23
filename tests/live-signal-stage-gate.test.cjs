@@ -69,7 +69,7 @@ test("HTML, service worker and versioned signal assets stay synchronized", () =>
   assert.match(html, /multi-index-paper-trading\.js\?v=20261223-02/);
   assert.match(html, /script\.js\?v=20261223-09/);
   assert.match(html, /styles\.css\?v=20261223-04/);
-  assert.match(sw, /ai-trade-darshan-v203/);
+  assert.match(sw, /ai-trade-darshan-v204/);
   for (const asset of [
     "./multi-index-option-engine.js?v=20261222-13",
     "./market-math.js?v=20261223-01",
