@@ -21,7 +21,10 @@
   const INITIAL_WALLET_BALANCE = 100000;
   const math = root.MarketMath || (typeof require === "function" ? require("./market-math.js") : null);
 
-  const state = { positions: {}, history: [], lastEntryByIndex: {} };
+  const state = {
+    positions: {}, history: [], lastEntryByIndex: {},
+    lastSignalByRow: {}, signalAudit: []
+  };
   const pending = new Map();
   let started = false;
   let allowNewEntries = false;
@@ -90,10 +93,18 @@
           typeof item.exitTime === "string").slice(-500) : [];
       state.lastEntryByIndex = saved.lastEntryByIndex && typeof saved.lastEntryByIndex === "object"
         ? saved.lastEntryByIndex : {};
+      state.lastSignalByRow = saved.lastSignalByRow && typeof saved.lastSignalByRow === "object"
+        ? saved.lastSignalByRow : {};
+      state.signalAudit = Array.isArray(saved.signalAudit)
+        ? saved.signalAudit.filter(item => item && typeof item.at === "string" &&
+          INDEXES.includes(item.index) && typeof item.event === "string").slice(-300)
+        : [];
     } catch (_) {
       state.positions = {};
       state.history = [];
       state.lastEntryByIndex = {};
+      state.lastSignalByRow = {};
+      state.signalAudit = [];
     }
   }
 
@@ -102,7 +113,9 @@
       root.localStorage?.setItem(STORAGE_KEY, JSON.stringify({
         positions: Object.values(state.positions),
         history: state.history.slice(-500),
-        lastEntryByIndex: state.lastEntryByIndex
+        lastEntryByIndex: state.lastEntryByIndex,
+        lastSignalByRow: state.lastSignalByRow,
+        signalAudit: state.signalAudit.slice(-300)
       }));
     } catch (_) {}
   }
@@ -110,6 +123,73 @@
   function candidateKey(row) {
     const contract = row?.optionAnalysis?.contract || {};
     return [row?.index, row?.interval, row?.lastCandleAt, contract.instrumentKey].join("|");
+  }
+
+  function recordSignalAudit(event, row, reason = "", now = Date.now()) {
+    const contract = row?.optionAnalysis?.contract || {};
+    const index = String(row?.index || "").toUpperCase();
+    if (!INDEXES.includes(index)) return false;
+    const interval = Number(row?.interval);
+    const eventKey = [event, index, interval, row?.lastCandleAt || "",
+      contract.instrumentKey || "", reason || ""].join("|");
+    const rowKey = event + "|" + index + "|" + interval;
+    if (state.lastSignalByRow[rowKey] === eventKey) return false;
+    state.lastSignalByRow[rowKey] = eventKey;
+    const strike = Number(contract.strikePrice);
+    state.signalAudit.push({
+      at: new Date(now).toISOString(),
+      event: String(event).slice(0, 80),
+      index,
+      optionType: ["CE", "PE"].includes(contract.optionType)
+        ? contract.optionType
+        : row?.signalStatus === "BUY CE" ? "CE"
+          : row?.signalStatus === "BUY PE" ? "PE" : null,
+      interval: Number.isFinite(interval) ? interval : null,
+      candleAt: typeof row?.lastCandleAt === "string" ? row.lastCandleAt : null,
+      contract: Number.isFinite(strike)
+        ? strike + " " + String(contract.optionType || "") + (contract.expiry ? " • " + contract.expiry : "")
+        : "--",
+      reason: String(reason || row?.optionAnalysis?.reason || "").slice(0, 180)
+    });
+    state.signalAudit = state.signalAudit.slice(-300);
+    persist();
+    root.MultiIndexScanner?.renderSignalAudit?.();
+    return true;
+  }
+
+  function recordCandidateSignal(row, now = Date.now()) {
+    const index = String(row?.index || "").toUpperCase();
+    const key = candidateKey(row);
+    if (!INDEXES.includes(index) || !key ||
+        !["BUY CE", "BUY PE"].includes(row?.signalStatus) ||
+        row?.optionAnalysis?.action !== "PRELIMINARY_CANDIDATE") return false;
+    const event = allowNewEntries
+      ? "VALIDATED • PAPER ENTRY CANDIDATE"
+      : "VALIDATED • SIGNAL ONLY (ENTRY LOCKED)";
+    const contract = row.optionAnalysis?.contract || {};
+    return recordSignalAudit(event, row,
+      row.optionAnalysis?.reason || (contract.instrumentKey ? "Fresh option candidate validated" : "Validated signal"), now);
+  }
+
+  function recordBlockedSetup(row, now = Date.now()) {
+    if (!["BULLISH BIAS", "BEARISH BIAS"].includes(row?.status) ||
+        !String(row?.signalStatus || "").startsWith("WAIT •")) return false;
+    const reason = String(row.optionAnalysis?.reason || row.signalStatus).slice(0, 180);
+    if (/VALIDATION PENDING|SCANNER COMPLETING|CHECKING/.test(reason)) return false;
+    return recordSignalAudit("WAIT • SETUP BLOCKED", row, reason, now);
+  }
+
+  function expirePendingCandidates(now = Date.now()) {
+    let expired = 0;
+    for (const [index, item] of [...pending.entries()]) {
+      if (now - item.queuedAt <= MAX_PENDING_AGE_MS) continue;
+      pending.delete(index);
+      recordSignalAudit("ENTRY EXPIRED • QUOTE NOT RECEIVED", item.candidate,
+        "No fresh executable option quote received within " + Math.round(MAX_PENDING_AGE_MS / 1000) + " seconds", now);
+      lastStatus = index + " ENTRY EXPIRED • FRESH CONTRACT QUOTE NOT RECEIVED";
+      expired++;
+    }
+    return expired;
   }
 
   function buildPosition(candidate, quote, spotSnapshot, now = Date.now()) {
@@ -521,13 +601,7 @@
   async function refreshQuotes() {
     if (!started || quoteInFlight) return;
     const now = Date.now();
-    for (const [index, item] of [...pending.entries()]) {
-      if (now - item.queuedAt > MAX_PENDING_AGE_MS) {
-        state.lastEntryByIndex[index] = item.key;
-        pending.delete(index);
-        lastStatus = index + " ENTRY EXPIRED • FRESH CONTRACT QUOTE NOT RECEIVED";
-      }
-    }
+    expirePendingCandidates(now);
     if (now < nextQuoteAttemptAt) {
       lastStatus = "UPSTOX RATE LIMIT • PAPER QUOTES PAUSED";
       render();
@@ -614,6 +688,8 @@
                 requiredCapital > wallet.availableBalance) {
               state.lastEntryByIndex[index] = queuedCandidate.key;
               pending.delete(index);
+              recordSignalAudit("PAPER ENTRY REJECTED", queuedCandidate.candidate,
+                "INSUFFICIENT PAPER WALLET BALANCE", now);
               lastStatus = index + " ENTRY SKIPPED • INSUFFICIENT PAPER WALLET BALANCE";
               persist();
               continue;
@@ -621,19 +697,19 @@
             state.positions[index] = result.position;
             state.lastEntryByIndex[index] = queuedCandidate.key;
             queuedCandidate.status = "PAPER POSITION OPEN";
+            recordSignalAudit("PAPER POSITION OPENED", queuedCandidate.candidate,
+              "Fresh option ask and underlying price/risk checks passed", now);
             persist();
           }
           pending.delete(index);
         } else if (!result.transient) {
           state.lastEntryByIndex[index] = queuedCandidate.key;
           pending.delete(index);
+          recordSignalAudit("PAPER ENTRY REJECTED", queuedCandidate.candidate, result.reason, now);
           lastStatus = index + " ENTRY SKIPPED • " + result.reason;
           persist();
         } else if (now - queuedCandidate.queuedAt > MAX_PENDING_AGE_MS) {
-          state.lastEntryByIndex[index] = queuedCandidate.key;
-          pending.delete(index);
-          lastStatus = index + " ENTRY EXPIRED • " + result.reason;
-          persist();
+          expirePendingCandidates(now);
         }
       }
 
@@ -693,6 +769,11 @@
       if (fiveMinuteRow) updateUnderlyingState(position, fiveMinuteRow, now);
     }
 
+    for (const row of rows) {
+      if (["BUY CE", "BUY PE"].includes(row?.signalStatus)) recordCandidateSignal(row, now);
+      else recordBlockedSetup(row, now);
+    }
+
     if (!allowNewEntries) {
       if (Object.keys(state.positions).length) refreshQuotes();
       render();
@@ -723,6 +804,8 @@
           rows.find(item => item?.index === row.index && Number(item.interval) === 5)?.lastCandleAt || null
       };
       pending.set(row.index, { key, candidate, queuedAt: now, status: "FRESH QUOTE REQUIRED" });
+      recordSignalAudit("PAPER ENTRY QUEUED • WAITING FOR LIVE QUOTE", candidate,
+        "A fresh executable bid/ask quote is required before a virtual position can open", now);
     }
     if (Object.keys(state.positions).length || pending.size) refreshQuotes();
     render();
@@ -766,6 +849,8 @@
     getPosition: index => state.positions[index] ? { ...state.positions[index] } : null,
     getPositions: () => Object.values(state.positions).map(item => ({ ...item })),
     getHistory: () => state.history.map(item => ({ ...item })),
+    getSignalAudit: () => state.signalAudit.map(item => ({ ...item })),
+    expirePendingCandidates,
     buildPosition, isFreshQuote, updateUnderlyingState,
     getWalletSnapshot, initialWalletBalance: INITIAL_WALLET_BALANCE
   });
