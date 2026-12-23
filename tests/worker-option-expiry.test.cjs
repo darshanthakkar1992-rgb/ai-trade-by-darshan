@@ -97,9 +97,6 @@ test("generic futures resolver is unique and permits optional underlying_type wh
   assert.ok(!route.includes('String(row?.underlying_type || "").toUpperCase() !== "INDEX"'),
     "missing optional underlying_type must not exclude a correctly keyed index future");
   assert.ok(route.includes("resolved-index-futures-v3-"), "future-resolution cache must be invalidated after resolver change");
-  assert.ok(route.includes("const monthEndSet = new Set(monthExpiries)"));
-  assert.ok(route.includes("const weeklyExpiries = availableExpiries.filter(date => !monthEndSet.has(date))"),
-    "month-end contracts must not be mislabeled as weekly expiries");
 });
 
 
@@ -132,6 +129,9 @@ test("generic option-chain resolver uses exact index instrument keys and exchang
   const end = worker.indexOf('if (url.pathname === "/api/option-chain")', start);
   assert.ok(start >= 0 && end > start, "generic option chain endpoint must exist");
   const route = worker.slice(start, end);
+  assert.ok(route.includes("const monthEndSet = new Set(monthExpiries)"));
+  assert.ok(route.includes("const weeklyExpiries = availableExpiries.filter(date => !monthEndSet.has(date))"),
+    "month-end contracts must not be mislabeled as weekly expiries");
   for (const [index, exchange] of [
     ["NIFTY", "NSE"], ["BANKNIFTY", "NSE"], ["FINNIFTY", "NSE"],
     ["MIDCPNIFTY", "NSE"], ["SENSEX", "BSE"], ["BANKEX", "BSE"]
