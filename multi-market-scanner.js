@@ -1153,7 +1153,7 @@
   }
 
   function renderSignalAudit() {
-    const body = document.getElementById("multiIndexSignalAuditRows");
+    const body = root.document?.getElementById("multiIndexSignalAuditRows");
     if (!body) return false;
     const events = root.MultiIndexPaperTrading?.getSignalAudit?.() || [];
     body.replaceChildren();
