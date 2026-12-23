@@ -516,6 +516,14 @@
     }
     const contractName = String(contract?.tradingSymbol || contract?.instrumentKey || "").trim();
     if (contractName) details.push("CONTRACT " + contractName);
+    if (Array.isArray(feed?.candidateAttempts) && feed.candidateAttempts.length > 1) {
+      const attempts = feed.candidateAttempts.map(item =>
+        String(item.symbol || item.instrumentKey || "FUT") + " " +
+        Number(item.positive || 0) + "/" + Number(item.minimumPositive || 0) +
+        (item.ready ? " READY" : "")
+      );
+      details.push("FUTURES CONTRACT CHECK " + attempts.join(" / "));
+    }
     if (feed && Number.isFinite(feed.historicalCount) &&
         Number.isFinite(feed.intradayCount) && Number.isFinite(feed.completedTodayCount)) {
       details.push("API HIST " + feed.historicalCount + " • INTRA " + feed.intradayCount +
