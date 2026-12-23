@@ -611,7 +611,14 @@
       ["H", api.latestHistoricalAt], ["I", api.latestIntradayAt], ["M", api.latestMergedAt]
     ].filter(([, value]) => value).map(([label, value]) => label + " " + formatDateTime(value));
     const apiLastSummary = " • LAST RAW " + (apiLastTimes.length ? apiLastTimes.join(" / ") : "H/I/M --");
-    return "BANKEX RAW 5M" + contractSummary + rawApiCounts + apiLastSummary +
+    const candidateSummary = Array.isArray(api.candidateAttempts) && api.candidateAttempts.length
+      ? " • CONTRACT CHECK " + api.candidateAttempts.map(item =>
+          String(item.symbol || "FUT").replace(/^BANKEX FUT /, "") + " " +
+          Number(item.positive || 0) + "/" + Number(item.minimumPositive || 0) +
+          (item.ready ? " READY" : "")
+        ).join(" / ")
+      : "";
+    return "BANKEX RAW 5M" + contractSummary + rawApiCounts + apiLastSummary + candidateSummary +
       " • HIST API TODAY[" + historicalRows.length + ":" + (historical || "--") +
       "] • I[" + (intraday || "--") + "] • M[" + (merged || "--") +
       "] • ZERO " + zero.length + "/" + mergedRows.length + quoteSummary + gapRange;
@@ -743,6 +750,24 @@
     }
   }
 
+  function classifyOptionExpiry(expiry, availableExpiries) {
+    const target = String(expiry || "");
+    const dates = [...new Set((Array.isArray(availableExpiries) ? availableExpiries : [])
+      .map(value => String(value || ""))
+      .filter(value => /^\d{4}-\d{2}-\d{2}$/.test(value)))].sort();
+    if (!dates.includes(target)) return "UNVERIFIED";
+    const sameMonth = dates.filter(value => value.slice(0, 7) === target.slice(0, 7));
+    return sameMonth.length && sameMonth[sameMonth.length - 1] === target
+      ? "MONTHLY" : "WEEKLY";
+  }
+
+  function formatOptionExpiryCoverage(items) {
+    const types = [...new Set((Array.isArray(items) ? items : [])
+      .map(item => String(item?.expiryType || "UNVERIFIED")))];
+    if (!types.length || types.includes("UNVERIFIED")) return "EXPIRY TYPE UNVERIFIED";
+    return types.sort().join(" + ");
+  }
+
   async function fetchOptionExpiry(index, expiry, expectedSpot) {
     // One generic endpoint owns the exact NSE/BSE index-key and expiry mapping,
     // including NIFTY. Avoid having a separate legacy NIFTY data path.
@@ -779,6 +804,8 @@
     }
     return {
       expiry: resolvedExpiry, ready: true, spot, rowCount: payload.data.length,
+      expiryType: classifyOptionExpiry(resolvedExpiry, payload.availableExpiries),
+      availableExpiries: Array.isArray(payload.availableExpiries) ? payload.availableExpiries : [],
       receivedAt: payload.receivedAt, rows: payload.data, expectedSpot
     };
   }
@@ -843,10 +870,12 @@
       };
     }
     available = available.slice(0, 2);
+    coverage = formatOptionExpiryCoverage(available);
     return {
-      status: "TWO EXPIRIES READY • " + coverage,
+      status: "TWO EXPIRY RESPONSES RECEIVED • " + coverage,
       chains: available.map(item => ({
-        expiry: item.expiry, expectedSpot: item.expectedSpot,
+        expiry: item.expiry, expiryType: item.expiryType,
+        expectedSpot: item.expectedSpot,
         receivedAt: item.receivedAt, data: item.rows
       }))
     };
@@ -1358,7 +1387,7 @@
         }).length;
         const optionPairs = INDEXES.filter(index => {
           const row = results.find(item => item.index === index);
-          return row && String(row.optionStatus || "").includes("TWO EXPIRIES READY");
+          return row && String(row.optionStatus || "").includes("TWO EXPIRY RESPONSES RECEIVED");
         }).length;
         const singleOptions = INDEXES.filter(index => {
           const row = results.find(item => item.index === index);
@@ -1384,7 +1413,7 @@
         const candidates = countGatedSetups(results);
         const optionSummary = optionChecksCompleted < 6
           ? " • OPTIONS CHECKING " + optionChecksCompleted + "/6"
-          : " • " + optionPairs + "/6 two-expiry option feeds" +
+          : " • " + optionPairs + "/6 two-expiry responses received" +
             (singleOptions ? " • " + singleOptions + "/6 single-expiry locked" : "");
         const futuresSummary = futuresChecksCompleted < 6
           ? " • FUTURES CHECKING " + futuresChecksCompleted + "/6"
@@ -2011,6 +2040,7 @@
     getResults: () => lastResults, getLastScanAt: () => lastScanAt, getMode: () => scannerMode,
     analyzeCandles: biasFromCandles, isRegularCashSessionCandle, isFreshCandleRow,
     evaluateMultiTimeframeAlignment, applyCandidateAnalysis, isFreshSignalCandidate,
+    classifyOptionExpiry, formatOptionExpiryCoverage,
     makeUnavailableRows, countGatedSetups, formatCandleFailure,
     applyValidationToProgressRows,
     isUpstoxRateLimited
