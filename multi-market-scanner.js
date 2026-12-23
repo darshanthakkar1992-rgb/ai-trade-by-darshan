@@ -602,7 +602,17 @@
           timeZone: "Asia/Kolkata", day: "2-digit", month: "short", year: "numeric"
         }) : "--";
     const contractSummary = " • FUT " + (contractName || "--") + " • EXP " + contractExpiry;
-    return "BANKEX RAW 5M" + contractSummary + " • HIST API TODAY[" + historicalRows.length + ":" + (historical || "--") +
+    const api = contract.candleDiagnostics || {};
+    const rawApiCounts = Number.isFinite(api.historicalCount) &&
+      Number.isFinite(api.intradayCount) && Number.isFinite(api.mergedCount)
+      ? " • API RAW H/I/M " + api.historicalCount + "/" + api.intradayCount + "/" + api.mergedCount
+      : " • API RAW H/I/M --";
+    const apiLastTimes = [
+      ["H", api.latestHistoricalAt], ["I", api.latestIntradayAt], ["M", api.latestMergedAt]
+    ].filter(([, value]) => value).map(([label, value]) => label + " " + formatDateTime(value));
+    const apiLastSummary = " • LAST RAW " + (apiLastTimes.length ? apiLastTimes.join(" / ") : "H/I/M --");
+    return "BANKEX RAW 5M" + contractSummary + rawApiCounts + apiLastSummary +
+      " • HIST API TODAY[" + historicalRows.length + ":" + (historical || "--") +
       "] • I[" + (intraday || "--") + "] • M[" + (merged || "--") +
       "] • ZERO " + zero.length + "/" + mergedRows.length + quoteSummary + gapRange;
   }
