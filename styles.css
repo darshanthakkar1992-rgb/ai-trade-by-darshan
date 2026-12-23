@@ -526,7 +526,9 @@ body.ui-light .brand p{font-size:13px;color:var(--dashboard-muted);font-weight:6
 .dashboard-index-ident{display:flex;flex-direction:column;gap:3px;min-width:0}
 .dashboard-index-ident strong{font-size:14px;font-weight:900;letter-spacing:.15px}
 .dashboard-index-ident small{font-size:17px;font-weight:900;font-variant-numeric:tabular-nums;white-space:nowrap}
-.dashboard-index-change{justify-self:center;min-width:78px;padding:8px 7px;border-radius:9px;text-align:center;font-size:12px;font-weight:900;white-space:nowrap}
+.dashboard-index-change{justify-self:center;min-width:78px;padding:7px 5px;border-radius:9px;text-align:center;font-size:11px;font-weight:900;white-space:nowrap;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;line-height:1.15}
+.dashboard-change-points{font-size:11px;font-weight:950;font-variant-numeric:tabular-nums}
+.dashboard-change-percent{font-size:10px;font-weight:850;font-variant-numeric:tabular-nums;opacity:.92}
 .dashboard-index-change.positive{margin:0;background:var(--dashboard-green-bg);color:var(--dashboard-green)}
 .dashboard-index-change.negative{margin:0;background:var(--dashboard-red-bg);color:var(--dashboard-red)}
 .dashboard-index-change.neutral{margin:0;background:#edf2f7;color:#596a80}
@@ -733,7 +735,8 @@ body.ui-dark #dashboardLegacyStatusMount .demo-status-item strong{color:#edf5ff}
   .dashboard-index-row{grid-template-columns:minmax(95px,1fr) 74px 68px 78px;min-height:61px;padding:7px;gap:5px}
   .dashboard-index-ident strong{font-size:12px}
   .dashboard-index-ident small{font-size:14px}
-  .dashboard-index-change{min-width:0;padding:7px 3px;font-size:10px}
+  .dashboard-index-change{min-width:0;padding:6px 2px;font-size:9px;gap:2px}
+  .dashboard-change-points,.dashboard-change-percent{font-size:9px}
   .dashboard-index-trend{font-size:8px}
   .dashboard-index-signal{font-size:9px;padding:8px 3px}
   .dashboard-index-open{font-size:8px}
@@ -761,7 +764,8 @@ body.ui-dark #dashboardLegacyStatusMount .demo-status-item strong{color:#edf5ff}
   .dashboard-index-row{grid-template-columns:minmax(84px,1fr) 66px 58px 69px;gap:4px;padding:6px}
   .dashboard-index-ident strong{font-size:11px}
   .dashboard-index-ident small{font-size:12px}
-  .dashboard-index-change{font-size:9px}
+  .dashboard-index-change{font-size:8px;padding:5px 1px;gap:1px}
+  .dashboard-change-points,.dashboard-change-percent{font-size:8px}
   .dashboard-index-signal{font-size:8px}
   .app-nav-tab{font-size:9px}
 }
