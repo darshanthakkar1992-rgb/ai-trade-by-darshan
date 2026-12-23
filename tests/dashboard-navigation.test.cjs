@@ -254,9 +254,14 @@ test("Market Overview shows point and percent changes and does not wait for cand
   assert.match(layout, /function sessionChange\([\s\S]*?previousCloseOverride = null/);
   assert.match(layout, /return \{ points, percent, previousClose \}/);
   assert.match(layout, /const displaySnapshot = scannerMode === "live"[\s\S]*?AITradeGetIndexDisplaySnapshot/);
-  assert.doesNotMatch(layout, /freshIndexQuote|freshIndexPreviousClose/);
+  assert.doesNotMatch(cards, /freshIndexQuote|freshIndexPreviousClose/);
   assert.match(layout, /displaySnapshot\?\.previousClose/);
-  assert.match(layout, /hasChangeReference/);
+  assert.match(cards, /hasChangeReference/);
+  const signalQuoteStart = layout.indexOf("function freshIndexQuote(");
+  const signalQuoteEnd = layout.indexOf("\n  function scannerRowIsFresh(", signalQuoteStart);
+  const signalQuote = layout.slice(signalQuoteStart, signalQuoteEnd);
+  assert.match(signalQuote, /AITradeGetIndexDisplaySnapshot/);
+  assert.doesNotMatch(layout, /function freshIndexPreviousClose/);
   assert.match(layout, /dashboard-change-points/);
   assert.match(layout, /dashboard-change-percent/);
   assert.match(script, /let coveragePreviousCloses = \{\}/);
