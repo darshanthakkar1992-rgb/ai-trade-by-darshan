@@ -529,7 +529,7 @@ assert.equal(missingHigherTimeframe.valid, false);
 assert.equal(missingHigherTimeframe.reason, "30M_DATA_NOT_READY");
 
 const staleHigherTimeframe = globalThis.MultiIndexScanner.evaluateMultiTimeframeAlignment([
-  { index: "NIFTY", interval: 15, status: "BULLISH BIAS", lastCandleAt: new Date(FIXED_NOW - 46 * 60000).toISOString(),"stale higher TF aligned timestamp },
+  { index: "NIFTY", interval: 15, status: "BULLISH BIAS", lastCandleAt: new Date(FIXED_NOW - 46 * 60000).toISOString() },
   { index: "NIFTY", interval: 30, status: "BULLISH BIAS", lastCandleAt: new Date(FIXED_NOW - 30 * 60000).toISOString() }
 ], "NIFTY", "BULLISH", 5, FIXED_NOW);
 assert.equal(staleHigherTimeframe.valid, false);
