@@ -128,7 +128,7 @@ test("Option Chain exposes LTP, OI, Greeks and the complete Full Chain view", ()
   assert.match(styles, /\.option-chain-table\[data-view="full"\]\{width:max-content;min-width:2380px\}/);
   assert.match(styles, /#dashboardOptionChainModal \.option-chain-view-buttons\{grid-template-columns:repeat\(4,minmax\(0,1fr\)\)\}/);
   assert.match(html, /id="optionChainViewHint"/);
-  assert.match(html, /id="optionChainTable"[^>]*data-view="ltp"/);
+  assert.match(html, /id="optionChainTable"[^>]*data-view="full"/);
   assert.match(script, /function setOptionChainView\(view\)/);
   assert.match(script, /setOptionChainView\("full"\)/);
   assert.match(script, /option-strike-pcr/);
