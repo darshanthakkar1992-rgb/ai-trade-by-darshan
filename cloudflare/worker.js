@@ -279,6 +279,37 @@ async function parseInstrumentMasterResponse(response) {
   return JSON.parse(source);
 }
 
+// Resolve the nearest listed expiries without assuming every index has weekly contracts.
+function resolveIndexOptionExpirySelectors(indexId, availableExpiries) {
+  const byMonth = new Map();
+  for (const date of availableExpiries) {
+    const month = date.slice(0, 7);
+    if (!byMonth.has(month)) byMonth.set(month, []);
+    byMonth.get(month).push(date);
+  }
+  const monthExpiries = [...byMonth.values()].map(dates => dates[dates.length - 1]);
+  const monthEndSet = new Set(monthExpiries);
+  const weeklyExpiries = availableExpiries.filter(date => !monthEndSet.has(date));
+  // SEBI allows one weekly benchmark index per exchange: NIFTY on NSE and
+  // SENSEX on BSE. Other supported indices are monthly-only and use their
+  // nearest listed monthly dates for the legacy week selector aliases.
+  const weeklyBenchmarkIndexes = new Set(["NIFTY", "SENSEX"]);
+  const selectorExpiries = weeklyBenchmarkIndexes.has(indexId)
+    ? availableExpiries
+    : weeklyExpiries.length ? weeklyExpiries : availableExpiries;
+  return {
+    nearest_expiry: availableExpiries[0],
+    next_expiry: availableExpiries[1],
+    third_expiry: availableExpiries[2],
+    current_week: selectorExpiries[0],
+    next_week: selectorExpiries[1],
+    far_week: selectorExpiries[2],
+    current_month: monthExpiries[0],
+    next_month: monthExpiries[1],
+    far_month: monthExpiries[2]
+  };
+}
+
 // Share a compact exchange-specific instrument snapshot across concurrent requests
 // in the same Worker isolate. Never load Upstox's much larger complete master here.
 const exchangeMasterMemory = new Map();
@@ -1942,34 +1973,7 @@ export default {
         const availableExpiries = [...expirySet].sort();
         let resolvedExpiry = expiry;
         if (!/^\d{4}-\d{2}-\d{2}$/.test(expiry)) {
-          const byMonth = new Map();
-          for (const date of availableExpiries) {
-            const month = date.slice(0, 7);
-            if (!byMonth.has(month)) byMonth.set(month, []);
-            byMonth.get(month).push(date);
-          }
-          const monthExpiries = [...byMonth.values()].map(dates => dates[dates.length - 1]);
-          const monthEndSet = new Set(monthExpiries);
-          const weeklyExpiries = availableExpiries.filter(date => !monthEndSet.has(date));
-          // NSE offers weekly index options only on NIFTY; BSE only on SENSEX.
-          // BANKNIFTY, FINNIFTY, MIDCPNIFTY and BANKEX are monthly-only, so the
-          // legacy current_week selector must fall back to their nearest listed expiry.
-          const weeklyBenchmarkIndexes = new Set(["NIFTY", "SENSEX"]);
-          const selectors = {
-            nearest_expiry: availableExpiries[0],
-            next_expiry: availableExpiries[1],
-            third_expiry: availableExpiries[2],
-            current_week: weeklyExpiries[0] || availableExpiries[0],
-            next_week: weeklyExpiries[1] || availableExpiries[1],
-            far_week: weeklyExpiries[2] || availableExpiries[2],
-            current_month: monthExpiries[0],
-            next_month: monthExpiries[1],
-            far_month: monthExpiries[2]
-          };
-          if (weeklyBenchmarkIndexes.has(indexId) && monthExpiries[0] &&
-              availableExpiries[0] === monthExpiries[0] && !weeklyExpiries.includes(monthExpiries[0])) {
-            selectors.current_week = monthExpiries[0];
-          }
+          const selectors = resolveIndexOptionExpirySelectors(indexId, availableExpiries);
           resolvedExpiry = selectors[expiry];
         }
         if (!resolvedExpiry || !availableExpiries.includes(resolvedExpiry)) {
