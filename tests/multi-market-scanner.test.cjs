@@ -41,6 +41,18 @@ test("option expiry classifier distinguishes weekly dates from each month's last
   assert.equal(scanner.classifyOptionExpiry("2027-02-01", listed), "UNVERIFIED");
 });
 
+test("live scanner requests the two nearest listed expiries before fallback selectors", () => {
+  const start = scannerSource.indexOf("async function fetchOptionStatus(index, expectedSpot)");
+  const end = scannerSource.indexOf("async function runPool", start);
+  assert.ok(start >= 0 && end > start, "option status selector function must exist");
+  const body = scannerSource.slice(start, end);
+  assert.ok(body.includes('fetchPair(["nearest_expiry", "next_expiry"])'));
+  assert.ok(body.indexOf('fetchPair(["nearest_expiry", "next_expiry"])') <
+    body.indexOf('fetchPair(["current_month", "next_month"])'));
+  assert.doesNotMatch(body, /fetchPair\(\["current_week", "next_week"\]\)/);
+  assert.match(body, /const coverage = formatOptionExpiryCoverage\(available\);/);
+});
+
 test("live BUY candidates expire when their option-chain validation is older than two minutes", () => {
   const fresh = {
     interval: 5,

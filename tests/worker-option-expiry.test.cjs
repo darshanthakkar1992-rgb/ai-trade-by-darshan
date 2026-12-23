@@ -15,7 +15,7 @@ test("every private health and market-data route is behind the signed-session ga
 });
 
 test("multi-index option-chain accepts ISO expiry dates", () => {
-  const allowedExpiryFixed = "far_month|\\d{4}-\\d{2}-\\d{2}";
+  const allowedExpiryFixed = "nearest_expiry|next_expiry|third_expiry|current_week|next_week|far_week|current_month|next_month|far_month|\\d{4}-\\d{2}-\\d{2}";
   const dateCheckFixed = "!/^\\d{4}-\\d{2}-\\d{2}$/.test(expiry)";
   const allowedExpiryDoubleEscaped = "far_month|\\\\d{4}-\\\\d{2}-\\\\d{2}";
   const dateCheckDoubleEscaped = "!/^\\\\d{4}-\\\\d{2}-\\\\d{2}$/.test(expiry)";
@@ -24,9 +24,21 @@ test("multi-index option-chain accepts ISO expiry dates", () => {
   assert.ok(!worker.includes(allowedExpiryDoubleEscaped), "API allowlist must not be double-escaped");
   assert.ok(!worker.includes(dateCheckDoubleEscaped), "date selector must not be double-escaped");
 
-  const expiryPattern = new RegExp("^(current_week|next_week|far_week|current_month|next_month|far_month|\\d{4}-\\d{2}-\\d{2})$");
+  const expiryPattern = new RegExp("^(nearest_expiry|next_expiry|third_expiry|current_week|next_week|far_week|current_month|next_month|far_month|\\d{4}-\\d{2}-\\d{2})$");
   assert.equal(expiryPattern.test("2026-12-31"), true);
   assert.equal(expiryPattern.test("current_week"), true);
+  assert.equal(expiryPattern.test("nearest_expiry"), true);
+  assert.equal(expiryPattern.test("next_expiry"), true);
+});
+
+test("generic option-chain resolver exposes the two nearest listed expiry selectors", () => {
+  const start = worker.indexOf('if (url.pathname === "/api/index-option-chain")');
+  const end = worker.indexOf('if (url.pathname === "/api/option-chain")', start);
+  assert.ok(start >= 0 && end > start, "generic option chain endpoint must exist");
+  const route = worker.slice(start, end);
+  assert.ok(route.includes("nearest_expiry: availableExpiries[0]"));
+  assert.ok(route.includes("next_expiry: availableExpiries[1]"));
+  assert.ok(route.includes("third_expiry: availableExpiries[2]"));
 });
 
 test("NIFTY futures route reuses the cached compact NSE instrument master", () => {
