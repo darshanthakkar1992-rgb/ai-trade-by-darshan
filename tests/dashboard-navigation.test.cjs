@@ -253,9 +253,10 @@ test("Live Signals displays fresh scanner candidates while the paper monitor is 
 test("Market Overview shows point and percent changes and does not wait for candle warm-up to show live quotes", () => {
   assert.match(layout, /function sessionChange\([\s\S]*?previousCloseOverride = null/);
   assert.match(layout, /return \{ points, percent, previousClose \}/);
-  assert.match(layout, /const livePrice = scannerMode === "live" \? freshIndexQuote\(index, now\) : null/);
-  assert.doesNotMatch(layout, /const livePrice = primaryBatchReady && scannerMode === "live"/);
-  assert.match(layout, /freshIndexPreviousClose\(index, now\)/);
+  assert.match(layout, /const displaySnapshot = scannerMode === "live"[\s\S]*?AITradeGetIndexDisplaySnapshot/);
+  assert.doesNotMatch(layout, /freshIndexQuote|freshIndexPreviousClose/);
+  assert.match(layout, /displaySnapshot\?\.previousClose/);
+  assert.match(layout, /hasChangeReference/);
   assert.match(layout, /dashboard-change-points/);
   assert.match(layout, /dashboard-change-percent/);
   assert.match(script, /let coveragePreviousCloses = \{\}/);
