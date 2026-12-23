@@ -62,16 +62,21 @@ test("chart header and daily change use the same verified official close as the 
   const end = script.indexOf("\nfunction ", start + 1);
   assert.ok(start >= 0 && end > start, "chart market display updater must exist");
   const updateMarket = script.slice(start, end);
-  assert.ok(updateMarket.includes("window.AITradeGetOfficialIndexClose?.(indexName)"),
+  const headerStart = script.indexOf("function renderIndexPriceHeader()");
+  const headerEnd = script.indexOf("\nfunction updateMarket(", headerStart);
+  const header = script.slice(headerStart, headerEnd);
+  assert.ok(header.includes("window.AITradeGetOfficialIndexClose?.(indexName)"),
     "selected chart must read its index-specific verified official close");
-  assert.ok(updateMarket.includes("const displayPrice = hasOfficialClose ? officialClosePrice : price;"),
-    "chart header must prefer the official close while preserving candle price as fallback");
-  assert.ok(updateMarket.includes('$("indexPrice").textContent = money(displayPrice);'),
-    "chart header price must display the official close when available");
-  assert.ok(updateMarket.includes("displayPrice - dailyReferenceClose"),
-    "daily change must be calculated from the displayed official close after market close");
-  assert.ok(updateMarket.includes("Keep the candle-derived"),
-    "official close display must not overwrite candle data used by chart analysis");
+  assert.ok(header.includes("window.AITradeGetIndexPrice?.(indexName)"),
+    "selected chart must read the same validated quote as Market Overview");
+  assert.ok(header.includes("hasFreshLiveQuote ? liveQuotePrice"),
+    "open-session chart header must use the shared live LTP rather than a candle close");
+  assert.ok(header.includes("Number(liveQuote.previousClose)"),
+    "daily change must use the previous close from the same live quote snapshot");
+  assert.ok(header.includes("WAITING FOR A FRESH UPSTOX INDEX QUOTE"),
+    "stale live quotes must not be presented as live chart prices");
+  assert.ok(updateMarket.includes("renderIndexPriceHeader()"),
+    "market renderer must use the shared live index price header");
 });
 
 test("chart OHLC strip always displays the selected candle close value", () => {
