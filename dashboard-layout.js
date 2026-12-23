@@ -644,39 +644,43 @@
     const freshFiveMinute = freshFiveMinuteCandles &&
       ["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(String(fiveMinute.status || ""));
     const verifiedCandles = Array.isArray(fiveMinute?.candles) ? fiveMinute.candles : [];
-    // Chart and Overview share one exchange-status-aware display snapshot.
-    const displaySnapshot = scannerMode === "live"
-      ? window.AITradeGetIndexDisplaySnapshot?.(index, now) : null;
+    // Use the same exchange-status-aware display snapshot as the chart header.
+    // The scanner can be in historical/idle mode while a validated market quote
+    // is still the correct display price; scanner mode must not hide that quote.
+    const displaySnapshot = window.AITradeGetIndexDisplaySnapshot?.(index, now) || null;
     const livePrice = Number(displaySnapshot?.price);
     const livePreviousClose = Number(displaySnapshot?.previousClose);
     const hasLiveDisplayPrice = Number.isFinite(livePrice) && livePrice > 0;
+    const hasSnapshotPreviousClose = hasLiveDisplayPrice &&
+      Number.isFinite(livePreviousClose) && livePreviousClose > 0;
     const officialClose = window.AITradeGetOfficialIndexClose?.(index) || null;
     const officialClosePrice = Number(officialClose?.price);
     const validOfficialClose = Number.isFinite(officialClosePrice) && officialClosePrice > 0;
     const exchangeStatus = window.AITradeGetIndexExchangeMarketStatus?.(index) || null;
     const marketConfirmedClosed = exchangeStatus?.open === false &&
       ["NORMAL_CLOSE", "CLOSING_END"].includes(exchangeStatus?.status);
-    const price = scannerMode === "live"
-      ? hasLiveDisplayPrice ? livePrice : null
+    const price = hasLiveDisplayPrice
+      ? livePrice
+      : scannerMode === "live" ? null
       : validOfficialClose ? officialClosePrice : null;
-    const priceLabel = scannerMode === "live"
-      ? String(displaySnapshot?.priceLabel ||
-          (marketConfirmedClosed ? "CLOSE UNAVAILABLE" : "WAITING FOR VERIFIED MARKET STATUS"))
-      : validOfficialClose ? "OFFICIAL CLOSE"
-      : scannerMode === "historical" ? "CLOSE UNAVAILABLE"
-      : hasPrimaryOverviewRow ? "PRICE" : "LOADING";
-    // Live daily change uses exactly the same previous-close value as the chart.
-    // If that reference is absent, show no change rather than deriving a different one from candles.
+    const priceLabel = String(displaySnapshot?.priceLabel ||
+      (validOfficialClose ? "OFFICIAL CLOSE" :
+        marketConfirmedClosed ? "CLOSE UNAVAILABLE" :
+        scannerMode === "historical" ? "CLOSE UNAVAILABLE" :
+        hasPrimaryOverviewRow ? "PRICE" : "LOADING"));
+    // Use the snapshot's previous close whenever available, exactly as the chart does.
+    // Candle-based fallback remains available only when a verified snapshot
+    // does not provide the exchange's previous close.
     // Draw each mini-chart from that index's own fresh 5-minute feed. Do not
     // make all six charts wait for a global six-index completeness flag.
     const candles = hasPrimaryOverviewRow && (freshFiveMinuteCandles || scannerMode === "historical")
       ? verifiedCandles : [];
-    const hasChangeReference = scannerMode === "live"
-      ? Number.isFinite(livePreviousClose) && livePreviousClose > 0
-      : verifiedCandles.length > 0;
+    const hasChangeReference = hasSnapshotPreviousClose ||
+      (scannerMode !== "live" && verifiedCandles.length > 0);
     const change = price != null && hasChangeReference
-      ? sessionChange(price, candles, now, scannerMode === "live",
-          scannerMode === "live" ? livePreviousClose : null)
+      ? sessionChange(price, candles, now,
+          displaySnapshot?.source === "UPSTOX_LIVE_INDEX_QUOTE",
+          hasSnapshotPreviousClose ? livePreviousClose : null)
       : null;
     // Feed the current validated WebSocket quote into the Overview sparkline.
     // The main chart updates on every live tick, while verifiedCandles only
@@ -684,7 +688,7 @@
     // provisional point the mini-chart looks frozen between candle closes.
     const sparklineCandles = dashboardLiveSparklineCandles(
       index, candles, price, displaySnapshot?.receivedAt,
-      scannerMode === "live" && displaySnapshot?.source === "UPSTOX_LIVE_INDEX_QUOTE"
+      displaySnapshot?.source === "UPSTOX_LIVE_INDEX_QUOTE"
     );
     const historicalBiasReady = hasPrimaryOverviewRow && scannerMode === "historical" &&
       verifiedCandles.length >= 60 &&
