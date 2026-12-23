@@ -1893,7 +1893,7 @@ export default {
         BANKEX: { exchange: "BSE", aliases: ["BANKEX", "BSE BANKEX"] }
       };
       if (!definitions[indexId] ||
-          !/^(current_week|next_week|far_week|current_month|next_month|far_month|\d{4}-\d{2}-\d{2})$/.test(expiry)) {
+          !/^(nearest_expiry|next_expiry|third_expiry|current_week|next_week|far_week|current_month|next_month|far_month|\d{4}-\d{2}-\d{2})$/.test(expiry)) {
         return json({ ok: false, error: "INVALID_INDEX_OPTION_CHAIN_PARAMETERS" }, 400, headers);
       }
       try {
@@ -1952,6 +1952,9 @@ export default {
           const monthEndSet = new Set(monthExpiries);
           const weeklyExpiries = availableExpiries.filter(date => !monthEndSet.has(date));
           const selectors = {
+            nearest_expiry: availableExpiries[0],
+            next_expiry: availableExpiries[1],
+            third_expiry: availableExpiries[2],
             current_week: weeklyExpiries[0],
             next_week: weeklyExpiries[1],
             far_week: weeklyExpiries[2],
