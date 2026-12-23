@@ -65,6 +65,20 @@ test("progressive validated signals and blocked setup reasons are retained in lo
       item => item.event === "VALIDATED • SIGNAL ONLY (ENTRY LOCKED)"
     ).length, 1, "repeated progress callbacks must not duplicate the same candle signal");
 
+    const interimBlocked = {
+      ...candidate("NIFTY", "PE", 5),
+      status: "BEARISH BIAS",
+      signalStatus: "WAIT • WAIT • 240M CONFIRMATION PENDING",
+      optionAnalysis: { action: "WAIT", reason: "WAIT • 240M CONFIRMATION PENDING" }
+    };
+    paperTrading.onScanProgress([interimBlocked], {
+      stage: "BACKGROUND CANDLE FEEDS", receivedAt: now + 1500,
+      complete: false, historical: false
+    });
+    assert.equal(paperTrading.getSignalAudit().filter(
+      item => item.event === "WAIT • SETUP BLOCKED"
+    ).length, 0, "interim WAIT reasons must not be persisted as final blockers");
+
     const blocked = {
       ...candidate("NIFTY", "PE", 5),
       status: "BEARISH BIAS",

@@ -779,8 +779,14 @@
     }
 
     for (const row of rows) {
-      if (["BUY CE", "BUY PE"].includes(row?.signalStatus)) recordCandidateSignal(row, now);
-      else recordBlockedSetup(row, now);
+      if (["BUY CE", "BUY PE"].includes(row?.signalStatus)) {
+        // Validated candidates can be recorded as soon as they are confirmed.
+        recordCandidateSignal(row, now);
+      } else if (meta.complete === true) {
+        // WAIT reasons can change while progressive feeds are still arriving.
+        // Record only the final completed-scan blocker, not interim pending states.
+        recordBlockedSetup(row, now);
+      }
     }
 
     if (!allowNewEntries) {
