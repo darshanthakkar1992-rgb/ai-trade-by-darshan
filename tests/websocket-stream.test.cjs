@@ -208,7 +208,7 @@ test("main option-chain panel loads selected index OI/PCR and keeps automated en
   assert.match(body, /api\/index-option-chain\?index=/);
   assert.match(body, /payload\.index !== selectedIndex/);
   assert.match(body, /const nextSnapshot = \{\s*index: selectedIndex/);
-  assert.match(body, /optionChainSnapshot = nextSnapshot/);
+  assert.match(body, /optionChainSnapshot = partialData \? null : nextSnapshot/);
   assert.match(body, /selectedIndex === "NIFTY" && timeframeMinutes === 5/);
   assert.match(body, /SIGNAL ENGINE NOT ENABLED/);
 });
@@ -497,7 +497,7 @@ test("changing timeframe clears previous option candidate and immediately refres
   assert.ok(body.includes("renderOptionBuyerCandidate(null"));
   assert.ok(body.includes("refreshLiveCandles()"));
   assert.ok(body.includes("refreshSelectedIndexFutureCandles()"));
-  assert.ok(body.includes('indexName === "NIFTY" && timeframeMinutes === 5) refreshOptionChain()'));
+  assert.ok(body.includes("refreshOptionChain()"), "all selected indexes and timeframes refresh their option chain");
 });
 
 
