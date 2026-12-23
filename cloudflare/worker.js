@@ -1566,7 +1566,10 @@ export default {
         const authHeaders = { "Accept": "application/json", "Authorization": "Bearer " + env.UPSTOX_ACCESS_TOKEN };
         const intervalMs = Number(interval) * 60000;
         const sessionStart = Date.parse(today + "T09:15:00+05:30");
-        const candidateLimit = indexId === "BANKEX" ? Math.min(4, futureCandidates.length) : 1;
+        // Try up to three nearby contracts when the nearest has no usable
+        // current-session candles. BANKEX keeps its four-contract diagnostic
+        // sweep because its BSE futures feed has previously returned stale rows.
+        const candidateLimit = Math.min(indexId === "BANKEX" ? 4 : 3, futureCandidates.length);
         const candidateAttempts = [];
         let selectedCandidate = null;
         let bestCandidate = null;
@@ -1693,10 +1696,10 @@ export default {
                Number(attempt.latestCompletedTodayTime || 0) > Number(bestCandidate.latestCompletedTodayTime || 0))) {
             bestCandidate = attempt;
           }
-          // Try the next BANKEX future only when the nearer contract lacks a fresh,
-          // sufficiently dense current-session feed. Scanner VWAP/relative-volume
-          // and direction checks remain mandatory after contract selection.
-          if (indexId !== "BANKEX" || readyForCurrentSession) {
+          // If the nearest contract is missing/stale or has too few current-session
+          // bars, try the next listed future. This is a data-source fallback only;
+          // scanner VWAP/relative-volume and direction checks remain mandatory.
+          if (readyForCurrentSession) {
             selectedCandidate = attempt;
             break;
           }
@@ -1729,7 +1732,8 @@ export default {
         };
         const candleDiagnostics = {
           ...selectedCandidate.candleDiagnostics,
-          ...(indexId === "BANKEX" && Number(interval) === 5 ? { candidateAttempts } : {})
+          ...(Number(interval) === 5 && (indexId === "BANKEX" || candidateAttempts.length > 1)
+            ? { candidateAttempts } : {})
         };
         // Opt-in raw feed diagnostics for BANKEX 5-minute candles. Keep the
         // normal six-index response lean; this exposes source-level timestamps

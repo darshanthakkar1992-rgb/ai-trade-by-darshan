@@ -516,6 +516,14 @@
     }
     const contractName = String(contract?.tradingSymbol || contract?.instrumentKey || "").trim();
     if (contractName) details.push("CONTRACT " + contractName);
+    if (Array.isArray(feed?.candidateAttempts) && feed.candidateAttempts.length > 1) {
+      const attempts = feed.candidateAttempts.map(item =>
+        String(item.symbol || item.instrumentKey || "FUT") + " " +
+        Number(item.positive || 0) + "/" + Number(item.minimumPositive || 0) +
+        (item.ready ? " READY" : "")
+      );
+      details.push("FUTURES CONTRACT CHECK " + attempts.join(" / "));
+    }
     if (feed && Number.isFinite(feed.historicalCount) &&
         Number.isFinite(feed.intradayCount) && Number.isFinite(feed.completedTodayCount)) {
       details.push("API HIST " + feed.historicalCount + " • INTRA " + feed.intradayCount +
@@ -633,8 +641,11 @@
     return Number.isInteger(count) && count === 0;
   }
 
-  async function fetchFutureConfirmation(index, expectedSpot, spotBias) {
-    if (!Number.isFinite(expectedSpot) || expectedSpot <= 0 || !spotBias) {
+  async function fetchFutureConfirmation(index, expectedSpot) {
+    // A single 5m spot bias must not decide futures direction for every
+    // timeframe. Fetch and validate VWAP once, then compare it with each
+    // candidate timeframe's own technical side in applyCandidateAnalysis.
+    if (!Number.isFinite(expectedSpot) || expectedSpot <= 0) {
       return { status: "SPOT DATA NOT READY" };
     }
     const query = new URLSearchParams({ index, interval: "5" });
@@ -691,28 +702,35 @@
         diagnosticsText
       };
     }
-    if (spotBias === "BULLISH BIAS") {
-      return {
-        status: quality.futureClose > quality.vwap ? "BULLISH VWAP CONFIRM" : "FUTURES DIRECTION CONFLICT",
-        dataResponseReceived: true,
-        receivedAt: payload.receivedAt,
-        diagnosticsText
-      };
-    }
-    if (spotBias === "BEARISH BIAS") {
-      return {
-        status: quality.futureClose < quality.vwap ? "BEARISH VWAP CONFIRM" : "FUTURES DIRECTION CONFLICT",
-        dataResponseReceived: true,
-        receivedAt: payload.receivedAt,
-        diagnosticsText
-      };
-    }
     return {
-      status: "FUTURES VWAP READY • NO CLEAR SPOT TREND",
+      status: "FUTURES VWAP READY",
+      vwap: quality.vwap,
+      futureClose: quality.futureClose,
+      volumeOK: quality.volumeOK === true,
+      volumeBaseline: quality.volumeBaseline,
+      volumeSamples: quality.volumeSamples,
       dataResponseReceived: true,
       receivedAt: payload.receivedAt,
       diagnosticsText
     };
+  }
+
+  function futureStatusForSide(futuresData, side) {
+    const status = String(futuresData?.status || "FUTURES DATA NOT READY");
+    if (!status.startsWith("FUTURES VWAP READY")) return status;
+    const vwap = Number(futuresData?.vwap);
+    const futureClose = Number(futuresData?.futureClose);
+    if (!Number.isFinite(vwap) || vwap <= 0 ||
+        !Number.isFinite(futureClose) || futureClose <= 0) {
+      return "FUTURES VWAP DATA NOT READY";
+    }
+    if (side === "BULLISH") {
+      return futureClose > vwap ? "BULLISH VWAP CONFIRM" : "FUTURES DIRECTION CONFLICT";
+    }
+    if (side === "BEARISH") {
+      return futureClose < vwap ? "BEARISH VWAP CONFIRM" : "FUTURES DIRECTION CONFLICT";
+    }
+    return "FUTURES VWAP READY";
   }
 
   async function fetchBreadth(index) {
@@ -1221,7 +1239,10 @@
     };
     const futuresEntry = futuresMap.get(item.index);
     const futuresData = typeof futuresEntry === "string" ? { status: futuresEntry } : (futuresEntry || {});
-    const futuresStatus = futuresData.status || "FUTURES DATA NOT READY";
+    const futuresStatus = futureStatusForSide(futuresData, side);
+    // Display the candidate timeframe's own futures direction, not the
+    // index-wide 5m technical bias used by the old implementation.
+    item.futuresStatus = futuresStatus;
     const priceAction = root.MultiIndexPriceAction?.analyze(
       item.candles, side, {
         interval: item.interval, now, maxRiskPct: 1, rewardRisk: 1.5,
@@ -1400,14 +1421,14 @@
           const row = results.find(item => item.index === index);
           return row && row.futuresDataReceived === true;
         }).length;
-        const futuresFeeds = INDEXES.filter(index => {
-          const row = results.find(item => item.index === index);
-          return row && /FUTURES VWAP READY|VWAP CONFIRM|FUTURES DIRECTION CONFLICT/.test(String(row.futuresStatus || ""));
-        }).length;
-        const futuresConfirms = INDEXES.filter(index => {
-          const row = results.find(item => item.index === index);
-          return row && String(row.futuresStatus || "").includes("VWAP CONFIRM");
-        }).length;
+        const futuresFeeds = INDEXES.filter(index =>
+          results.some(row => row.index === index &&
+            /FUTURES VWAP READY|VWAP CONFIRM|FUTURES DIRECTION CONFLICT/.test(String(row.futuresStatus || "")))
+        ).length;
+        const futuresConfirms = INDEXES.filter(index =>
+          results.some(row => row.index === index &&
+            /^(BULLISH|BEARISH) VWAP CONFIRM$/.test(String(row.futuresStatus || "")))
+        ).length;
         const breadthReadiness = summarizeBreadthReadiness(results);
         const candidates = countGatedSetups(results);
         const optionSummary = optionChecksCompleted < 6
@@ -1699,10 +1720,8 @@
           index, status: "PAUSED • UPSTOX RATE LIMIT", skipped: true
         };
         const fiveMinute = results.find(item => item.index === index && item.interval === 5);
-        const spotBias = fiveMinute && ["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(fiveMinute.status)
-          ? fiveMinute.status : null;
         try {
-          const futureResult = await fetchFutureConfirmation(index, fiveMinute?.close, spotBias);
+          const futureResult = await fetchFutureConfirmation(index, fiveMinute?.close);
           markRateLimit(futureResult);
           return { index, ...futureResult };
         } catch (error) {
@@ -2031,7 +2050,7 @@
 
   root.MultiIndexScanner = Object.freeze({
     start, startHistorical, stop, refresh, refreshHistorical, renderLatest, warmOverview, fetchBreadth, evaluateFutureVwap,
-    formatFutureQualityStatus,
+    futureStatusForSide, formatFutureQualityStatus,
     formatBreadthStatus, applyBreadthSnapshot, summarizeBreadthReadiness,
     hasExplicitlyMissingCurrentSessionFutures,
     isScannerDisplayVisible, renderSignalAudit,

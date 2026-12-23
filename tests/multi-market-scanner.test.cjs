@@ -57,6 +57,38 @@ test("live scan summary clearly describes 60-row technical readiness, not scan p
   assert.match(scannerSource, /\/60 timeframes with valid technical bias/);
 });
 
+test("futures VWAP direction is resolved against each candidate timeframe, not the 5-minute spot bias", () => {
+  const scanner = globalThis.MultiIndexScanner;
+  const ready = {
+    status: "FUTURES VWAP READY",
+    futureClose: 99,
+    vwap: 100,
+    receivedAt: new Date(FIXED_NOW).toISOString()
+  };
+  assert.equal(scanner.futureStatusForSide(ready, "BEARISH"), "BEARISH VWAP CONFIRM");
+  assert.equal(scanner.futureStatusForSide(ready, "BULLISH"), "FUTURES DIRECTION CONFLICT");
+  assert.equal(scanner.futureStatusForSide({ ...ready, futureClose: 101 }, "BULLISH"), "BULLISH VWAP CONFIRM");
+  assert.equal(scanner.futureStatusForSide(ready, null), "FUTURES VWAP READY");
+  assert.equal(scanner.futureStatusForSide({
+    ...ready, status: "FUTURES VOLUME BELOW AVERAGE"
+  }, "BEARISH"), "FUTURES VOLUME BELOW AVERAGE");
+  assert.equal(scanner.futureStatusForSide({
+    ...ready, vwap: null
+  }, "BEARISH"), "FUTURES VWAP DATA NOT READY");
+});
+
+test("futures feed fetch retains VWAP and future close without borrowing the 5-minute spot direction", () => {
+  const start = scannerSource.indexOf("async function fetchFutureConfirmation(index, expectedSpot)");
+  const end = scannerSource.indexOf("function futureStatusForSide", start);
+  assert.ok(start >= 0 && end > start);
+  const body = scannerSource.slice(start, end);
+  assert.doesNotMatch(body, /spotBias/);
+  assert.match(body, /status: "FUTURES VWAP READY"/);
+  assert.match(body, /vwap: quality\.vwap/);
+  assert.match(body, /futureClose: quality\.futureClose/);
+  assert.match(scannerSource, /futureStatusForSide\(futuresData, side\)/);
+});
+
 test("live BUY candidates expire when their option-chain validation is older than two minutes", () => {
   const fresh = {
     interval: 5,
@@ -338,6 +370,18 @@ const feedDiagnosticStatus = globalThis.MultiIndexScanner.formatFutureQualitySta
 );
 assert.match(feedDiagnosticStatus, /API HIST 64 • INTRA 0 • TODAY 0/);
 assert.match(feedDiagnosticStatus, /LATEST API 17 Dec, 03:25 pm/i);
+
+const fallbackCandidateStatus = globalThis.MultiIndexScanner.formatFutureQualityStatus(
+  { status: "FUTURES VOLUME NOT READY", sessionCandleCount: 26, expectedBars: 26,
+    positiveBars: 4, minimumPositiveBars: 13, reason: "INSUFFICIENT_CURRENT_SESSION_VOLUME_BARS" },
+  { tradingSymbol: "FINNIFTY FUT 29 DEC 26", candleDiagnostics: {
+    candidateAttempts: [
+      { symbol: "FINNIFTY FUT 29 DEC 26", positive: 4, minimumPositive: 13, ready: false },
+      { symbol: "FINNIFTY FUT 26 JAN 27", positive: 18, minimumPositive: 13, ready: true }
+    ]
+  } }
+);
+assert.match(fallbackCandidateStatus, /FUTURES CONTRACT CHECK FINNIFTY FUT 29 DEC 26 4\/13 \/ FINNIFTY FUT 26 JAN 27 18\/13 READY/);
 
 const sparseFuture = globalThis.MultiIndexScanner.evaluateFutureVwap(makeFutureBars({ volumeEvery: 3 }), fixedNow);
 assert.equal(sparseFuture.status, "FUTURES VOLUME NOT READY");
@@ -811,8 +855,8 @@ test("scanner uses the same official index-option-chain endpoint for NIFTY and a
 
 
 test("scanner fetches NIFTY and all other index futures through the same official resolver", () => {
-  const start = scannerSource.indexOf("async function fetchFutureConfirmation(index, expectedSpot, spotBias)");
-  const end = scannerSource.indexOf("async function fetchBreadth(index)", start);
+  const start = scannerSource.indexOf("async function fetchFutureConfirmation(index, expectedSpot)");
+  const end = scannerSource.indexOf("function futureStatusForSide", start);
   assert.ok(start >= 0 && end > start);
   const body = scannerSource.slice(start, end);
   assert.ok(body.includes('"/api/index-futures-candles?"'));
@@ -987,11 +1031,12 @@ test("breadth display and readiness counts separate weighted NSE feeds from unwe
   });
 });
 
-test("BANKEX resolver has a bounded contract fallback guarded by current-session volume and freshness", () => {
-  assert.ok(workerSource.includes('const candidateLimit = indexId === "BANKEX" ? Math.min(4, futureCandidates.length) : 1'));
+test("index futures resolver tries nearby contracts when current-session candles are missing", () => {
+  assert.ok(workerSource.includes('const candidateLimit = Math.min(indexId === "BANKEX" ? 4 : 3, futureCandidates.length)'));
   assert.ok(workerSource.includes("positiveVolumeTodayCount >= minimumPositiveBars"));
   assert.ok(workerSource.includes("latestIsFresh"));
-  assert.ok(workerSource.includes("candidateAttempts"));
+  assert.ok(workerSource.includes("if (readyForCurrentSession)"));
+  assert.ok(workerSource.includes("candidateAttempts.length > 1"));
   assert.ok(scannerSource.includes("CONTRACT CHECK"));
 });
 
