@@ -121,7 +121,8 @@ test("Option Chain exposes LTP, OI, Greeks and the complete Full Chain view", ()
     assert.match(html, new RegExp('data-option-view="' + view + '"'));
     assert.match(styles, new RegExp('data-view="' + view + '"'));
   }
-  assert.match(html, /data-option-view="ltp"[^>]*aria-pressed="true"[^>]*>LTP</);\n  assert.match(html, /data-option-view="full"[^>]*aria-pressed="false"[^>]*>FULL CHAIN</);
+  assert.match(html, /data-option-view="ltp"[^>]*aria-pressed="true"[^>]*>LTP</);
+  assert.match(html, /data-option-view="full"[^>]*aria-pressed="false"[^>]*>FULL CHAIN</);
   assert.match(html, /id="optionChainTable"[^>]*data-view="ltp"/);
   assert.match(script, /full:\s*\{\s*callSpan:\s*11,\s*putSpan:\s*11/);
   assert.match(script, /setOptionChainView\("ltp"\)/);
