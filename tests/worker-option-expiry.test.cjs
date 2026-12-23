@@ -36,9 +36,40 @@ test("generic option-chain resolver exposes the two nearest listed expiry select
   const end = worker.indexOf('if (url.pathname === "/api/option-chain")', start);
   assert.ok(start >= 0 && end > start, "generic option chain endpoint must exist");
   const route = worker.slice(start, end);
-  assert.ok(route.includes("nearest_expiry: availableExpiries[0]"));
-  assert.ok(route.includes("next_expiry: availableExpiries[1]"));
-  assert.ok(route.includes("third_expiry: availableExpiries[2]"));
+  assert.ok(route.includes("resolveIndexOptionExpirySelectors(indexId, availableExpiries)"));
+  assert.ok(route.includes("upstreamUrl.searchParams.set(\"expiry_date\", resolvedExpiry)"));
+});
+
+test("expiry selector resolves monthly-only indices and includes NIFTY month-end expiry", () => {
+  const start = worker.indexOf("function resolveIndexOptionExpirySelectors(");
+  const end = worker.indexOf("\\n}\\n", start);
+  assert.ok(start >= 0 && end > start, "pure expiry resolver must exist");
+  const resolverSource = worker.slice(start, end + 2);
+  const resolve = new Function(resolverSource + "; return resolveIndexOptionExpirySelectors;")();
+
+  for (const index of ["BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "BANKEX"]) {
+    const selectors = resolve(index, ["2026-12-29", "2027-01-26", "2027-02-23"]);
+    assert.equal(selectors.current_week, "2026-12-29", index + " current selector must fall back to nearest monthly expiry");
+    assert.equal(selectors.next_week, "2027-01-26", index + " next selector must use next listed monthly expiry");
+  }
+
+  const nifty = resolve("NIFTY", ["2026-12-29", "2027-01-05", "2027-01-12", "2027-01-26"]);
+  assert.equal(nifty.current_week, "2026-12-29", "NIFTY current selector must include the 29 December month-end expiry");
+  assert.equal(nifty.next_week, "2027-01-05", "NIFTY next selector must move to the following listed expiry");
+});
+
+
+
+test("Upstox partial-success option chains are displayable only with at least five strikes", () => {
+  const start = worker.indexOf('if (url.pathname === "/api/index-option-chain")');
+  const end = worker.indexOf('if (url.pathname === "/api/option-chain")', start);
+  const route = worker.slice(start, end);
+  assert.ok(route.includes('["success", "partial_success"].includes(upstreamChainStatus)'));
+  assert.ok(route.includes("body.data.length < 5"));
+  assert.ok(route.includes("OPTION_CHAIN_PARTIAL_DATA_INSUFFICIENT"));
+  assert.ok(route.includes("partial: partialChain"));
+  assert.ok(route.includes("upstreamChainStatus"));
+  assert.ok(route.includes("OPTION_CHAIN_UNDERLYING_MISMATCH"));
 });
 
 test("NIFTY futures route reuses the cached compact NSE instrument master", () => {
@@ -141,9 +172,15 @@ test("generic option-chain resolver uses exact index instrument keys and exchang
   const end = worker.indexOf('if (url.pathname === "/api/option-chain")', start);
   assert.ok(start >= 0 && end > start, "generic option chain endpoint must exist");
   const route = worker.slice(start, end);
-  assert.ok(route.includes("const monthEndSet = new Set(monthExpiries)"));
-  assert.ok(route.includes("const weeklyExpiries = availableExpiries.filter(date => !monthEndSet.has(date))"),
-    "month-end contracts must not be mislabeled as weekly expiries");
+  const resolverStart = worker.indexOf("function resolveIndexOptionExpirySelectors(");
+  const resolverEnd = worker.indexOf("\\n}\\n", resolverStart);
+  const expiryResolver = worker.slice(resolverStart, resolverEnd + 2);
+  assert.ok(expiryResolver.includes("const monthEndSet = new Set(monthExpiries)"));
+  assert.ok(expiryResolver.includes("const weeklyExpiries = availableExpiries.filter(date => !monthEndSet.has(date))"),
+    "monthly benchmark classification must remain explicit");
+  assert.ok(expiryResolver.includes("weeklyBenchmarkIndexes"), "weekly selector must be restricted to exchange benchmark indices");
+  assert.ok(expiryResolver.includes("weeklyExpiries.length ? weeklyExpiries : availableExpiries"),
+    "monthly-only indices must fall back to listed monthly expiry dates");
   for (const [index, exchange] of [
     ["NIFTY", "NSE"], ["BANKNIFTY", "NSE"], ["FINNIFTY", "NSE"],
     ["MIDCPNIFTY", "NSE"], ["SENSEX", "BSE"], ["BANKEX", "BSE"]
