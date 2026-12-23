@@ -731,13 +731,21 @@
       return "FUTURES RELATIVE VOLUME NOT READY" +
         (futuresData.relativeVolumeReason ? " • " + futuresData.relativeVolumeReason : "");
     }
-    if (futuresData.volumeOK === false) return "FUTURES VOLUME BELOW AVERAGE";
+    let directionalConfirmation = null;
     if (side === "BULLISH") {
-      return futureClose > vwap ? "BULLISH VWAP CONFIRM" : "FUTURES DIRECTION CONFLICT";
+      directionalConfirmation = futureClose > vwap ? "BULLISH VWAP CONFIRM" : null;
+    } else if (side === "BEARISH") {
+      directionalConfirmation = futureClose < vwap ? "BEARISH VWAP CONFIRM" : null;
+    } else {
+      return "FUTURES VWAP READY";
     }
-    if (side === "BEARISH") {
-      return futureClose < vwap ? "BEARISH VWAP CONFIRM" : "FUTURES DIRECTION CONFLICT";
-    }
+    if (!directionalConfirmation) return "FUTURES DIRECTION CONFLICT";
+    // Below-average relative volume lowers confirmation strength, but it does
+    // not erase a fresh, directionally aligned VWAP. The option engine scores
+    // this as neutral; stale/sparse feeds and missing baselines remain hard stops.
+    return futuresData.volumeOK === false
+      ? directionalConfirmation + " • VOLUME BELOW AVERAGE"
+      : directionalConfirmation;
     return "FUTURES VWAP READY";
   }
 
@@ -1391,7 +1399,7 @@
     if (scannerNote) {
       scannerNote.textContent = historicalMode
         ? "HISTORICAL REVIEW ONLY: completed Upstox candles are used to show past technical bias. Option-chain, futures confirmation and breadth are not queried; CE/PE signals, paper entries and trade alerts are disabled."
-        : "BUY CE / BUY PE appears as soon as the index timeframe's completed-candle breakout/retest confirmation, required higher-timeframe alignment, verified weighted breadth, fresh option-chain and futures VWAP/relative-volume, liquid contract, risk below 1% and minimum 1.5R checks all pass. Short-timeframe signals do not wait for unrelated 60m/120m/240m feeds. Paper signals only; no broker orders.";
+        : "BUY CE / BUY PE appears only after completed-candle breakout/retest, required higher-timeframe alignment, fresh verified data, liquid option, risk below 1% and minimum 1.5R. Futures volume, weighted breadth and two-expiry direction contribute to a 2/4 confirmation score; explicit opposing evidence and stale/sparse feeds still block. Short-timeframe signals do not wait for unrelated 60m/120m/240m feeds. Paper signals only; no broker orders.";
     }
     if (status) {
       status.textContent = stage === "LAST SCAN"
