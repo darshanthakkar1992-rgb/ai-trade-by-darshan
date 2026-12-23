@@ -850,31 +850,58 @@ test("historical bias excludes completed index candles outside regular cash hour
 });
 
 
-test("scanner futures VWAP requires same-time volume history and above-average volume", () => {
+test("scanner keeps computable futures VWAP separate from the mandatory relative-volume gate", () => {
   relativeVolumeFixture = {
     available: false, volumeOK: false,
     reason: "INSUFFICIENT_SAME_TIME_VOLUME_HISTORY",
     historicalSamples: 2, requiredSamples: 3
   };
   const noBaseline = globalThis.MultiIndexScanner.evaluateFutureVwap(makeFutureBars(), fixedNow);
-  assert.equal(noBaseline.status, "FUTURES VOLUME NOT READY");
-  assert.equal(noBaseline.reason, "INSUFFICIENT_SAME_TIME_VOLUME_HISTORY");
+  assert.equal(noBaseline.status, "READY");
+  assert.equal(noBaseline.relativeVolumeAvailable, false);
+  assert.equal(noBaseline.volumeOK, false);
+  assert.equal(noBaseline.relativeVolumeReason, "INSUFFICIENT_SAME_TIME_VOLUME_HISTORY");
+  assert.equal(globalThis.MultiIndexScanner.futureStatusForSide({
+    status: "FUTURES VWAP READY", vwap: noBaseline.vwap,
+    futureClose: noBaseline.futureClose,
+    relativeVolumeAvailable: noBaseline.relativeVolumeAvailable,
+    relativeVolumeReason: noBaseline.relativeVolumeReason,
+    volumeOK: noBaseline.volumeOK
+  }, "BULLISH"),
+  "FUTURES RELATIVE VOLUME NOT READY • INSUFFICIENT_SAME_TIME_VOLUME_HISTORY");
 
   relativeVolumeFixture = {
     available: true, volumeOK: false,
-    averageVolume: 1200, latestVolume: 1000, historicalSamples: 3
+    averageVolume: 1200, latestVolume: 1000,
+    comparisonVolume: 2500, historicalSamples: 3, windowMinutes: 15
   };
   const belowAverage = globalThis.MultiIndexScanner.evaluateFutureVwap(makeFutureBars(), fixedNow);
-  assert.equal(belowAverage.status, "FUTURES VOLUME BELOW AVERAGE");
+  assert.equal(belowAverage.status, "READY");
+  assert.equal(belowAverage.relativeVolumeAvailable, true);
+  assert.equal(belowAverage.volumeOK, false);
+  assert.equal(globalThis.MultiIndexScanner.futureStatusForSide({
+    status: "FUTURES VWAP READY", vwap: belowAverage.vwap,
+    futureClose: belowAverage.futureClose,
+    relativeVolumeAvailable: belowAverage.relativeVolumeAvailable,
+    volumeOK: belowAverage.volumeOK
+  }, "BULLISH"), "FUTURES VOLUME BELOW AVERAGE");
 
   relativeVolumeFixture = {
     available: true, volumeOK: true,
-    averageVolume: 900, latestVolume: 1000, historicalSamples: 3
+    averageVolume: 900, latestVolume: 1000,
+    comparisonVolume: 3000, historicalSamples: 3, windowMinutes: 15
   };
   const aboveAverage = globalThis.MultiIndexScanner.evaluateFutureVwap(makeFutureBars(), fixedNow);
   assert.equal(aboveAverage.status, "READY");
   assert.equal(aboveAverage.volumeOK, true);
+  assert.equal(aboveAverage.relativeVolumeAvailable, true);
   assert.equal(aboveAverage.volumeSamples, 3);
+  assert.equal(globalThis.MultiIndexScanner.futureStatusForSide({
+    status: "FUTURES VWAP READY", vwap: aboveAverage.vwap,
+    futureClose: aboveAverage.futureClose,
+    relativeVolumeAvailable: aboveAverage.relativeVolumeAvailable,
+    volumeOK: aboveAverage.volumeOK
+  }, "BULLISH"), "BULLISH VWAP CONFIRM");
 });
 
 
