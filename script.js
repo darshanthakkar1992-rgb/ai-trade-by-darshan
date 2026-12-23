@@ -1614,37 +1614,51 @@ function updateIndicatorPanel(x) {
 
 /* MARKET DISPLAY */
 
-function updateMarket(x) {
-  updateIndicatorPanel(x);
-  $("indexName").textContent = indexName;
-
-  // When the exchange has confirmed its final session close, show the same
-  // official close as the six-index dashboard card. Keep the candle-derived
-  // "price" untouched so indicators and chart analysis remain candle-based.
+function renderIndexPriceHeader() {
   const officialClose = isLiveMode ? window.AITradeGetOfficialIndexClose?.(indexName) : null;
   const officialClosePrice = Number(officialClose?.price);
   const hasOfficialClose = Number.isFinite(officialClosePrice) && officialClosePrice > 0;
-  const displayPrice = hasOfficialClose ? officialClosePrice : price;
-  $("indexPrice").textContent = money(displayPrice);
+  const liveQuote = isLiveMode ? window.AITradeGetIndexPrice?.(indexName) : null;
+  const liveQuotePrice = Number(liveQuote?.price);
+  const liveQuoteReceivedAt = Number(liveQuote?.receivedAt);
+  const liveQuoteAge = Date.now() - liveQuoteReceivedAt;
+  const hasFreshLiveQuote = Number.isFinite(liveQuotePrice) && liveQuotePrice > 0 &&
+    Number.isFinite(liveQuoteReceivedAt) && liveQuoteAge >= -30000 && liveQuoteAge <= 60000;
+
+  // The selected chart header and the matching Market Overview card must use
+  // the exact same validated index quote. Candles remain exclusively for OHLC
+  // and technical analysis; never substitute a candle close for a live LTP.
+  const displayPrice = hasOfficialClose ? officialClosePrice :
+    hasFreshLiveQuote ? liveQuotePrice : isLiveMode ? NaN : price;
+  $("indexPrice").textContent = Number.isFinite(displayPrice) ? money(displayPrice) : "--";
   $("indexPrice").title = hasOfficialClose
     ? "OFFICIAL EXCHANGE CLOSE • " + String(officialClose.sessionDate || "")
-    : "Latest chart candle / live price";
+    : hasFreshLiveQuote ? "UPSTOX LIVE INDEX QUOTE • SAME SOURCE AS MARKET OVERVIEW"
+    : isLiveMode ? "WAITING FOR A FRESH UPSTOX INDEX QUOTE" : "Synthetic chart price";
 
-  // Daily change compares the displayed market price with the previous
-  // session reference. After close, use the official exchange close above;
-  // during the session, retain the validated previous-session reference.
-  const dailyReferenceClose = isLiveMode
-    ? marketOverviewIndex === indexName ? Number(marketOverviewPreviousClose) : NaN
-    : startPrice;
-  const hasPreviousClose = Number.isFinite(dailyReferenceClose) && dailyReferenceClose > 0;
+  // During an open session, take LTP and previous close from the same Upstox
+  // quote snapshot. After close, retain the verified session reference.
+  const dailyReferenceClose = !isLiveMode ? startPrice :
+    hasOfficialClose ? Number(marketOverviewPreviousClose) :
+    hasFreshLiveQuote ? Number(liveQuote.previousClose) : NaN;
+  const hasPreviousClose = Number.isFinite(dailyReferenceClose) && dailyReferenceClose > 0 &&
+    Number.isFinite(displayPrice);
   const ch = hasPreviousClose ? displayPrice - dailyReferenceClose : NaN;
   const pct = hasPreviousClose ? ch / dailyReferenceClose * 100 : NaN;
 
   $("indexChange").textContent = hasPreviousClose
     ? (ch >= 0 ? "▲ +" : "▼ ") + money(ch) + " (" + pct.toFixed(2) + "%)"
-    : "PREVIOUS CLOSE NOT AVAILABLE";
+    : isLiveMode && !hasOfficialClose && !hasFreshLiveQuote
+      ? "WAITING FOR LIVE QUOTE" : "PREVIOUS CLOSE NOT AVAILABLE";
   $("indexChange").style.color = hasPreviousClose
     ? ch >= 0 ? "#19e65c" : "#ff3949" : "#ffd323";
+  return { hasPreviousClose, change: ch, percent: pct };
+}
+
+function updateMarket(x) {
+  updateIndicatorPanel(x);
+  $("indexName").textContent = indexName;
+  const priceSummary = renderIndexPriceHeader();
 
   let trend;
   if (isLiveMode) {
@@ -1688,8 +1702,9 @@ function updateMarket(x) {
   $("dayLow").textContent = highLowCandles.length
     ? money(Math.min(...highLowCandles.map(c => c.low))) : "--";
 
-  $("dayChange").textContent = hasPreviousClose
-    ? (ch >= 0 ? "+" : "") + money(ch) + " (" + pct.toFixed(2) + "%)"
+  $("dayChange").textContent = priceSummary.hasPreviousClose
+    ? (priceSummary.change >= 0 ? "+" : "") + money(priceSummary.change) +
+      " (" + priceSummary.percent.toFixed(2) + "%)"
     : "--";
   $("lastUpdate").textContent = new Date().toLocaleTimeString();
   const marketStatusKnown = isLiveMode && hasFreshUpstoxMarketStatus();
@@ -2644,7 +2659,6 @@ function updateFromWebSocketTick(ltp, timestamp, feedIndex = indexName) {
     optionSpotStatus.textContent = "LIVE • " + timeText;
     optionSpotStatus.className = "option-chain-spot-status is-live";
   }
-  $("indexPrice").textContent = money(ltp);
   coverageLastPrices[feedIndex] = ltp;
   coverageLastUpdated[feedIndex] = Date.now();
   setCoverageCard(feedIndex, ltp, "WEBSOCKET V3 • LIVE TICK");
@@ -3054,6 +3068,11 @@ function applyAllIndexLiveQuotePayload(payload) {
   }
   const status = $("indexCoverageStatus");
   if (status) status.textContent = updated + "/6 INDEX LIVE QUOTES";
+  // REST recovery quotes must refresh the selected chart header immediately,
+  // using the same LTP and previous close just written to the overview cards.
+  if (coverageLastPrices[indexName] && Number.isFinite(coverageLastUpdated[indexName])) {
+    renderIndexPriceHeader();
+  }
   subscribeAvailableIndexFeeds();
 }
 
