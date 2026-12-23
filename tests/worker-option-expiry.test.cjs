@@ -73,6 +73,18 @@ test("generic futures resolver maps all six indices to their official NSE/BSE se
 });
 
 
+test("generic futures diagnostics expose current-session volume quality and mark prior-session BANKEX quotes stale", () => {
+  const start = worker.indexOf('if (url.pathname === "/api/index-futures-candles")');
+  const end = worker.indexOf('if (url.pathname === "/api/index-option-chain")', start);
+  const route = worker.slice(start, end);
+  assert.ok(route.includes("positiveVolumeTodayCount"));
+  assert.ok(route.includes("zeroVolumeTodayCount"));
+  assert.ok(route.includes("todayVolumeTotal"));
+  assert.ok(route.includes('status: quoteIsCurrentSession ? "READY" : "STALE"'));
+  assert.ok(route.includes("parsedLastTradeTime >= sessionStart"));
+  assert.ok(route.includes("latestCompletedTodayAt"));
+});
+
 test("generic futures resolver is unique and permits optional underlying_type while preserving exact-key safety", () => {
   const matches = worker.match(/url\.pathname === "\/api\/index-futures-candles"/g) || [];
   assert.equal(matches.length, 1, "only one generic futures route may handle this path");
