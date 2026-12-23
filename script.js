@@ -4219,7 +4219,7 @@ function switchToLive() {
   $("modeStatus").textContent = "UPSTOX ANALYTICS • CONNECTING";
   $("modeStatus").className = "mode-status live";
   $("liveNotice").hidden = false;
-  $("liveNotice").textContent = "Live Upstox data is read-only. BUY CE / BUY PE appears only after full validation. New paper entries remain paused during live testing.";
+  $("liveNotice").textContent = "Live Upstox data is read-only. A virtual paper position opens only after a fully validated BUY CE / BUY PE signal and a fresh executable option quote. No broker orders are sent.";
   $("demoModeBtn").classList.remove("active");
   $("liveModeBtn").classList.add("active");
   const tests = document.querySelector(".test-panel");
@@ -4239,7 +4239,7 @@ function switchToLive() {
   if (officialIndexCloseTimer) clearInterval(officialIndexCloseTimer);
   officialIndexCloseTimer = setInterval(() => refreshOfficialIndexCloses(), 30000);
   refreshUpstoxMarketStatus();
-  window.MultiIndexPaperTrading?.start?.({ allowNewEntries: false });
+  window.MultiIndexPaperTrading?.start?.({ allowNewEntries: true });
   if (upstoxMarketStatusTimer) clearInterval(upstoxMarketStatusTimer);
   upstoxMarketStatusTimer = setInterval(refreshUpstoxMarketStatus, 60000);
   futureCandles = [];
