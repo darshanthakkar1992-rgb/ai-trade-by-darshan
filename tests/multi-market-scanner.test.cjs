@@ -371,6 +371,18 @@ const feedDiagnosticStatus = globalThis.MultiIndexScanner.formatFutureQualitySta
 assert.match(feedDiagnosticStatus, /API HIST 64 • INTRA 0 • TODAY 0/);
 assert.match(feedDiagnosticStatus, /LATEST API 17 Dec, 03:25 pm/i);
 
+const fallbackCandidateStatus = globalThis.MultiIndexScanner.formatFutureQualityStatus(
+  { status: "FUTURES VOLUME NOT READY", sessionCandleCount: 26, expectedBars: 26,
+    positiveBars: 4, minimumPositiveBars: 13, reason: "INSUFFICIENT_CURRENT_SESSION_VOLUME_BARS" },
+  { tradingSymbol: "FINNIFTY FUT 29 DEC 26", candleDiagnostics: {
+    candidateAttempts: [
+      { symbol: "FINNIFTY FUT 29 DEC 26", positive: 4, minimumPositive: 13, ready: false },
+      { symbol: "FINNIFTY FUT 26 JAN 27", positive: 18, minimumPositive: 13, ready: true }
+    ]
+  } }
+);
+assert.match(fallbackCandidateStatus, /FUTURES CONTRACT CHECK FINNIFTY FUT 29 DEC 26 4\/13 \/ FINNIFTY FUT 26 JAN 27 18\/13 READY/);
+
 const sparseFuture = globalThis.MultiIndexScanner.evaluateFutureVwap(makeFutureBars({ volumeEvery: 3 }), fixedNow);
 assert.equal(sparseFuture.status, "FUTURES VOLUME NOT READY");
 assert.equal(sparseFuture.sessionCandleCount, 33);
