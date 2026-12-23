@@ -1345,7 +1345,7 @@ body.ui-light #dashboardOptionChainModal #optionChainPanel{background:transparen
 @media(max-width:620px){.dashboard-index-card .dashboard-index-row{grid-template-columns:minmax(95px,1fr) 74px 68px 78px}}
 #dashboardOptionChainModal .option-chain-heavyweight{display:none!important}
 
-@media(max-width:620px){#dashboardOptionChainModal .option-chain-view-buttons{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:620px){#dashboardOptionChainModal .option-chain-view-buttons{grid-template-columns:repeat(4,minmax(0,1fr))}}
 
 
 /* Live paper positions are visible when the user switches to LIVE mode. */
