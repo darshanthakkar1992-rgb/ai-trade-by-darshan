@@ -118,6 +118,41 @@ test("all six index signals remain audited while only one paper entry may wait f
   }
 });
 
+test("an existing paper position blocks new entries from other indices without hiding their signal", () => {
+  const fs = require("node:fs");
+  const vm = require("node:vm");
+  const source = fs.readFileSync(require.resolve("../multi-index-paper-trading.js"), "utf8");
+  const context = {
+    localStorage: { getItem: () => null, setItem: () => {} },
+    setInterval: () => 1,
+    clearInterval: () => {},
+    URLSearchParams,
+    AITradeApiUrl: () => null
+  };
+  vm.createContext(context);
+  vm.runInContext(source, context, { filename: "multi-index-paper-trading.js" });
+  const api = context.MultiIndexPaperTrading;
+  assert.equal(api.importLegacy({
+    index: "NIFTY", optionType: "CE", instrumentKey: "NSE_FO|NIFTY_CE",
+    entryPremium: 100, targetPremium: 130, stopLossPremium: 80, lotSize: 65,
+    entryTime: new Date(now).toISOString()
+  }), true);
+  api.start({ allowNewEntries: true });
+  api.onScanProgress([candidate("BANKNIFTY", "PE", 5)], {
+    stage: "SECOND INDEX SIGNAL", receivedAt: now, complete: true, historical: false
+  });
+  assert.equal(api.getPositions().length, 1);
+  assert.equal(api.getPendingCandidates().length, 0,
+    "a second index must not queue a paper entry while another position is open");
+  assert.ok(api.getSignalAudit().some(item =>
+    item.index === "BANKNIFTY" && item.event === "VALIDATED • PAPER ENTRY CANDIDATE"
+  ), "the second index signal must remain visible");
+  assert.ok(api.getSignalAudit().some(item =>
+    item.index === "BANKNIFTY" && item.event === "PAPER ENTRY SKIPPED • ONE POSITION LIMIT"
+  ), "the blocked paper entry must be explained in the audit");
+  api.stop();
+});
+
 test("fresh quote validation rejects stale and future snapshots", () => {
   assert.equal(isFreshQuote(quote("NIFTY"), now), true);
   assert.equal(isFreshQuote(quote("NIFTY", "CE", {
