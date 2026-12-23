@@ -835,7 +835,7 @@ test("scanner requests and displays raw BANKEX 5-minute session diagnostics with
   assert.match(scannerSource, /QUOTE VOL/);
   assert.match(scannerSource, /CANDLE Σ/);
   assert.match(scannerSource, /LAST TRADE/);
-  assert.match(scannerSource, /function formatDateTime\(value\)/);
+  assert.match(scannerSource, /const formatDateTime = value =>/);
   assert.match(scannerSource, /formatDateTime\(quote\.lastTradeAt\)/,
     "BANKEX quote diagnostics must show date as well as time to expose stale timestamps");
   assert.match(scannerSource, /HIST API TODAY/);
