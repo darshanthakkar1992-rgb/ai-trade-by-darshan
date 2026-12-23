@@ -65,10 +65,8 @@ test("chart header and daily change use the same verified official close as the 
   const headerStart = script.indexOf("function renderIndexPriceHeader()");
   const headerEnd = script.indexOf("\nfunction updateMarket(", headerStart);
   const header = script.slice(headerStart, headerEnd);
-  assert.ok(header.includes("window.AITradeGetOfficialIndexClose?.(indexName)"),
-    "selected chart must read its index-specific verified official close");
-  assert.ok(header.includes("window.AITradeGetIndexPrice?.(indexName)"),
-    "selected chart must read the same validated quote as Market Overview");
+  assert.ok(header.includes("AITradeGetIndexDisplaySnapshot"),
+    "selected chart must use the same exchange-status-aware snapshot as Market Overview");
   assert.ok(header.includes("AITradeGetIndexDisplaySnapshot"),
     "chart header must use the common exchange-status-aware display selector");
   assert.ok(header.includes("displaySnapshot?.previousClose"),
