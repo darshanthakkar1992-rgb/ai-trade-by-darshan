@@ -2,7 +2,8 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { buildPosition, isFreshQuote, updateUnderlyingState } = require("../multi-index-paper-trading.js");
+const paperTrading = require("../multi-index-paper-trading.js");
+const { buildPosition, isFreshQuote, updateUnderlyingState } = paperTrading;
 const { ema, rsi, macd } = require("../market-math.js");
 
 const now = Date.parse("2026-12-18T13:15:00+05:30");
@@ -39,6 +40,50 @@ function quote(index, type = "CE", overrides = {}) {
   };
 }
 
+test("progressive validated signals and blocked setup reasons are retained in local audit while entries are locked", () => {
+  paperTrading.start({ allowNewEntries: false });
+  try {
+    const signal = candidate("NIFTY", "CE", 5);
+    signal.optionAnalysis.validatedAt = new Date(now).toISOString();
+    signal.optionAnalysis.reason = "COMPLETED-CANDLE RETEST CONFIRMED";
+    paperTrading.onScanProgress([signal], {
+      stage: "EARLY TIMEFRAME SIGNAL AVAILABLE", receivedAt: now,
+      complete: false, historical: false
+    });
+    const first = paperTrading.getSignalAudit();
+    const candidateEvent = first.find(item => item.event === "VALIDATED • SIGNAL ONLY (ENTRY LOCKED)");
+    assert.ok(candidateEvent, "the valid BUY CE must be recorded even while paper entries are locked");
+    assert.equal(candidateEvent.index, "NIFTY");
+    assert.equal(candidateEvent.optionType, "CE");
+    assert.equal(candidateEvent.interval, 5);
+
+    paperTrading.onScanProgress([signal], {
+      stage: "BACKGROUND CANDLE FEEDS", receivedAt: now + 1000,
+      complete: false, historical: false
+    });
+    assert.equal(paperTrading.getSignalAudit().filter(
+      item => item.event === "VALIDATED • SIGNAL ONLY (ENTRY LOCKED)"
+    ).length, 1, "repeated progress callbacks must not duplicate the same candle signal");
+
+    const blocked = {
+      ...candidate("NIFTY", "PE", 5),
+      status: "BEARISH BIAS",
+      signalStatus: "WAIT • OFFICIAL_CONSTITUENT_BREADTH_MISSING_STALE_OR_CONFLICTING",
+      optionAnalysis: { action: "WAIT", reason: "OFFICIAL_CONSTITUENT_BREADTH_MISSING_STALE_OR_CONFLICTING" }
+    };
+    paperTrading.onScanProgress([blocked], {
+      stage: "LAST SCAN", receivedAt: now + 2000,
+      complete: true, historical: false
+    });
+    assert.ok(paperTrading.getSignalAudit().some(item =>
+      item.event === "WAIT • SETUP BLOCKED" &&
+      item.reason.includes("OFFICIAL_CONSTITUENT_BREADTH_MISSING")
+    ));
+  } finally {
+    paperTrading.stop();
+  }
+});
+
 test("fresh quote validation rejects stale and future snapshots", () => {
   assert.equal(isFreshQuote(quote("NIFTY"), now), true);
   assert.equal(isFreshQuote(quote("NIFTY", "CE", {
@@ -47,6 +92,41 @@ test("fresh quote validation rejects stale and future snapshots", () => {
   assert.equal(isFreshQuote(quote("NIFTY", "CE", {
     timestamp: new Date(now + 60000).toISOString()
   }), now), false);
+});
+
+test("expired quote wait does not permanently consume a still-valid candle candidate", async () => {
+  const originalStatus = globalThis.AITradeGetExchangeMarketStatus;
+  paperTrading.start({ allowNewEntries: true });
+  globalThis.AITradeGetExchangeMarketStatus = exchange => ({
+    exchange, open: false, marketStatus: "NORMAL_CLOSE", receivedAt: Date.now()
+  });
+  try {
+    const signal = candidate("NIFTY", "CE", 5);
+    paperTrading.onScanProgress([signal], {
+      stage: "EARLY TIMEFRAME SIGNAL AVAILABLE", receivedAt: now,
+      complete: false, historical: false
+    });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(paperTrading.getPendingCandidates().length, 1);
+
+    assert.equal(paperTrading.expirePendingCandidates(Date.now() + 45001), 1);
+    assert.equal(paperTrading.getPendingCandidates().length, 0);
+    assert.ok(paperTrading.getSignalAudit().some(item =>
+      item.event === "ENTRY EXPIRED • QUOTE NOT RECEIVED"
+    ));
+
+    // A temporary quote failure is not the same as a completed/consumed entry.
+    paperTrading.onScanProgress([signal], {
+      stage: "EARLY TIMEFRAME SIGNAL AVAILABLE", receivedAt: now + 50000,
+      complete: false, historical: false
+    });
+    assert.equal(paperTrading.getPendingCandidates().length, 1,
+      "the same candle may be retried while its quote/risk validity still passes");
+  } finally {
+    paperTrading.stop();
+    if (originalStatus === undefined) delete globalThis.AITradeGetExchangeMarketStatus;
+    else globalThis.AITradeGetExchangeMarketStatus = originalStatus;
+  }
 });
 
 test("six indices can each create their own independent CE or PE paper position", () => {

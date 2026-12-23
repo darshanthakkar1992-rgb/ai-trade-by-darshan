@@ -40,6 +40,53 @@ test("live BUY candidates expire when their option-chain validation is older tha
   assert.equal(globalThis.MultiIndexScanner.isFreshSignalCandidate(stale, FIXED_NOW), false);
   assert.equal(globalThis.MultiIndexScanner.countGatedSetups([fresh, stale], FIXED_NOW), 1);
 });
+test("progressively forwards each fresh BUY candidate to the paper monitor once per candle and contract", () => {
+  const original = globalThis.MultiIndexPaperTrading;
+  const calls = [];
+  globalThis.MultiIndexPaperTrading = {
+    onScanProgress: (rows, meta) => calls.push({ rows, meta })
+  };
+  try {
+    const notified = new Set();
+    const row = {
+      index: "NIFTY", interval: 5, lastCandleAt: new Date(FIXED_NOW - 5 * 60000).toISOString(),
+      signalStatus: "BUY CE",
+      optionAnalysis: {
+        action: "PRELIMINARY_CANDIDATE",
+        validatedAt: new Date(FIXED_NOW).toISOString(),
+        contract: { instrumentKey: "NSE_FO|NIFTY_25800_CE" }
+      }
+    };
+    const rows = [row];
+    assert.equal(globalThis.MultiIndexScanner.publishPaperCandidateProgress(
+      rows, notified, "EARLY TIMEFRAME SIGNAL AVAILABLE", FIXED_NOW
+    ), 1);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].meta.complete, false);
+    assert.equal(calls[0].meta.historical, false);
+    assert.equal(calls[0].rows, rows);
+    assert.equal(globalThis.MultiIndexScanner.publishPaperCandidateProgress(
+      rows, notified, "EARLY TIMEFRAME SIGNAL AVAILABLE", FIXED_NOW + 1000
+    ), 0);
+    assert.equal(calls.length, 1);
+
+    const nextContract = {
+      ...row,
+      optionAnalysis: {
+        ...row.optionAnalysis,
+        contract: { instrumentKey: "NSE_FO|NIFTY_25900_CE" }
+      }
+    };
+    assert.equal(globalThis.MultiIndexScanner.publishPaperCandidateProgress(
+      [nextContract], notified, "NEW CONTRACT CANDIDATE", FIXED_NOW + 2000
+    ), 1);
+    assert.equal(calls.length, 2);
+  } finally {
+    if (original === undefined) delete globalThis.MultiIndexPaperTrading;
+    else globalThis.MultiIndexPaperTrading = original;
+  }
+});
+
 const IST_TEST_FORMATTER = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Kolkata", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23"
 });
