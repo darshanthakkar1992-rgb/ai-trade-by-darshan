@@ -130,7 +130,7 @@ test("Option Chain exposes LTP, OI, Greeks and the complete Full Chain view", ()
   assert.match(html, /id="optionChainViewHint"/);
   assert.match(html, /id="optionChainTable"[^>]*data-view="ltp"/);
   assert.match(script, /function setOptionChainView\(view\)/);
-  assert.match(script, /setOptionChainView\("full"\)/);
+  assert.match(script, /full:\\s*\\{\\s*callSpan:\\s*11,\\s*putSpan:\\s*11/);
   assert.match(script, /option-strike-pcr/);
   assert.match(script, /putOiForPcr \/ callOiForPcr/);
 });
