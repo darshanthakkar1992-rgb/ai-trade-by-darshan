@@ -124,7 +124,7 @@
       '<section id="dashboardMarketOverviewContent">' +
         '<div class="dashboard-section-head"><div><h2>Market Overview</h2><p>Six indices • Read-only market signals</p></div><span class="dashboard-preview-tag" id="dashboardPreviewTag">SIX INDEX WATCHLIST</span></div>' +
         '<div class="dashboard-index-list" id="dashboardIndexCards"></div>' +
-        '<div id="dashboardScannerMount"></div>' +
+        '' +
         '<section class="dashboard-previous-levels">' +
           '<div class="dashboard-subheading"><h3>Previous Day High / Low</h3><span>Previous trading session</span></div>' +
           '<div class="dashboard-previous-levels-grid" id="dashboardPreviousDayLevels"></div>' +
@@ -258,7 +258,7 @@
   move(".demo-status-strip", "dashboardRawFeedMount");
   move("#feedDiagnostics", "dashboardRawFeedMount");
   move("#indexBoard", "dashboardRawFeedMount");
-  move("#multiIndexScannerPanel", "dashboardScannerMount");
+  move("#multiIndexScannerPanel", "dashboardDiagnosticsMount");
   window.MultiIndexScanner?.renderLatest?.();
   move(".test-panel", "dashboardDemoControlsMount");
 
