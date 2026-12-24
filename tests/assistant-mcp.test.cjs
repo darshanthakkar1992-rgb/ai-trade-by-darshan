@@ -139,5 +139,8 @@ test("background signal snapshots stay behind owner auth and expire before being
   assert.ok(worker.includes("ageMs <= 120000"));
   assert.ok(worker.includes("BACKGROUND_SIGNAL_VALIDATION_EXPIRED"));
   assert.ok(worker.includes("BROWSER_CONNECTED_DURING_SCAN"));
+  assert.ok(worker.includes('url.pathname === "/api/background-scan-heartbeat"'));
+  assert.ok(worker.includes("BACKGROUND_BROWSER_HEARTBEAT_TTL_MS"));
+  assert.ok(worker.includes("dashboardHeartbeatAt"));
   assert.ok(worker.includes("this.state.getWebSockets().filter(socket => socket.readyState === WebSocket.OPEN).length"));
 });
