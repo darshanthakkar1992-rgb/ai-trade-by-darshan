@@ -1,4 +1,12 @@
 import { handleAssistantMcpRequest, sanitizeAssistantHealth } from "./assistant-mcp.mjs";
+import { runBackgroundSignalScan } from "./background-signal-engine.mjs";
+import "./public/market-math.js";
+import "./public/multi-market-config.js";
+import "./public/dashboard-market-levels.js";
+import "./public/multi-index-price-action.js";
+import "./public/multi-index-breadth.js";
+import "./public/multi-index-option-engine.js";
+import "./public/multi-market-scanner.js";
 
 /**
  * AI TRADE BY DARSHAN — Cloudflare Worker
@@ -716,6 +724,99 @@ const MARKET_FEED_SESSION_LEASE_MS = 8 * 60 * 60 * 1000; // Renewed by valid ind
 const MARKET_FEED_CONNECT_TIMEOUT_MS = 15000; // Retry a socket handshake that never reaches OPEN.
 const MARKET_FEED_MAX_LTPC_INSTRUMENTS = 5000;
 const MARKET_FEED_SUBSCRIPTION_BATCH_SIZE = 250;
+const BACKGROUND_SCAN_LOCK_MS = 4 * 60 * 1000;
+const BACKGROUND_INDEXES = new Set(["NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "SENSEX", "BANKEX"]);
+const BACKGROUND_INTERVALS = new Set([1, 2, 3, 5, 10, 15, 30, 60, 120, 240]);
+
+function compactStoredBackgroundRow(row) {
+  if (!row || !BACKGROUND_INDEXES.has(row.index) || !BACKGROUND_INTERVALS.has(Number(row.interval))) return null;
+  const numberOrNull = value => typeof value === "number" && Number.isFinite(value) ? value : null;
+  const analysis = row.optionAnalysis && typeof row.optionAnalysis === "object" ? row.optionAnalysis : null;
+  const contract = analysis?.contract && typeof analysis.contract === "object" ? {
+    strikePrice: numberOrNull(analysis.contract.strikePrice),
+    optionType: ["CE", "PE"].includes(analysis.contract.optionType) ? analysis.contract.optionType : null,
+    expiry: /^\\d{4}-\\d{2}-\\d{2}$/.test(String(analysis.contract.expiry || "")) ? analysis.contract.expiry : null
+  } : null;
+  const plan = analysis?.underlyingPlan && typeof analysis.underlyingPlan === "object" ? {
+    entry: numberOrNull(analysis.underlyingPlan.entry),
+    stopLoss: numberOrNull(analysis.underlyingPlan.stopLoss),
+    target: numberOrNull(analysis.underlyingPlan.target),
+    riskPct: numberOrNull(analysis.underlyingPlan.riskPct),
+    rewardRisk: numberOrNull(analysis.underlyingPlan.rewardRisk)
+  } : null;
+  return {
+    index: row.index,
+    interval: Number(row.interval),
+    status: String(row.status || "DATA NOT READY").slice(0, 80),
+    rsi: numberOrNull(row.rsi),
+    close: numberOrNull(row.close),
+    candleCount: numberOrNull(row.candleCount),
+    lastCandleAt: typeof row.lastCandleAt === "string" ? row.lastCandleAt : null,
+    reason: typeof row.reason === "string" ? row.reason.slice(0, 180) : null,
+    optionStatus: String(row.optionStatus || "OPTIONS NOT READY").slice(0, 180),
+    futuresStatus: String(row.futuresStatus || "FUTURES DATA NOT READY").slice(0, 180),
+    breadthStatus: String(row.breadthStatus || "BREADTH NOT READY").slice(0, 180),
+    breadthValid: typeof row.breadthValid === "boolean" ? row.breadthValid : null,
+    breadthMode: typeof row.breadthMode === "string" ? row.breadthMode.slice(0, 60) : null,
+    breadthSignalGrade: row.breadthSignalGrade === true,
+    signalStatus: String(row.signalStatus || "WAIT").slice(0, 180),
+    selectedContract: String(row.selectedContract || "--").slice(0, 240),
+    optionAnalysis: analysis ? {
+      action: String(analysis.action || "WAIT").slice(0, 40),
+      reason: typeof analysis.reason === "string" ? analysis.reason.slice(0, 180) : null,
+      side: ["BULLISH", "BEARISH"].includes(analysis.side) ? analysis.side : null,
+      optionType: ["CE", "PE"].includes(analysis.optionType) ? analysis.optionType : null,
+      validatedAt: typeof analysis.validatedAt === "string" ? analysis.validatedAt : null,
+      confirmationScore: numberOrNull(analysis.confirmationScore),
+      contract,
+      underlyingPlan: plan
+    } : null
+  };
+}
+
+function sanitizeStoredBackgroundScan(value) {
+  if (!value || value.schemaVersion !== 1 || value.ok !== true ||
+      value.status !== "COMPLETED" || !Array.isArray(value.rows) || value.rows.length !== 60 ||
+      !Array.isArray(value.signals) || value.signals.length > 60) return null;
+  const startedAt = Date.parse(value.startedAt || "");
+  const generatedAt = Date.parse(value.generatedAt || "");
+  if (!Number.isFinite(startedAt) || !Number.isFinite(generatedAt) ||
+      generatedAt < startedAt - 30000 || generatedAt > Date.now() + 30000) return null;
+  const rows = value.rows.map(compactStoredBackgroundRow);
+  if (rows.some(row => !row)) return null;
+  const keys = new Set(rows.map(row => row.index + "|" + row.interval));
+  if (keys.size !== 60 || BACKGROUND_INDEXES.size * BACKGROUND_INTERVALS.size !== 60 ||
+      [...BACKGROUND_INDEXES].some(index =>
+        [...BACKGROUND_INTERVALS].some(interval => !keys.has(index + "|" + interval)))) return null;
+  const signals = value.signals.map(compactStoredBackgroundRow);
+  if (signals.some(row => !row || !["BUY CE", "BUY PE"].includes(row.signalStatus) ||
+      row.optionAnalysis?.action !== "PRELIMINARY_CANDIDATE" ||
+      !row.optionAnalysis.validatedAt)) return null;
+  return {
+    schemaVersion: 1,
+    ok: true,
+    status: "COMPLETED",
+    startedAt: new Date(startedAt).toISOString(),
+    generatedAt: new Date(generatedAt).toISOString(),
+    signalTtlMs: 120000,
+    indexCount: 6,
+    timeframeCount: 10,
+    rowCount: 60,
+    validTechnicalRows: Math.max(0, Math.min(60, Number(value.validTechnicalRows) || 0)),
+    weightedBreadthReady: Math.max(0, Math.min(6, Number(value.weightedBreadthReady) || 0)),
+    signalCount: signals.length,
+    summary: {
+      buyCe: signals.filter(row => row.signalStatus === "BUY CE").length,
+      buyPe: signals.filter(row => row.signalStatus === "BUY PE").length,
+      waiting: rows.filter(row => String(row.signalStatus).startsWith("WAIT")).length,
+      dataNotReady: rows.filter(row => row.status === "DATA NOT READY").length
+    },
+    signals,
+    rows
+  };
+}
+
+let backgroundScanRunning = false;
 
 export class MarketFeedRelay {
   constructor(state, env) {
@@ -785,8 +886,55 @@ export class MarketFeedRelay {
       return json({
         enabled: this.collectorEnabled,
         connected: Boolean(this.upstreamSocket && this.upstreamSocket.readyState === WebSocket.OPEN),
-        lastMessageAgeMs
+        lastMessageAgeMs,
+        browserClients: this.state.getWebSockets().filter(socket => socket.readyState === WebSocket.OPEN).length
       }, 200);
+    }
+    if (request.method === "POST" && internalUrl.pathname === "/internal/scanner/claim") {
+      await this.loadKeys();
+      const browserClients = this.state.getWebSockets().filter(socket => socket.readyState === WebSocket.OPEN).length;
+      if (browserClients > 0) {
+        return json({ ok: false, reason: "BROWSER_ACTIVE", browserClients }, 409);
+      }
+      const lockUntil = Number(await this.state.storage.get("backgroundSignalScanLockUntil")) || 0;
+      if (lockUntil > Date.now()) {
+        return json({ ok: false, reason: "SCAN_ALREADY_RUNNING" }, 409);
+      }
+      const nextLockUntil = Date.now() + BACKGROUND_SCAN_LOCK_MS;
+      await this.state.storage.put("backgroundSignalScanLockUntil", nextLockUntil);
+      return json({ ok: true, claimed: true, lockUntil: nextLockUntil }, 200);
+    }
+    if (request.method === "POST" && internalUrl.pathname === "/internal/scanner/save") {
+      await this.loadKeys();
+      const browserClients = this.state.getWebSockets().filter(socket => socket.readyState === WebSocket.OPEN).length;
+      if (browserClients > 0) {
+        return json({ ok: false, reason: "BROWSER_CONNECTED_DURING_SCAN" }, 409);
+      }
+      let payload;
+      try {
+        const raw = await request.text();
+        if (raw.length > 100000) return json({ ok: false, error: "BACKGROUND_SCAN_TOO_LARGE" }, 413);
+        payload = JSON.parse(raw);
+      } catch {
+        return json({ ok: false, error: "BACKGROUND_SCAN_INVALID_JSON" }, 400);
+      }
+      const safeSnapshot = sanitizeStoredBackgroundScan(payload);
+      if (!safeSnapshot) return json({ ok: false, error: "BACKGROUND_SCAN_SCHEMA_INVALID" }, 400);
+      await this.state.storage.put("latestBackgroundSignalScan", safeSnapshot);
+      return json({
+        ok: true,
+        generatedAt: safeSnapshot.generatedAt,
+        signalCount: safeSnapshot.signalCount
+      }, 200);
+    }
+    if (request.method === "GET" && internalUrl.pathname === "/internal/scanner/latest") {
+      await this.loadKeys();
+      const snapshot = await this.state.storage.get("latestBackgroundSignalScan");
+      return json({ ok: true, snapshot: snapshot || null }, 200);
+    }
+    if (request.method === "POST" && internalUrl.pathname === "/internal/scanner/release") {
+      await this.state.storage.delete("backgroundSignalScanLockUntil");
+      return json({ ok: true, released: true }, 200);
     }
     if (request.method !== "GET" ||
         request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
@@ -1067,8 +1215,55 @@ async function startBackgroundFeedCollector(env) {
   if (!response.ok) throw new Error("BACKGROUND_FEED_COLLECTOR_START_FAILED");
 }
 
-export default {
-  async fetch(request, env, ctx) {
+async function runScheduledBackgroundSignalScan(env, ctx) {
+  if (backgroundScanRunning || !env.UPSTOX_ACCESS_TOKEN || !env.MARKET_FEED_RELAY ||
+      !authConfigured(env) || typeof globalThis.MultiIndexScanner === "undefined") return;
+  const relay = env.MARKET_FEED_RELAY.get(
+    env.MARKET_FEED_RELAY.idFromName("upstox-six-index-feed-v1")
+  );
+  const claimResponse = await relay.fetch("https://market-feed-relay.internal/internal/scanner/claim", {
+    method: "POST"
+  });
+  if (!claimResponse.ok) return;
+  backgroundScanRunning = true;
+  const token = await createSessionToken(env.SESSION_SECRET);
+  const previousFetch = globalThis.__AI_TRADE_SERVER_API_FETCH;
+  try {
+    globalThis.__AI_TRADE_SERVER_API_FETCH = async (input, init = {}) => {
+      const target = input instanceof Request ? input.url : String(input);
+      const targetUrl = new URL(target);
+      if (targetUrl.origin !== DEFAULT_ORIGIN) throw new Error("BACKGROUND_API_ORIGIN_NOT_ALLOWED");
+      const requestHeaders = new Headers(init.headers || (input instanceof Request ? input.headers : undefined));
+      requestHeaders.set("Cookie", AUTH_COOKIE + "=" + token);
+      const internalRequest = new Request(targetUrl.toString(), { ...init, headers: requestHeaders });
+      return handleWorkerRequest(internalRequest, env, ctx);
+    };
+    const snapshot = await runBackgroundSignalScan({
+      scanner: globalThis.MultiIndexScanner,
+      concurrency: 3
+    });
+    const saveResponse = await relay.fetch("https://market-feed-relay.internal/internal/scanner/save", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(snapshot)
+    });
+    if (!saveResponse.ok) {
+      const failure = await saveResponse.text().catch(() => "");
+      throw new Error("BACKGROUND_SIGNAL_SNAPSHOT_SAVE_FAILED_" + saveResponse.status + "_" + failure.slice(0, 100));
+    }
+  } catch (error) {
+    console.error("Background signal scan failed:", String(error?.message || error).slice(0, 180));
+  } finally {
+    if (previousFetch === undefined) delete globalThis.__AI_TRADE_SERVER_API_FETCH;
+    else globalThis.__AI_TRADE_SERVER_API_FETCH = previousFetch;
+    try {
+      await relay.fetch("https://market-feed-relay.internal/internal/scanner/release", { method: "POST" });
+    } catch (_) {}
+    backgroundScanRunning = false;
+  }
+}
+
+async function handleWorkerRequest(request, env, ctx) {
     const headers = corsHeaders(request, env);
     const url = new URL(request.url);
 
@@ -1201,6 +1396,52 @@ export default {
       });
     }
 
+    if (url.pathname === "/api/background-signals") {
+      if (request.method !== "GET") {
+        return json({ ok: false, error: "METHOD_NOT_ALLOWED" }, 405, headers);
+      }
+      if (!env.MARKET_FEED_RELAY) {
+        return json({ ok: false, error: "MARKET_FEED_RELAY_NOT_CONFIGURED" }, 503, headers);
+      }
+      const relay = env.MARKET_FEED_RELAY.get(
+        env.MARKET_FEED_RELAY.idFromName("upstox-six-index-feed-v1")
+      );
+      const response = await relay.fetch("https://market-feed-relay.internal/internal/scanner/latest");
+      if (!response.ok) return json({ ok: false, error: "BACKGROUND_SCAN_STATUS_UNAVAILABLE" }, 503, headers);
+      const stored = await response.json().catch(() => ({}));
+      const snapshot = stored?.snapshot || null;
+      if (!snapshot) {
+        return json({
+          ok: true, fresh: false, generatedAt: null,
+          signalCount: 0, signals: [], rows: [],
+          message: "BACKGROUND_SCAN_NOT_COMPLETED"
+        }, 200, { ...headers, "Cache-Control": "no-store" });
+      }
+      const generatedAt = Date.parse(snapshot.generatedAt || "");
+      const ageMs = Date.now() - generatedAt;
+      const fresh = Number.isFinite(generatedAt) && ageMs >= -30000 && ageMs <= 120000;
+      const rows = Array.isArray(snapshot.rows) ? snapshot.rows.map(row => {
+        if (!String(row.signalStatus || "").startsWith("BUY ")) return row;
+        return fresh ? row : {
+          ...row,
+          signalStatus: "WAIT • BACKGROUND SIGNAL VALIDATION EXPIRED",
+          selectedContract: "--",
+          optionAnalysis: { action: "WAIT", reason: "BACKGROUND_SIGNAL_VALIDATION_EXPIRED" }
+        };
+      }) : [];
+      return json({
+        ok: true,
+        fresh,
+        generatedAt: snapshot.generatedAt,
+        ageMs: Number.isFinite(ageMs) ? Math.max(0, ageMs) : null,
+        signalTtlMs: 120000,
+        signalCount: fresh && Array.isArray(snapshot.signals) ? snapshot.signals.length : 0,
+        summary: fresh ? snapshot.summary : { buyCe: 0, buyPe: 0, waiting: rows.length, dataNotReady: rows.filter(row => row.status === "DATA NOT READY").length },
+        signals: fresh && Array.isArray(snapshot.signals) ? snapshot.signals : [],
+        rows,
+        message: fresh ? "BACKGROUND_SCAN_FRESH" : "BACKGROUND_SIGNAL_VALIDATION_EXPIRED"
+      }, 200, { ...headers, "Cache-Control": "no-store" });
+    }
 
     // Authenticated browser-to-Worker WebSocket. The Durable Object owns the
     // Upstox connection so a backgrounded browser tab cannot stop market intake.
@@ -3089,8 +3330,18 @@ export default {
         error: "UPSTREAM_UNAVAILABLE"
       }, 502, headers);
     }
-  },
+}
+
+export default {
+  fetch: handleWorkerRequest,
   scheduled(_controller, env, ctx) {
-    ctx.waitUntil(startBackgroundFeedCollector(env));
+    ctx.waitUntil((async () => {
+      try {
+        await startBackgroundFeedCollector(env);
+      } catch (error) {
+        console.error("Background feed collector start failed:", String(error?.message || error).slice(0, 160));
+      }
+      await runScheduledBackgroundSignalScan(env, ctx);
+    })());
   }
 };
