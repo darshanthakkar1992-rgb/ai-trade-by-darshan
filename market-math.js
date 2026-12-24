@@ -282,7 +282,7 @@
     };
   }
 
-  // Paper-position exit evaluator. Called once per completed 5-minute candle.
+  // Paper-position exit evaluator. SL/Target are checked on completed 5-minute candles; Early Exit requires RSI divergence and a completed 15-minute reversal.
   function evaluatePaperExit(position, candle, indicators = {}, options = {}) {
     if (!position || !candle || !["BULLISH", "BEARISH"].includes(position.side)) {
       return { action: "HOLD", reason: null, adverseBars: Number(position?.adverseBars) || 0 };
@@ -319,30 +319,20 @@
       };
     }
 
-    const macdHist = Number(indicators.macd?.hist);
-    const adverseChecks = position.side === "BULLISH"
-      ? [
-          close < Number(candle.open),
-          Number.isFinite(indicators.e9) && close < indicators.e9,
-          Number.isFinite(indicators.e9) && Number.isFinite(indicators.e20) && indicators.e9 < indicators.e20,
-          Number.isFinite(indicators.vwap) && close < indicators.vwap,
-          Number.isFinite(indicators.rsi) && indicators.rsi < 45,
-          Number.isFinite(macdHist) && macdHist < 0
-        ]
-      : [
-          close > Number(candle.open),
-          Number.isFinite(indicators.e9) && close > indicators.e9,
-          Number.isFinite(indicators.e9) && Number.isFinite(indicators.e20) && indicators.e9 > indicators.e20,
-          Number.isFinite(indicators.vwap) && close > indicators.vwap,
-          Number.isFinite(indicators.rsi) && indicators.rsi > 55,
-          Number.isFinite(macdHist) && macdHist > 0
-        ];
-    const votes = adverseChecks.filter(Boolean).length;
-    const adverseBars = votes >= 4 ? priorAdverse + 1 : 0;
-    if (adverseBars >= 2) {
-      return { action: "EXIT", reason: "EARLY_EXIT", exitPrice: close, adverseBars, detail: "Reversal confirmed on two consecutive completed candles (" + votes + "/6 checks)." };
-    }
-    return { action: "HOLD", reason: null, adverseBars, detail: votes + "/6 reversal checks." };
+    const divergence = indicators.rsiDivergence;
+    const fifteen = indicators.fifteenMinuteConfirmation;
+    const confirmed = position.side === "BULLISH"
+      ? divergence?.type === "BEARISH" && fifteen?.side === "BEARISH" && fifteen?.confirmed === true
+      : divergence?.type === "BULLISH" && fifteen?.side === "BULLISH" && fifteen?.confirmed === true;
+    if (confirmed) return {
+      action: "EXIT", reason: "EARLY_EXIT", exitPrice: close, adverseBars: 0,
+      detail: "RSI divergence + completed 15-minute reversal candle confirmed."
+    };
+    return {
+      action: "HOLD", reason: null, adverseBars: 0,
+      detail: !divergence ? "Waiting for confirmed 15-minute RSI divergence." :
+        "RSI divergence detected; waiting for completed 15-minute reversal confirmation."
+    };
   }
 
   // Conservative 5-minute signal gate. Missing confirmations always produce WAIT.
