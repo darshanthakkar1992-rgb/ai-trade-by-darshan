@@ -965,6 +965,16 @@ export class MarketFeedRelay {
         return json({ ok: false, error: "INVALID_STATUS" }, 400);
       }
       const current = await this.state.storage.get("latestBackgroundScanStatus") || {};
+      const lockUntil = Number(await this.state.storage.get("backgroundSignalScanLockUntil")) || 0;
+      // A later cron tick can encounter the lock while the original scan is
+      // still running. Do not overwrite its RUNNING state with a misleading
+      // SKIPPED status; the active scan will set COMPLETED/FAILED on finish.
+      if (current.status === "RUNNING" &&
+          payload.status === "SKIPPED" &&
+          payload.reason === "SCAN_ALREADY_RUNNING" &&
+          lockUntil > Date.now()) {
+        return json({ ok: true, status: current, preservedRunning: true }, 200);
+      }
       const status = {
         status: payload.status,
         reason: payload.reason || null,
