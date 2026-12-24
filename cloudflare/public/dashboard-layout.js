@@ -1048,6 +1048,18 @@
     return "EARLY EXIT • BREAKEVEN";
   }
 
+  function exitReasonLabel(item) {
+    const reason = String(item?.reason || "").toUpperCase();
+    if (reason === "EARLY_EXIT") return "2× 5m REVERSAL";
+    if (reason === "UNDERLYING_STOP_LOSS") return "UNDERLYING STOP LOSS";
+    if (reason === "UNDERLYING_TARGET") return "UNDERLYING TARGET";
+    if (reason === "UNDERLYING_MARKET_CLOSE" || reason === "MARKET_CLOSE") return "MARKET CLOSE";
+    if (reason === "SESSION_RECOVERY_EXIT") return "SESSION RECOVERY";
+    if (reason === "TARGET") return "OPTION PREMIUM TARGET";
+    if (reason === "STOP_LOSS") return "OPTION PREMIUM STOP LOSS";
+    return reason ? reason.replaceAll("_", " ") : "NOT RECORDED";
+  }
+
   function makeLiveSignalCard(data) {
     const card = document.createElement("article");
     card.className = "dashboard-live-signal-card " +
@@ -1072,7 +1084,7 @@
     const entries = Array.isArray(data.fields) ? data.fields : data.kind === "exit"
       ? [["EXPIRY", data.expiry], ["ENTRY", formatPremium(data.entry)],
          ["EXIT", formatPremium(data.exit)], ["TARGET", formatPremium(data.target)],
-         ["STOP LOSS", formatPremium(data.stopLoss)], ...(data.pnl != null ? [["P&L", data.pnl]] : [])]
+         ["STOP LOSS", formatPremium(data.stopLoss)], ...(data.exitReason != null ? [["EXIT TRIGGER", data.exitReason]] : []), ...(data.pnl != null ? [["P&L", data.pnl]] : [])]
       : [["EXPIRY", data.expiry], ["ENTRY", formatPremium(data.entry)],
          ["TARGET", formatPremium(data.target)], ["STOP LOSS", formatPremium(data.stopLoss)]];
     for (const [label, value] of entries) {
@@ -1227,9 +1239,10 @@
           reason === "STOP_LOSS" ? "SL HIT" : null;
         const grossPnl = item?.grossPnl == null ? NaN : Number(item.grossPnl);
         const pnl = Number.isFinite(grossPnl) ? formatSignedRupees(grossPnl) : null;
+        const exitReason = exitReasonLabel(item);
         const exitedAt = Date.parse(String(item?.exitTime || ""));
         return title && Number.isFinite(exitedAt) && now - exitedAt >= 0 && now - exitedAt <= 5 * 60 * 1000
-          ? { item, title, exitedAt, pnl } : null;
+          ? { item, title, exitedAt, pnl, exitReason } : null;
       })
       .filter(Boolean)
       .sort((a, b) => b.exitedAt - a.exitedAt)
@@ -1252,7 +1265,8 @@
         target: item.targetPremium,
         stopLoss: item.stopLossPremium,
         tradeType: tradeTypeForInterval(item.interval),
-        pnl: event.pnl
+        pnl: event.pnl,
+        exitReason: event.exitReason
       }));
     }
 
