@@ -735,7 +735,7 @@ function compactStoredBackgroundRow(row) {
   const contract = analysis?.contract && typeof analysis.contract === "object" ? {
     strikePrice: numberOrNull(analysis.contract.strikePrice),
     optionType: ["CE", "PE"].includes(analysis.contract.optionType) ? analysis.contract.optionType : null,
-    expiry: /^\\d{4}-\\d{2}-\\d{2}$/.test(String(analysis.contract.expiry || "")) ? analysis.contract.expiry : null
+    expiry: /^\d{4}-\d{2}-\d{2}$/.test(String(analysis.contract.expiry || "")) ? analysis.contract.expiry : null
   } : null;
   const plan = analysis?.underlyingPlan && typeof analysis.underlyingPlan === "object" ? {
     entry: numberOrNull(analysis.underlyingPlan.entry),
@@ -1756,7 +1756,7 @@ async function handleWorkerRequest(request, env, ctx) {
             quoteValues.find(item => item?.instrument_token === member.instrumentKey);
           const timestampValue = quote?.timestamp ?? quote?.last_trade_time ?? null;
           const numericTimestamp = typeof timestampValue === "number" ||
-            (typeof timestampValue === "string" && /^\\d{13}$/.test(timestampValue.trim()))
+            (typeof timestampValue === "string" && /^\d{13}$/.test(timestampValue.trim()))
             ? Number(timestampValue) : NaN;
           const quoteTime = Number.isFinite(numericTimestamp)
             ? numericTimestamp : Date.parse(timestampValue || "");
