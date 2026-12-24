@@ -571,3 +571,75 @@ test("paper early reversal defers when fresh futures VWAP is required but missin
   assert.equal(fresh.action, "EXIT");
   assert.equal(fresh.reason, "EARLY_EXIT");
 });
+
+
+test("Greek premium projection maps the underlying CE target and stop into premium levels", () => {
+  const { projectOptionPremiumLevels } = require("../market-math.js");
+  const now = Date.parse("2026-12-16T10:00:00+05:30");
+  const result = projectOptionPremiumLevels({
+    side: "BULLISH", entryPremium: 100, spot: 25755,
+    targetSpot: 25855, stopSpot: 25680,
+    delta: 0.5, gamma: 0.0005,
+    greeksSpot: 25755,
+    greeksReceivedAt: new Date(now).toISOString(), now
+  });
+  assert.equal(result.available, true);
+  assert.equal(result.targetPremium, 152.5);
+  assert.equal(result.projectedStopPremium, 63.91);
+  assert.equal(result.stopLossPremium, 80,
+    "the projected stop must never widen the existing 20% emergency premium loss ceiling");
+  assert.equal(result.rewardRisk, 2.63);
+});
+
+test("Greek premium projection applies the correct negative delta for a PE downside target", () => {
+  const { projectOptionPremiumLevels } = require("../market-math.js");
+  const now = Date.parse("2026-12-16T10:00:00+05:30");
+  const result = projectOptionPremiumLevels({
+    side: "BEARISH", entryPremium: 100, spot: 25755,
+    targetSpot: 25645, stopSpot: 25820,
+    delta: -0.5, gamma: 0.0005,
+    greeksSpot: 25755,
+    greeksReceivedAt: new Date(now).toISOString(), now
+  });
+  assert.equal(result.available, true);
+  assert.equal(result.targetPremium, 158.03);
+  assert.equal(result.stopLossPremium, 80);
+  assert.equal(result.rewardRisk, 2.9);
+});
+
+test("Greek premium projection fails closed for stale Greeks, mismatched spot and invalid directional Greeks", () => {
+  const { projectOptionPremiumLevels } = require("../market-math.js");
+  const now = Date.parse("2026-12-16T10:00:00+05:30");
+  const base = {
+    side: "BULLISH", entryPremium: 100, spot: 25755,
+    targetSpot: 25855, stopSpot: 25680,
+    delta: 0.5, gamma: 0.0005, greeksSpot: 25755,
+    greeksReceivedAt: new Date(now).toISOString(), now
+  };
+  assert.equal(projectOptionPremiumLevels({
+    ...base, greeksReceivedAt: new Date(now - 180000).toISOString()
+  }).reason, "OPTION_GREEKS_STALE_OR_UNVERIFIED");
+  assert.equal(projectOptionPremiumLevels({
+    ...base, greeksSpot: 25600
+  }).reason, "OPTION_GREEKS_SPOT_REFERENCE_STALE");
+  assert.equal(projectOptionPremiumLevels({
+    ...base, delta: -0.5
+  }).reason, "OPTION_GREEKS_DIRECTION_OR_RANGE_INVALID");
+  assert.equal(projectOptionPremiumLevels({
+    ...base, gamma: -0.001
+  }).reason, "OPTION_GREEKS_DIRECTION_OR_RANGE_INVALID");
+});
+
+test("Greek premium projection rejects a projected reward below 1.5R", () => {
+  const { projectOptionPremiumLevels } = require("../market-math.js");
+  const now = Date.parse("2026-12-16T10:00:00+05:30");
+  const result = projectOptionPremiumLevels({
+    side: "BULLISH", entryPremium: 100, spot: 25755,
+    targetSpot: 25810, stopSpot: 25680,
+    delta: 0.3, gamma: 0.0001,
+    greeksSpot: 25755,
+    greeksReceivedAt: new Date(now).toISOString(), now
+  });
+  assert.equal(result.available, false);
+  assert.equal(result.reason, "OPTION_PREMIUM_REWARD_RISK_BELOW_1_5");
+});
