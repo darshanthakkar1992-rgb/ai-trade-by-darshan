@@ -1188,3 +1188,12 @@ test("directional futures confirmation summary includes valid confirmations with
   assert.equal(scanner.countDirectionalFutureConfirmations(rows), 3,
     "count each index once even when multiple timeframes confirm and volume is below average");
 });
+
+
+test("ready futures volume diagnostics declare the latest candle timestamp only once", () => {
+  const start = scannerSource.indexOf('return {\n      status: "READY",\n      vwap: totalPriceVolume / totalVolume,');
+  const end = scannerSource.indexOf("\n    };", start);
+  assert.ok(start >= 0 && end > start, "ready futures diagnostics result must exist");
+  const block = scannerSource.slice(start, end);
+  assert.equal((block.match(/latestTime: latest\.time/g) || []).length, 1);
+});
