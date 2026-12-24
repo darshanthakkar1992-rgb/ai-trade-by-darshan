@@ -173,6 +173,8 @@
         Boolean(row.optionAnalysis.validatedAt)
       );
       const snapshot = {
+        source: "BROWSER",
+        browserClientId: BROWSER_SCANNER_CLIENT_ID,
         schemaVersion: 1,
         ok: true,
         status: "COMPLETED",
