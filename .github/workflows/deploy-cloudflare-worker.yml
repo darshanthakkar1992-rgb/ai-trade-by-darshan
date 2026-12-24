@@ -6,6 +6,7 @@ on:
       - "cloudflare/worker.js"
       - "cloudflare/assistant-mcp.mjs"
       - "cloudflare/background-signal-engine.mjs"
+      - "cloudflare/candle-cache-policy.mjs"
       - "cloudflare/wrangler.toml"
       - "cloudflare/public/**"
       - "scripts/audit-private-assets.mjs"

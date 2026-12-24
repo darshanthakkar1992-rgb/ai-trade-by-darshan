@@ -1,3 +1,4 @@
+import { intradayCandleCacheTtlSeconds } from "./candle-cache-policy.mjs";
 import { handleAssistantMcpRequest, sanitizeAssistantHealth } from "./assistant-mcp.mjs";
 import { runBackgroundSignalScan } from "./background-signal-engine.mjs";
 import "./public/market-math.js";
@@ -169,7 +170,7 @@ async function fetchHistoricalCandleCached(input, init = {}, timeoutMs = 15000) 
 // Short edge cache for intraday candles. The same index/timeframe can be
 // requested by the scanner and chart at nearly the same moment; share a
 // fresh response rather than spending the Upstox quota twice.
-async function fetchIntradayCandleCached(input, init = {}, timeoutMs = 15000) {
+async function fetchIntradayCandleCached(input, init = {}, timeoutMs = 15000, cacheTtlSeconds = 15) {
   const cache = typeof caches !== "undefined" ? caches.default : null;
   if (!cache) return fetchUpstream(input, init, timeoutMs);
   const cacheKey = new Request(
@@ -184,7 +185,9 @@ async function fetchIntradayCandleCached(input, init = {}, timeoutMs = 15000) {
   if (response.ok) {
     try {
       const headers = new Headers(response.headers);
-      headers.set("Cache-Control", "public, max-age=15");
+      const safeTtl = Number.isFinite(Number(cacheTtlSeconds))
+        ? Math.max(1, Math.min(900, Math.trunc(Number(cacheTtlSeconds)))) : 15;
+      headers.set("Cache-Control", "public, max-age=" + safeTtl);
       await cache.put(cacheKey, new Response(response.clone().body, {
         status: response.status,
         statusText: response.statusText,
@@ -2138,7 +2141,12 @@ async function handleWorkerRequest(request, env, ctx) {
         };
         const [historicalResponse, intradayResponse] = await Promise.all([
           fetchHistoricalCandleCached(historicalUrl, { headers: authHeaders }),
-          fetchIntradayCandleCached(intradayUrl, { headers: authHeaders })
+          fetchIntradayCandleCached(
+            intradayUrl,
+            { headers: authHeaders },
+            15000,
+            intradayCandleCacheTtlSeconds(Number(interval))
+          )
         ]);
         const [historicalData, intradayData] = await Promise.all([
           historicalResponse.json().catch(() => ({})),
