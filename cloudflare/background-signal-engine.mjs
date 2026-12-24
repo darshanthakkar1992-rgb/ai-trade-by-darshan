@@ -100,29 +100,37 @@ export async function runBackgroundSignalScan({ scanner, concurrency = 3 } = {})
     throw new Error("BACKGROUND_SCANNER_DEPENDENCIES_NOT_READY");
   }
 
-  const tasks = INDEXES.flatMap(index => TIMEFRAMES.map(interval => ({ index, interval })));
-  const fetched = await mapLimit(tasks, concurrency, async task => {
-    const row = await scanner.fetchOne(task.index, task.interval, { historical: false });
-    if (!row || row.index !== task.index || Number(row.interval) !== task.interval) {
-      return unavailableRow(task.index, task.interval, "CANDLE_RESPONSE_IDENTITY_MISMATCH");
-    }
-    return row;
-  });
-
   const rowByKey = new Map();
-  for (let i = 0; i < tasks.length; i++) {
-    const task = tasks[i];
-    const row = fetched[i] && !fetched[i].error
-      ? fetched[i]
-      : unavailableRow(task.index, task.interval, fetched[i]?.error || "CANDLE_REQUEST_FAILED");
-    rowByKey.set(task.index + "|" + task.interval, row);
-  }
-  const rows = tasks.map(task => rowByKey.get(task.index + "|" + task.interval));
+  const fetchBatch = async (batch, limit) => {
+    const fetched = await mapLimit(batch, limit, async task => {
+      const row = await scanner.fetchOne(task.index, task.interval, { historical: false });
+      if (!row || row.index !== task.index || Number(row.interval) !== task.interval) {
+        return unavailableRow(task.index, task.interval, "CANDLE_RESPONSE_IDENTITY_MISMATCH");
+      }
+      return row;
+    });
+    for (let i = 0; i < batch.length; i++) {
+      const task = batch[i];
+      const value = fetched[i];
+      const row = value && !value.error
+        ? value
+        : unavailableRow(task.index, task.interval, value?.error || "CANDLE_REQUEST_FAILED");
+      rowByKey.set(task.index + "|" + task.interval, row);
+    }
+  };
+
+  // Match the browser scanner's priority: finish all six primary 5m spot feeds
+  // before starting auxiliary or context requests. The Worker still paces each
+  // upstream Upstox request and applies the shared 429 circuit breaker.
+  const primaryTasks = INDEXES.map(index => ({ index, interval: 5 }));
+  await fetchBatch(primaryTasks, INDEXES.length);
 
   const optionMap = new Map();
   const futuresMap = new Map();
   const breadthMap = new Map();
 
+  // Auxiliary feeds are independent per index, but all require a validated
+  // primary 5m spot snapshot. Never request them against a missing/invalid spot.
   await mapLimit(INDEXES, Math.min(3, INDEXES.length), async index => {
     const fiveMinute = rowByKey.get(index + "|5");
     const expectedSpot = Number(fiveMinute?.close);
@@ -150,6 +158,19 @@ export async function runBackgroundSignalScan({ scanner, concurrency = 3 } = {})
     futuresMap.set(index, futures || { status: "FUTURES DATA NOT READY" });
     breadthMap.set(index, breadth || { valid: false, status: "BREADTH NOT READY" });
   });
+
+  // Load confirmation/context timeframes only after primary and auxiliary
+  // validation has started/completed. Preserve the browser's useful order so
+  // short-term confirmation feeds (15m/30m) arrive before 60m/120m/240m context.
+  const remainingIntervals = [1, 2, 3, 15, 30, 10, 60, 120, 240];
+  const remainingTasks = remainingIntervals.flatMap(interval =>
+    INDEXES.map(index => ({ index, interval }))
+  );
+  await fetchBatch(remainingTasks, concurrency);
+
+  const rows = INDEXES.flatMap(index =>
+    TIMEFRAMES.map(interval => rowByKey.get(index + "|" + interval))
+  );
 
   // Attach shared per-index feed readiness to every timeframe row, including
   // rows that return early before directional candidate validation.
