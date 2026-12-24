@@ -26,6 +26,10 @@
   }
   let timer = null;
   let historicalTimer = null;
+  let browserHeartbeatTimer = null;
+  let browserHeartbeatInFlight = false;
+  let browserSnapshotSaveInFlight = false;
+  const BROWSER_HEARTBEAT_INTERVAL_MS = 30000;
   let running = false;
   let scannerMode = "idle";
   let modeGeneration = 0;
@@ -44,6 +48,136 @@
   let overviewWarmResults = null;
   let overviewWarmAt = 0;
   const OVERVIEW_WARM_REUSE_MS = 45000;
+
+  async function sendBrowserScanHeartbeat() {
+    if (scannerMode !== "live" || browserHeartbeatInFlight) return;
+    browserHeartbeatInFlight = true;
+    try {
+      const response = await fetchWithTimeout(API + "/api/background-scan-heartbeat", {
+        method: "POST", cache: "no-store"
+      }, 8000);
+      if (!response.ok) throw new Error("BROWSER_SCAN_HEARTBEAT_HTTP_" + response.status);
+    } catch (_) {
+      // If the browser is offline, its heartbeat expires and the scheduled
+      // Worker scanner resumes automatically.
+    } finally {
+      browserHeartbeatInFlight = false;
+    }
+  }
+
+  function startBrowserScanHeartbeat() {
+    if (browserHeartbeatTimer) return;
+    void sendBrowserScanHeartbeat();
+    browserHeartbeatTimer = setInterval(sendBrowserScanHeartbeat, BROWSER_HEARTBEAT_INTERVAL_MS);
+  }
+
+  function stopBrowserScanHeartbeat() {
+    if (browserHeartbeatTimer) clearInterval(browserHeartbeatTimer);
+    browserHeartbeatTimer = null;
+    browserHeartbeatInFlight = false;
+  }
+
+  function compactBrowserSnapshotRow(row) {
+    const analysis = row.optionAnalysis && typeof row.optionAnalysis === "object"
+      ? row.optionAnalysis : null;
+    const contract = analysis?.contract && typeof analysis.contract === "object" ? {
+      strikePrice: Number.isFinite(Number(analysis.contract.strikePrice))
+        ? Number(analysis.contract.strikePrice) : null,
+      optionType: ["CE", "PE"].includes(analysis.contract.optionType)
+        ? analysis.contract.optionType : null,
+      expiry: /^\d{4}-\d{2}-\d{2}$/.test(String(analysis.contract.expiry || ""))
+        ? String(analysis.contract.expiry) : null
+    } : null;
+    const plan = analysis?.underlyingPlan && typeof analysis.underlyingPlan === "object" ? {
+      entry: Number.isFinite(Number(analysis.underlyingPlan.entry)) ? Number(analysis.underlyingPlan.entry) : null,
+      stopLoss: Number.isFinite(Number(analysis.underlyingPlan.stopLoss)) ? Number(analysis.underlyingPlan.stopLoss) : null,
+      target: Number.isFinite(Number(analysis.underlyingPlan.target)) ? Number(analysis.underlyingPlan.target) : null,
+      riskPct: Number.isFinite(Number(analysis.underlyingPlan.riskPct)) ? Number(analysis.underlyingPlan.riskPct) : null,
+      rewardRisk: Number.isFinite(Number(analysis.underlyingPlan.rewardRisk)) ? Number(analysis.underlyingPlan.rewardRisk) : null
+    } : null;
+    return {
+      index: row.index,
+      interval: Number(row.interval),
+      status: String(row.status || "DATA NOT READY").slice(0, 80),
+      rsi: Number.isFinite(Number(row.rsi)) ? Number(row.rsi) : null,
+      close: Number.isFinite(Number(row.close)) ? Number(row.close) : null,
+      candleCount: Number.isFinite(Number(row.candleCount)) ? Number(row.candleCount) : null,
+      lastCandleAt: typeof row.lastCandleAt === "string" ? row.lastCandleAt : null,
+      reason: typeof row.reason === "string" ? row.reason.slice(0, 180) : null,
+      optionStatus: String(row.optionStatus || "OPTIONS NOT READY").slice(0, 180),
+      futuresStatus: String(row.futuresStatus || "FUTURES DATA NOT READY").slice(0, 180),
+      breadthStatus: String(row.breadthStatus || "BREADTH NOT READY").slice(0, 180),
+      breadthValid: typeof row.breadthValid === "boolean" ? row.breadthValid : null,
+      breadthMode: typeof row.breadthMode === "string" ? row.breadthMode.slice(0, 60) : null,
+      breadthSignalGrade: row.breadthSignalGrade === true,
+      signalStatus: String(row.signalStatus || "WAIT").slice(0, 180),
+      selectedContract: String(row.selectedContract || "--").slice(0, 240),
+      optionAnalysis: analysis ? {
+        action: String(analysis.action || "WAIT").slice(0, 40),
+        reason: typeof analysis.reason === "string" ? analysis.reason.slice(0, 180) : null,
+        side: ["BULLISH", "BEARISH"].includes(analysis.side) ? analysis.side : null,
+        optionType: ["CE", "PE"].includes(analysis.optionType) ? analysis.optionType : null,
+        validatedAt: typeof analysis.validatedAt === "string" ? analysis.validatedAt : null,
+        confirmationScore: Number.isFinite(Number(analysis.confirmationScore))
+          ? Number(analysis.confirmationScore) : null,
+        contract,
+        underlyingPlan: plan
+      } : null
+    };
+  }
+
+  async function publishBrowserScanSnapshot(rows, startedAt, generatedAt) {
+    if (scannerMode !== "live" || browserSnapshotSaveInFlight ||
+        !Array.isArray(rows) || rows.length !== INDEXES.length * TIMEFRAMES.length) return;
+    browserSnapshotSaveInFlight = true;
+    try {
+      const compactRows = rows.map(compactBrowserSnapshotRow);
+      const signals = compactRows.filter(row =>
+        ["BUY CE", "BUY PE"].includes(row.signalStatus) &&
+        row.optionAnalysis?.action === "PRELIMINARY_CANDIDATE" &&
+        Boolean(row.optionAnalysis.validatedAt)
+      );
+      const snapshot = {
+        schemaVersion: 1,
+        ok: true,
+        status: "COMPLETED",
+        startedAt: startedAt.toISOString(),
+        generatedAt: generatedAt.toISOString(),
+        signalTtlMs: 120000,
+        indexCount: INDEXES.length,
+        timeframeCount: TIMEFRAMES.length,
+        rowCount: compactRows.length,
+        validTechnicalRows: compactRows.filter(row =>
+          ["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(row.status)
+        ).length,
+        weightedBreadthReady: INDEXES.filter(index => {
+          const row = compactRows.find(item => item.index === index && item.interval === 5);
+          return row?.breadthValid === true && row?.breadthMode === "WEIGHTED_CONSTITUENT";
+        }).length,
+        signalCount: signals.length,
+        summary: {
+          buyCe: signals.filter(row => row.signalStatus === "BUY CE").length,
+          buyPe: signals.filter(row => row.signalStatus === "BUY PE").length,
+          waiting: compactRows.filter(row => String(row.signalStatus).startsWith("WAIT")).length,
+          dataNotReady: compactRows.filter(row => row.status === "DATA NOT READY").length
+        },
+        signals,
+        rows: compactRows
+      };
+      const response = await fetchWithTimeout(API + "/api/browser-scan-save", {
+        method: "POST",
+        cache: "no-store",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(snapshot)
+      }, 15000);
+      if (!response.ok) throw new Error("BROWSER_SCAN_SAVE_HTTP_" + response.status);
+    } catch (_) {
+      // A failed browser snapshot save must not alter local signal validation.
+      // The scheduled scanner resumes if the browser heartbeat expires.
+    } finally {
+      browserSnapshotSaveInFlight = false;
+    }
+  }
 
   // Keep scans serialized with a shorter 2-minute quiet period after completion.
   // Upstox 429 cooldowns still override this schedule; never overlap full scans.
@@ -1908,6 +2042,7 @@
       root.MultiIndexPaperTrading?.onScanProgress?.(results, {
         stage: "LAST SCAN", receivedAt: Date.now(), complete: true, historical: false
       });
+      void publishBrowserScanSnapshot(results, scanStartedAt, lastScanAt);
     } catch (error) {
       if (isCurrent()) {
         const message = String(error?.message || error).slice(0, 90);
@@ -2080,17 +2215,22 @@
     // Tab-focus recovery can call start while the existing 60-feed scan is
     // still running and before its next timer is installed. Do not bump the
     // generation or invalidate that in-flight scan.
-    if (scannerMode === "live" && (running || timer)) return;
+    if (scannerMode === "live" && (running || timer)) {
+      startBrowserScanHeartbeat();
+      return;
+    }
     if (historicalTimer) { clearInterval(historicalTimer); historicalTimer = null; }
     if (timer) clearTimeout(timer);
     timer = null;
     scannerMode = "live";
     modeGeneration++;
     historicalRefreshPending = false;
+    startBrowserScanHeartbeat();
     refresh();
   }
 
   function startHistorical() {
+    stopBrowserScanHeartbeat();
     if (scannerMode === "historical" && historicalTimer) return;
     if (timer) { clearTimeout(timer); timer = null; }
     if (historicalTimer) clearInterval(historicalTimer);
@@ -2102,6 +2242,7 @@
   }
 
   function stop() {
+    stopBrowserScanHeartbeat();
     if (timer) clearTimeout(timer);
     if (historicalTimer) clearInterval(historicalTimer);
     if (renderTimer) clearTimeout(renderTimer);
