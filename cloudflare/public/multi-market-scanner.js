@@ -462,15 +462,25 @@
     // the independent 15-minute relative-volume gate.
     let totalVolume = 0;
     let totalPriceVolume = 0;
-    for (const bar of positive) {
-      totalVolume += bar.volume;
-      totalPriceVolume += ((bar.high + bar.low + bar.close) / 3) * bar.volume;
+    const vwapByCandle = [];
+    for (const bar of completed) {
+      if (bar.volume > 0) {
+        totalVolume += bar.volume;
+        totalPriceVolume += ((bar.high + bar.low + bar.close) / 3) * bar.volume;
+      }
+      if (totalVolume > 0) {
+        vwapByCandle.push({
+          timestamp: new Date(bar.time).toISOString(),
+          vwap: totalPriceVolume / totalVolume
+        });
+      }
     }
     if (!Number.isFinite(totalVolume) || totalVolume <= 0) {
       return { status: "FUTURES VOLUME NOT READY" };
     }
     return {
       status: "READY",
+      vwapByCandle,
       vwap: totalPriceVolume / totalVolume,
       futureClose: latest.close,
       latestTime: latest.time,
@@ -723,6 +733,8 @@
     return {
       status: "FUTURES VWAP READY",
       vwap: quality.vwap,
+      vwapByCandle: quality.vwapByCandle,
+      latestTime: quality.latestTime,
       futureClose: quality.futureClose,
       volumeOK: quality.volumeOK === true,
       relativeVolumeAvailable: quality.relativeVolumeAvailable === true,
@@ -1598,6 +1610,7 @@
     const status = document.getElementById("multiIndexScanStatus");
     const scanStartedAt = new Date();
     const hasLastCompleteSnapshot = lastCompleteLiveResults.length === 60 && Boolean(lastCompleteLiveScanAt);
+    let activeFuturesMap = new Map();
     const renderProgress = (rows, stage) => {
       if (hasLastCompleteSnapshot &&
           (restoredSnapshotPending || String(stage).includes("LAST COMPLETE SNAPSHOT"))) {
@@ -1612,8 +1625,16 @@
       }
       // Feed eligible rows to the paper manager as soon as their progressive
       // timeframe validation completes; do not wait for all 60 candle feeds.
+      const futuresByIndex = [...activeFuturesMap.entries()].map(([index, data]) => ({
+        index,
+        status: data?.status || "FUTURES DATA NOT READY",
+        receivedAt: data?.receivedAt || null,
+        latestTime: data?.latestTime || null,
+        vwapByCandle: Array.isArray(data?.vwapByCandle) ? data.vwapByCandle : []
+      }));
       root.MultiIndexPaperTrading?.onScanProgress?.(rows, {
-        stage, receivedAt: Date.now(), complete: false, historical: false
+        stage, receivedAt: Date.now(), complete: false, historical: false,
+        futuresByIndex
       });
     };
     let progressRows = null;
@@ -1795,6 +1816,7 @@
         return;
       }
       const futuresMap = new Map(futuresStatuses.map(item => [item.index, item]));
+      activeFuturesMap = futuresMap;
 
       let breadthCompleted = 0;
       const breadthStatuses = await runPool(INDEXES.map(index => async () => {

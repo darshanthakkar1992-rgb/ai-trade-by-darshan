@@ -296,7 +296,7 @@
     };
   }
 
-  function updateUnderlyingState(position, fiveMinuteRow, now = Date.now()) {
+  function updateUnderlyingState(position, fiveMinuteRow, now = Date.now(), futuresData = null) {
     const bars = Array.isArray(fiveMinuteRow?.candles) ? fiveMinuteRow.candles : [];
     const completed = bars.map(bar => ({
       ...bar,
@@ -326,11 +326,22 @@
     for (const candle of nextBars) {
       const historyThroughCandle = completed.filter(bar => bar._stamp <= candle._stamp);
       const closes = historyThroughCandle.map(bar => Number(bar.close));
+      const futuresReceivedAt = Date.parse(futuresData?.receivedAt || "");
+      const futuresAge = now - futuresReceivedAt;
+      const futuresFresh = String(futuresData?.status || "").startsWith("FUTURES VWAP READY") &&
+        Number.isFinite(futuresReceivedAt) && futuresAge >= -30000 && futuresAge <= 120000;
+      const candleVwap = futuresFresh && Array.isArray(futuresData?.vwapByCandle)
+        ? futuresData.vwapByCandle.find(item =>
+            Date.parse(item?.timestamp || "") === candle._stamp &&
+            Number.isFinite(Number(item?.vwap)) && Number(item.vwap) > 0
+          )
+        : null;
       const indicators = {
         e9: math?.ema?.(closes, 9),
         e20: math?.ema?.(closes, 20),
         rsi: math?.rsi?.(closes, 14),
-        macd: math?.macd?.(closes)
+        macd: math?.macd?.(closes),
+        ...(candleVwap ? { vwap: Number(candleVwap.vwap) } : {})
       };
       const outcome = math?.evaluatePaperExit?.({
         side: position.side,
@@ -792,7 +803,10 @@
     const now = Date.now();
     for (const position of Object.values(state.positions)) {
       const fiveMinuteRow = rows.find(row => row?.index === position.index && Number(row.interval) === 5);
-      if (fiveMinuteRow) updateUnderlyingState(position, fiveMinuteRow, now);
+      const futuresData = Array.isArray(meta.futuresByIndex)
+        ? meta.futuresByIndex.find(item => item?.index === position.index)
+        : null;
+      if (fiveMinuteRow) updateUnderlyingState(position, fiveMinuteRow, now, futuresData);
     }
 
     for (const row of rows) {

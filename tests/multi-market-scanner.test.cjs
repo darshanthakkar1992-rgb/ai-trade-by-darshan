@@ -346,6 +346,10 @@ function makeFutureBars({ volumeEvery = 1, lastIndex = 32, includeUnfinished = f
 const denseFuture = globalThis.MultiIndexScanner.evaluateFutureVwap(makeFutureBars({ volumeEvery: 1 }), fixedNow);
 assert.equal(denseFuture.status, "READY");
 assert.equal(denseFuture.sessionCandleCount, 33);
+assert.equal(denseFuture.vwapByCandle.length, 33,
+  "the futures quality snapshot must retain session VWAP at each completed 5-minute candle");
+assert.equal(denseFuture.vwapByCandle[0].timestamp, new Date(Date.parse("2026-12-16T09:15:00+05:30")).toISOString());
+assert.ok(denseFuture.vwapByCandle.every(item => Number.isFinite(item.vwap) && item.vwap > 0));
 assert.equal(denseFuture.expectedBars, 33);
 assert.ok(denseFuture.positiveBars >= 17);
 assert.ok(denseFuture.futureClose > denseFuture.vwap);
@@ -1191,7 +1195,7 @@ test("directional futures confirmation summary includes valid confirmations with
 
 
 test("ready futures volume diagnostics declare the latest candle timestamp only once", () => {
-  const start = scannerSource.indexOf('return {\n      status: "READY",\n      vwap: totalPriceVolume / totalVolume,');
+  const start = scannerSource.indexOf('return {\n      status: "READY",\n      vwapByCandle,\n      vwap: totalPriceVolume / totalVolume,');
   const end = scannerSource.indexOf("\n    };", start);
   assert.ok(start >= 0 && end > start, "ready futures diagnostics result must exist");
   const block = scannerSource.slice(start, end);
