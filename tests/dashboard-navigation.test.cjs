@@ -250,6 +250,18 @@ test("Live Signals displays fresh scanner candidates while the paper monitor is 
 });
 
 
+test("Live Signals labels underlying exits as EARLY EXIT and reserves SL HIT for option premium stop", () => {
+  const start = layout.indexOf("const recentExits =");
+  const end = layout.indexOf("for (const event of recentExits)", start);
+  assert.ok(start >= 0 && end > start, "recent paper exits must be rendered in Live Signals");
+  const recentExitBlock = layout.slice(start, end);
+  assert.match(recentExitBlock, /reason\.includes\("EARLY_EXIT"\) \|\| reason\.startsWith\("UNDERLYING_"\)/);
+  assert.match(recentExitBlock, /reason === "TARGET" \? "TARGET"/);
+  assert.match(recentExitBlock, /reason === "STOP_LOSS" \? "SL HIT"/);
+  assert.doesNotMatch(recentExitBlock, /reason\.includes\("STOP_LOSS"\)/,
+    "an underlying stop must not be mislabeled as an option-premium SL hit");
+});
+
 test("Market Overview shows point and percent changes and does not wait for candle warm-up to show live quotes", () => {
   const getStart = layout.indexOf("function getIndexData(");
   const getEnd = layout.indexOf("\n  function renderDashboardCards()", getStart);

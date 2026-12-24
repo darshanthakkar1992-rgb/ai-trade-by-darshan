@@ -700,7 +700,7 @@
 <script defer src="./multi-market-scanner.js?v=20261224-01"></script>
 <script defer src="./market-calendar.js?v=20261216-19"></script>
 <script defer src="./script.js?v=20261223-09"></script>
-<script defer src="./dashboard-layout.js?v=20261224-03"></script>
+<script defer src="./dashboard-layout.js?v=20261224-04"></script>
 
 <script>
 
@@ -765,7 +765,7 @@ window.addEventListener("appinstalled", () => {
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js?v=20261224-04")
+    navigator.serviceWorker.register("./sw.js?v=20261224-05")
       .catch(error => {
         console.warn("Service worker unavailable:", error);
       });
