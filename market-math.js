@@ -505,7 +505,14 @@
         gamma: leg.gamma != null && Number.isFinite(Number(leg.gamma)) ? Number(leg.gamma) : null,
         vega: leg.vega != null && Number.isFinite(Number(leg.vega)) ? Number(leg.vega) : null,
         iv: Number.isFinite(iv) ? iv : null,
-        greeksAvailable: [leg.delta,leg.theta,leg.gamma,leg.vega,leg.iv].every(value => value != null && Number.isFinite(Number(value))) });
+        greeksReceivedAt: typeof row.greeksReceivedAt === "string" ? row.greeksReceivedAt : null,
+        greeksSpot: Number.isFinite(Number(row.greeksSpot ?? row.underlyingSpotPrice))
+          ? Number(row.greeksSpot ?? row.underlyingSpotPrice) : null,
+        greeksAvailable: [leg.delta,leg.theta,leg.gamma,leg.vega,leg.iv].every(value => value != null && Number.isFinite(Number(value))),
+        targetGreeksAvailable: Number.isFinite(rawDelta) &&
+          leg.gamma != null && Number.isFinite(Number(leg.gamma)) &&
+          typeof row.greeksReceivedAt === "string" &&
+          Number.isFinite(Number(row.greeksSpot ?? row.underlyingSpotPrice)) });
     }
     candidates.sort((a,b) => a.score - b.score);
     if (!candidates.length) {
