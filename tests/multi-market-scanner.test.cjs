@@ -244,7 +244,7 @@ const waiting60m = globalThis.MultiIndexScanner.analyzeCandles(
   make240mCashCandles(60), 60, { now: beforeFirst60mClose }
 );
 assert.equal(waiting60m.bias, "WAITING FOR FIRST COMPLETED CANDLE");
-assert.match(waiting60m.reason, /FIRST_60M_CANDLE_COMPLETES_AT_10:15_IST/);
+assert.match(waiting60m.reason, /FIRST_60M_CANDLE_COMPLETES_AT_10:15 am_IST/);
 const missing60mAfterClose = globalThis.MultiIndexScanner.analyzeCandles(
   make240mCashCandles(60), 60, { now: Date.parse("2026-12-18T10:20:00+05:30") }
 );
