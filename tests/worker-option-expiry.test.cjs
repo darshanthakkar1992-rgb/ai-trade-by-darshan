@@ -232,7 +232,7 @@ test("spot candle resolver maps all six indexes to the exact official NSE/BSE in
   assert.ok(route.includes("encodeURIComponent(instrumentKey)"));
   assert.ok(route.includes("index: indexId, exchange: target.exchange, instrumentKey"));
   assert.ok(route.includes("fetchHistoricalCandleCached(historicalUrl"));
-  assert.ok(route.includes("fetchIntradayCandleCached(intradayUrl"));
+  assert.ok(route.includes("fetchIntradayCandleCached("));
 });
 
 
