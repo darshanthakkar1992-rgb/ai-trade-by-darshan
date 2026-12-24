@@ -65,7 +65,9 @@ function makeScanner(options = {}) {
       row.breadthMode = breadth.mode;
       row.breadthSignalGrade = breadth.mode === "WEIGHTED_CONSTITUENT";
       row.signalStatus = "WAIT • NO FIXTURE SIGNAL";
-      if (row.index === "NIFTY" && row.interval === 5) {
+      if (row.index === "NIFTY" && row.interval === 5 &&
+          option.status === "TWO EXPIRY RESPONSES RECEIVED" &&
+          futures.status === "FUTURES VWAP READY" && breadth.valid === true) {
         row.signalStatus = "BUY CE";
         row.selectedContract = "25000 CE • 2026-12-31 • Spot E 25005 / SL 24900 / T 25162";
         row.optionAnalysis = {
