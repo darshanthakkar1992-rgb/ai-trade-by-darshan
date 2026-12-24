@@ -25,6 +25,27 @@ test("assistant health is strictly allow-listed and cannot leak market or accoun
     backgroundCollector: "RUNNING",
     upstreamConnection: "CONNECTED",
     feedActivity: "RECENT",
+    backgroundScan: {
+      status: "UNKNOWN",
+      generatedAt: null,
+      attemptedAt: null,
+      ageSeconds: null,
+      fiveMinuteReady: 0,
+      optionsReady: 0,
+      futuresVwapReady: 0,
+      weightedBreadthReady: 0,
+      indexes: ["NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "SENSEX", "BANKEX"].map(index => ({
+        index,
+        fiveMinuteStatus: "NOT_AVAILABLE",
+        fiveMinuteReason: null,
+        optionsStatus: "NOT_AVAILABLE",
+        futuresStatus: "NOT_AVAILABLE",
+        breadthStatus: "NOT_AVAILABLE",
+        weightedBreadthReady: false,
+        optionsReady: false,
+        futuresVwapReady: false
+      }))
+    },
     signalEngine: "BROWSER_AND_BACKGROUND",
     assistantMarketDataAccess: "DISABLED",
     brokerOrders: "DISABLED"
@@ -84,13 +105,40 @@ test("MCP tool call returns only sanitized operational health", async () => {
     upstreamConnection: "CONNECTED",
     feedActivity: "RECENT",
     prices: [1, 2, 3],
-    selectedSignal: "BUY PE"
+    selectedSignal: "BUY PE",
+    backgroundScan: {
+      status: "COMPLETED",
+      generatedAt: "2026-12-24T10:00:00.000Z",
+      attemptedAt: "2026-12-24T09:59:00.000Z",
+      ageSeconds: 60,
+      indexes: [
+        {
+          index: "NIFTY",
+          fiveMinuteStatus: "READY",
+          fiveMinuteReason: "private key NSE_INDEX|NIFTY",
+          optionsStatus: "TWO_EXPIRIES_READY",
+          futuresStatus: "READY",
+          breadthStatus: "WEIGHTED_READY",
+          weightedBreadthReady: true,
+          optionsReady: true,
+          futuresVwapReady: true,
+          lastPrice: 25000,
+          signalStatus: "BUY CE",
+          selectedContract: "25000 CE"
+        },
+        { index: "UNTRUSTED", fiveMinuteStatus: "READY" }
+      ]
+    }
   }));
   const body = await response.json();
   assert.equal(body.id, "health-1");
   assert.equal(body.result.structuredContent.backgroundCollector, "RUNNING");
   assert.equal(body.result.structuredContent.signalEngine, "BROWSER_AND_BACKGROUND");
-  assert.doesNotMatch(body.result.content[0].text, /BUY PE|prices|1,2,3/);
+  assert.equal(body.result.structuredContent.backgroundScan.fiveMinuteReady, 1);
+  assert.equal(body.result.structuredContent.backgroundScan.weightedBreadthReady, 1);
+  assert.equal(body.result.structuredContent.backgroundScan.indexes.length, 6);
+  assert.equal(body.result.structuredContent.backgroundScan.indexes[0].fiveMinuteReason, "private key [instrument]");
+  assert.doesNotMatch(body.result.content[0].text, /BUY PE|BUY CE|prices|1,2,3|25000|UNTRUSTED|NSE_INDEX\\|NIFTY/);
 });
 
 test("MCP notifications receive an empty accepted response", async () => {
@@ -126,6 +174,9 @@ test("public assistant health is before auth while market-data routes remain pro
   assert.ok(marketDataRoute > authGate, "market-data routes must remain behind owner auth");
   assert.ok(worker.includes("if (!authenticated)"));
   assert.ok(worker.includes("Public assistant endpoint is deliberately limited to operational status"));
+  assert.ok(worker.includes("/internal/scanner/latest"));
+  assert.ok(worker.includes("fiveMinuteReason: reason"));
+  assert.ok(worker.includes("weightedBreadthReady: row?.breadthSignalGrade === true"));
 });
 
 test("background signal snapshots stay behind owner auth and expire before being shown as actionable", () => {
