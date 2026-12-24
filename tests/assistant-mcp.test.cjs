@@ -143,5 +143,13 @@ test("background signal snapshots stay behind owner auth and expire before being
   assert.ok(worker.includes("BACKGROUND_BROWSER_HEARTBEAT_TTL_MS"));
   assert.ok(worker.includes("dashboardHeartbeatAt"));
   assert.ok(worker.includes("LEGACY_BROWSER_SESSION"));
+  assert.ok(worker.includes('internalUrl.pathname === "/internal/scanner/status"'));
+  assert.ok(worker.includes('status: "COMPLETED"'));
+  assert.ok(worker.includes('status: "FAILED"'));
+  assert.ok(worker.includes('status: "SKIPPED"'));
+  assert.ok(worker.includes("latestBackgroundScanStatus"));
+  const dashboard = fs.readFileSync("index.html", "utf8");
+  assert.ok(dashboard.includes("BACKGROUND SCAN FAILED"));
+  assert.ok(dashboard.includes("Last attempt: "));
   assert.ok(worker.includes("this.state.getWebSockets().filter(socket => socket.readyState === WebSocket.OPEN).length"));
 });
