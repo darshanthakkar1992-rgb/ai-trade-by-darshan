@@ -20,7 +20,11 @@ function candidate(index, optionType = "CE", interval = 5) {
       contract: {
         instrumentKey: "NSE_FO|" + index + "_" + optionType,
         optionType, strikePrice: 25800, expiry: "2026-12-24",
-        lotSize: 65, volume: 5000, oi: 100000
+        lotSize: 65, volume: 5000, oi: 100000,
+        delta: side === "BULLISH" ? 0.5 : -0.5,
+        gamma: 0.0005,
+        greeksSpot: 25755,
+        greeksReceivedAt: new Date(now).toISOString()
       },
       underlyingPlan: side === "BULLISH"
         ? { entry: 25750, stopLoss: 25680, target: 25855, riskPct: 0.27, rewardRisk: 1.5 }
@@ -225,7 +229,9 @@ test("six indices can each create their own independent CE or PE paper position"
     assert.equal(result.position.optionType, type);
     assert.equal(result.position.entryPremium, 100);
     assert.equal(result.position.stopLossPremium, 80);
-    assert.equal(result.position.targetPremium, 130);
+    assert.equal(result.position.targetPremium, type === "CE" ? 152.5 : 158.03);
+    assert.ok(result.position.premiumRewardRisk >= 1.5);
+    assert.equal(result.position.targetMethod, "DELTA_GAMMA_UNDERLYING_STRUCTURE");
     assert.equal(result.position.lotSize, 65);
   }
 });
@@ -247,6 +253,33 @@ test("entry is fail-closed when index, side, selected contract, live bid/ask, lo
     { price: 26000, receivedAt: now }, now).available, false);
   assert.equal(buildPosition(base, quote("NIFTY"),
     { price: 25755, receivedAt: now - 20000 }, now).transient, true);
+});
+
+test("paper entry rejects missing, stale or spot-mismatched Greeks instead of using a fixed target", () => {
+  const base = candidate("NIFTY");
+  const missing = candidate("NIFTY");
+  delete missing.optionAnalysis.contract.delta;
+  delete missing.optionAnalysis.contract.gamma;
+  assert.equal(buildPosition(missing, quote("NIFTY"),
+    { price: 25755, receivedAt: now }, now).available, false);
+
+  const stale = candidate("NIFTY");
+  stale.optionAnalysis.contract.greeksReceivedAt = new Date(now - 180000).toISOString();
+  const staleResult = buildPosition(stale, quote("NIFTY"),
+    { price: 25755, receivedAt: now }, now);
+  assert.equal(staleResult.available, false);
+  assert.equal(staleResult.transient, true);
+  assert.equal(staleResult.reason, "OPTION_GREEKS_STALE_OR_UNVERIFIED");
+
+  const mismatched = candidate("NIFTY");
+  mismatched.optionAnalysis.contract.greeksSpot = 25600;
+  const mismatchResult = buildPosition(mismatched, quote("NIFTY"),
+    { price: 25755, receivedAt: now }, now);
+  assert.equal(mismatchResult.available, false);
+  assert.equal(mismatchResult.transient, true);
+  assert.equal(mismatchResult.reason, "OPTION_GREEKS_SPOT_REFERENCE_STALE");
+  assert.equal(buildPosition(base, quote("NIFTY"),
+    { price: 25755, receivedAt: now }, now).available, true);
 });
 
 test("candidate must have complete-candle risk plan within one-percent risk and at least 1.5R", () => {
