@@ -707,33 +707,41 @@
     const state = !hasPrimaryOverviewRow ? "LOADING" :
       scannerMode === "historical" ? "HISTORICAL" :
       scannerMode === "live" && price != null && freshFiveMinute ? "LIVE SCAN" : "WAITING";
-    return { index, price, priceLabel, change, trend, candles: sparklineCandles, signal, state, interval: liveCandidate?.interval || 5 };
+    return {
+      index, price, priceLabel, change,
+      dailyChangeReady: hasSnapshotPreviousClose &&
+        Number.isFinite(change?.points) &&
+        ["LIVE PRICE", "OFFICIAL CLOSE"].includes(priceLabel),
+      trend, candles: sparklineCandles, signal, state, interval: liveCandidate?.interval || 5
+    };
   }
 
 
   function getDashboardMarketTrend(items) {
+    // Average each index's daily percentage move against its own verified
+    // exchange previous close. This avoids comparing unlike point scales and
+    // does not depend on technical 5-minute trend or a majority vote.
     const validRows = (Array.isArray(items) ? items : []).filter(item =>
-      item?.state === "LIVE SCAN" &&
-      ["BULLISH", "BEARISH", "SIDEWAYS"].includes(String(item.trend || ""))
+      item?.dailyChangeReady === true &&
+      Number.isFinite(Number(item.change?.percent))
     );
-    const bullish = validRows.filter(item => item.trend === "BULLISH").length;
-    const bearish = validRows.filter(item => item.trend === "BEARISH").length;
-    const sideways = validRows.filter(item => item.trend === "SIDEWAYS").length;
-    const counts = { bullish, bearish, sideways, ready: validRows.length };
+    const ready = validRows.length;
+    const averagePercent = ready
+      ? validRows.reduce((total, item) => total + Number(item.change.percent), 0) / ready
+      : null;
 
-    // Require at least four fresh index-level 5-minute confirmations before
-    // assigning a directional market colour. Stale, historical and waiting
-    // rows never influence the live market icon.
-    if (validRows.length < 4) {
-      return { ...counts, tone: "waiting", label: "WAIT" };
+    // Need at least four fresh, verified daily comparisons. Once ready,
+    // positive average = green, negative average = red, exactly zero = yellow.
+    if (ready < 4) {
+      return { tone: "waiting", label: "WAIT", ready, averagePercent: null };
     }
-    if (bullish >= 3 && bullish - bearish >= 2) {
-      return { ...counts, tone: "bullish", label: "BULLISH" };
+    if (averagePercent > 0) {
+      return { tone: "above-close", label: "MARKET PLUS", ready, averagePercent };
     }
-    if (bearish >= 3 && bearish - bullish >= 2) {
-      return { ...counts, tone: "bearish", label: "BEARISH" };
+    if (averagePercent < 0) {
+      return { tone: "below-close", label: "MARKET MINUS", ready, averagePercent };
     }
-    return { ...counts, tone: "mixed", label: "SIDEWAYS / MIXED" };
+    return { tone: "mixed", label: "UNCHANGED", ready, averagePercent };
   }
 
   function updateDashboardMarketLogo(items) {
@@ -741,15 +749,16 @@
     if (!logo) return;
     const market = getDashboardMarketTrend(items);
     const colors = {
-      bullish: "#16a34a",
-      bearish: "#dc3545",
+      "above-close": "#16a34a",
+      "below-close": "#dc3545",
       mixed: "#d69e0a",
       waiting: "#8494a8"
     };
     const detail = market.ready < 4
-      ? market.ready + "/6 fresh 5-minute index trends"
-      : market.bullish + " bullish • " + market.bearish + " bearish • " + market.sideways + " sideways";
-    const label = "Market trend: " + market.label + " • " + detail;
+      ? market.ready + "/6 fresh previous-close comparisons"
+      : "average daily change " +
+        (market.averagePercent > 0 ? "+" : "") + market.averagePercent.toFixed(3) + "%";
+    const label = "Market vs previous close: " + market.label + " • " + detail;
     logo.style.color = colors[market.tone] || colors.waiting;
     logo.dataset.marketTrend = market.tone;
     logo.title = label;
