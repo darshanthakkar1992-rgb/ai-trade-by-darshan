@@ -773,9 +773,10 @@ export class MarketFeedRelay {
         await this.ensureUpstream();
         this.sendSubscription(this.instrumentKeys);
       } catch {
-        // The alarm retry path keeps the private collector recoverable.
+        // The connect watchdog / alarm retry path keeps the private collector recoverable.
       }
-      await this.scheduleFeedMaintenance();
+      // The socket open event owns the 14-minute recycle alarm. Do not replace
+      // the connect watchdog while the Upstox handshake is still in progress.
       return json({ ok: true, collectorEnabled: true, indexCount: 6 }, 200);
     }
     if (request.method === "GET" && internalUrl.pathname === "/internal/collector/status") {
