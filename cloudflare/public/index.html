@@ -863,7 +863,7 @@
 
   function displayOptionsStatus(row) {
     const value = String(row?.optionStatus || "OPTIONS NOT READY");
-    if (value.startsWith("TWO EXPIRY RESPONSES RECEIVED")) return "2 EXPIRIES READY";
+    if (value.startsWith("TWO EXPIRY RESPONSES RECEIVED")) return "2 EXPIRIES RECEIVED";
     if (value.startsWith("SINGLE EXPIRY")) return "1 EXPIRY ONLY";
     if (value.includes("RATE LIMITED")) return "RATE LIMITED";
     return "NOT READY";
@@ -885,7 +885,7 @@
     const breadthReady = fiveMinuteRows.filter(row => row.breadthValid === true && row.breadthMode === "WEIGHTED_CONSTITUENT").length;
     const optionsReady = fiveMinuteRows.filter(row => String(row.optionStatus || "").startsWith("TWO EXPIRY RESPONSES RECEIVED")).length;
     readinessMetaNode.textContent = spotReady + "/6 5m feeds • " + futuresReady + "/6 futures VWAP • " +
-      breadthReady + "/6 weighted breadth • " + optionsReady + "/6 two-expiry options" +
+      breadthReady + "/6 weighted breadth • " + optionsReady + "/6 two-expiry responses" +
       (fresh ? "" : " • LAST COMPLETED SNAPSHOT MAY BE STALE");
 
     for (const group of groups) {
@@ -893,14 +893,17 @@
       const directional = group.rows.filter(row => ["BULLISH BIAS", "BEARISH BIAS"].includes(String(row.status || "")));
       const counts = new Map();
       for (const row of directional) {
+        // 120m/240m are context feeds, not independent entry candidates.
+        if (Number(row.interval) >= 120 || ["BUY CE", "BUY PE"].includes(row.signalStatus)) continue;
         const reason = blockerLabel(row.optionAnalysis?.reason || row.signalStatus);
         if (reason) counts.set(reason, (counts.get(reason) || 0) + 1);
       }
       const top = [...counts.entries()].sort((a, b) => b[1] - a[1])[0];
       let blocker = top ? top[0] + " (" + top[1] + " TF)" : "";
-      if (!blocker) blocker = !five || !VALID_BIASES.has(String(five.status || ""))
-        ? "5-minute feed not ready" : String(five.status) === "SIDEWAYS / MIXED"
-          ? "No clear 5-minute direction" : "No directional candidate";
+      if (!blocker) blocker = group.rows.some(row => ["BUY CE", "BUY PE"].includes(row.signalStatus))
+        ? "Signal validated" : !five || !VALID_BIASES.has(String(five.status || ""))
+          ? "5-minute feed not ready" : String(five.status) === "SIDEWAYS / MIXED"
+            ? "No clear 5-minute direction" : "No directional candidate";
 
       const tr = document.createElement("tr");
       const values = [group.index, displaySpotStatus(five), displayFuturesStatus(five),
