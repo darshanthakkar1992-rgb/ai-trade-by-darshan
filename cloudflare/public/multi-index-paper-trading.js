@@ -349,7 +349,7 @@
         target: position.underlyingTarget,
         stopLoss: position.underlyingStopLoss,
         adverseBars: Number(position.adverseBars) || 0
-      }, candle, indicators);
+      }, candle, indicators, { requireFreshVwap: true });
       position.lastUnderlyingCandleAt = candle.timestamp;
       if (outcome && Number.isFinite(Number(outcome.adverseBars))) {
         position.adverseBars = Number(outcome.adverseBars);
@@ -801,12 +801,15 @@
   function onScanProgress(rows, meta = {}) {
     if (!started || meta.historical === true || !Array.isArray(rows)) return;
     const now = Date.now();
-    for (const position of Object.values(state.positions)) {
-      const fiveMinuteRow = rows.find(row => row?.index === position.index && Number(row.interval) === 5);
-      const futuresData = Array.isArray(meta.futuresByIndex)
-        ? meta.futuresByIndex.find(item => item?.index === position.index)
-        : null;
-      if (fiveMinuteRow) updateUnderlyingState(position, fiveMinuteRow, now, futuresData);
+    // Do not consume a completed candle before the scanner has fetched the
+    // futures snapshot for this scan. Otherwise an early progress callback
+    // could mark the candle processed before its matching VWAP arrives.
+    if (Array.isArray(meta.futuresByIndex)) {
+      for (const position of Object.values(state.positions)) {
+        const fiveMinuteRow = rows.find(row => row?.index === position.index && Number(row.interval) === 5);
+        const futuresData = meta.futuresByIndex.find(item => item?.index === position.index);
+        if (fiveMinuteRow && futuresData) updateUnderlyingState(position, fiveMinuteRow, now, futuresData);
+      }
     }
 
     for (const row of rows) {
