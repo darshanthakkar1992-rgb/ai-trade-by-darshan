@@ -133,6 +133,16 @@ async function main() {
     " • futures=" + totals.futuresVwapReady + "/6" +
     " • weighted breadth=" + totals.weightedBreadthReady + "/6"
   );
+
+  const blockers = scan.indexes.map(row => {
+    const reason = row.fiveMinuteReason ? " • " + row.fiveMinuteReason : "";
+    return row.index +
+      " • 5m=" + row.fiveMinuteStatus + reason +
+      " • options=" + row.optionsStatus +
+      " • futures=" + row.futuresStatus +
+      " • breadth=" + row.breadthStatus;
+  });
+  console.log("SIX-INDEX FEED DIAGNOSTICS: " + blockers.join(" || "));
 }
 
 main().catch(error => {
