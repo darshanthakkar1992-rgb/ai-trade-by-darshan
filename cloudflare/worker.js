@@ -900,6 +900,14 @@ export class MarketFeedRelay {
         return json({ ok: false, error: "INVALID_BROWSER_SCANNER_CLIENT_ID" }, 400);
       }
       const now = Date.now();
+      const serverScanLockUntil = Number(await this.state.storage.get("backgroundSignalScanLockUntil")) || 0;
+      if (serverScanLockUntil > now) {
+        return json({
+          ok: true, scannerOwner: false,
+          reason: "SERVER_SCAN_ACTIVE",
+          serverScanLockUntil: new Date(serverScanLockUntil).toISOString()
+        }, 200);
+      }
       const currentLease = await this.state.storage.get("browserScannerLease");
       if (currentLease && Number(currentLease.expiresAt) > now &&
           currentLease.clientId !== clientId) {
