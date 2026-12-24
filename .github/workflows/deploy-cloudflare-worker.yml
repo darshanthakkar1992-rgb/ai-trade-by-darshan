@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - "cloudflare/worker.js"
+      - "cloudflare/assistant-mcp.mjs"
       - "cloudflare/background-signal-engine.mjs"
       - "cloudflare/wrangler.toml"
       - "cloudflare/public/**"
