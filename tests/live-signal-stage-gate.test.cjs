@@ -74,7 +74,7 @@ test("HTML, service worker and versioned signal assets stay synchronized", () =>
   for (const asset of [
     "./multi-index-option-engine.js?v=20261222-13",
     "./market-math.js?v=20261223-01",
-    "./multi-market-scanner.js?v=20261224-01",
+    "./multi-market-scanner.js?v=20261224-02",
     "./multi-index-paper-trading.js?v=20261224-01",
     "./script.js?v=20261223-09",
     "./styles.css?v=20261224-01",
