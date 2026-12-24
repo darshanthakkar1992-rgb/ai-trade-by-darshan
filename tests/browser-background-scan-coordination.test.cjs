@@ -59,7 +59,8 @@ test("browser scanner heartbeats before starting REST scans and publishes compac
   assert.match(scanner, /if \(scannerMode !== "live" \|\| !browserScanOwner\) return/);
   assert.match(scanner, /if \(scannerMode === "live" && browserScanOwner && modeGeneration === generation\) refresh\(\)/);
   assert.ok(scanner.includes("BROWSER_SCANNER_CLIENT_ID"));
-  assert.ok(scanner.includes("root.crypto?.randomUUID()"),
+  assert.ok(scanner.includes('typeof root.crypto?.randomUUID === "function"'));
+  assert.ok(scanner.includes("root.crypto.randomUUID()"),
     "each page instance must have a unique scanner owner ID");
   assert.ok(scanner.includes('source: "BROWSER"'));
   assert.ok(scanner.includes("browserClientId: BROWSER_SCANNER_CLIENT_ID"));
