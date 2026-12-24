@@ -255,10 +255,10 @@ test("Live Signals labels underlying exits as EARLY EXIT and reserves SL HIT for
   const end = layout.indexOf("for (const event of recentExits)", start);
   assert.ok(start >= 0 && end > start, "recent paper exits must be rendered in Live Signals");
   const recentExitBlock = layout.slice(start, end);
-  assert.match(recentExitBlock, /reason\\.includes\\("EARLY_EXIT"\\) \\|\\| reason\\.startsWith\\("UNDERLYING_"\\)/);
+  assert.match(recentExitBlock, /reason\.includes\("EARLY_EXIT"\) \|\| reason\.startsWith\("UNDERLYING_"\)/);
   assert.match(recentExitBlock, /reason === "TARGET" \\? "TARGET"/);
   assert.match(recentExitBlock, /reason === "STOP_LOSS" \\? "SL HIT"/);
-  assert.doesNotMatch(recentExitBlock, /reason\\.includes\\("STOP_LOSS"\\)/,
+  assert.doesNotMatch(recentExitBlock, /reason\.includes\("STOP_LOSS"\)/,
     "an underlying stop must not be mislabeled as an option-premium SL hit");
 });
 
