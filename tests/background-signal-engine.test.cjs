@@ -17,11 +17,13 @@ function makeScanner(options = {}) {
     futures: [],
     breadth: [],
     apply: 0,
-    freshness: 0
+    freshness: 0,
+    events: []
   };
   const scanner = {
     async fetchOne(index, interval) {
       calls.fetchOne.push(index + "|" + interval);
+      calls.events.push("candle:" + index + "|" + interval);
       if (options.missingFiveMinute === index && interval === 5) {
         return {
           index, interval, status: "DATA NOT READY", rsi: null, close: null,
@@ -38,6 +40,7 @@ function makeScanner(options = {}) {
     },
     async fetchOptionStatus(index, expectedSpot) {
       calls.options.push(index);
+      calls.events.push("options:" + index);
       assert.ok(Number.isFinite(expectedSpot));
       return {
         status: "TWO EXPIRY RESPONSES RECEIVED",
@@ -46,11 +49,13 @@ function makeScanner(options = {}) {
     },
     async fetchFutureConfirmation(index, expectedSpot) {
       calls.futures.push(index);
+      calls.events.push("futures:" + index);
       assert.ok(Number.isFinite(expectedSpot));
       return { status: "FUTURES VWAP READY", vwap: 1, futureClose: 2, receivedAt: new Date().toISOString() };
     },
     async fetchBreadth(index) {
       calls.breadth.push(index);
+      calls.events.push("breadth:" + index);
       return { valid: true, mode: "WEIGHTED_CONSTITUENT", status: "BULLISH BREADTH CONFIRM" };
     },
     applyCandidateAnalysis(row, rows, optionMap, futuresMap, breadthMap, now) {
@@ -125,6 +130,22 @@ test("background engine fetches 60 timeframe rows and applies existing validatio
   assert.equal(snapshot.signals[0].index, "NIFTY");
   assert.equal(snapshot.signals[0].interval, 5);
   assert.equal(snapshot.signals[0].signalStatus, "BUY CE");
+
+  assert.deepEqual(
+    calls.events.slice(0, 6),
+    INDEXES.map(index => "candle:" + index + "|5"),
+    "all six primary 5m spot feeds must be fetched first"
+  );
+  const firstAuxiliary = calls.events.findIndex(value =>
+    /^(options|futures|breadth):/.test(value)
+  );
+  const firstContextCandle = calls.events.findIndex(value => {
+    if (!value.startsWith("candle:")) return false;
+    return Number(value.split("|")[1]) !== 5;
+  });
+  assert.ok(firstAuxiliary >= 6, "auxiliary checks must follow the complete 5m batch");
+  assert.ok(firstAuxiliary < firstContextCandle,
+    "options/futures/breadth checks must not wait for the other 54 timeframes");
 
   assert.equal(calls.fetchOne.length, 60);
   assert.equal(new Set(calls.fetchOne).size, 60);
