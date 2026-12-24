@@ -26,6 +26,16 @@
   }
   let timer = null;
   let historicalTimer = null;
+  let browserHeartbeatTimer = null;
+  let browserHeartbeatInFlight = false;
+  let browserSnapshotSaveInFlight = false;
+  let browserScanOwner = false;
+  const BROWSER_HEARTBEAT_INTERVAL_MS = 30000;
+  // A new page instance gets a new owner ID so duplicated tabs cannot inherit
+  // the same sessionStorage identity and both poll the market simultaneously.
+  const BROWSER_SCANNER_CLIENT_ID = typeof root.crypto?.randomUUID === "function"
+    ? root.crypto.randomUUID()
+    : "browser-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 14);
   let running = false;
   let scannerMode = "idle";
   let modeGeneration = 0;
@@ -45,13 +55,164 @@
   let overviewWarmAt = 0;
   const OVERVIEW_WARM_REUSE_MS = 45000;
 
+  async function sendBrowserScanHeartbeat() {
+    if (scannerMode !== "live" || browserHeartbeatInFlight) return;
+    browserHeartbeatInFlight = true;
+    try {
+      const response = await fetchWithTimeout(API + "/api/background-scan-heartbeat", {
+        method: "POST",
+        cache: "no-store",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ clientId: BROWSER_SCANNER_CLIENT_ID })
+      }, 8000);
+      if (!response.ok) throw new Error("BROWSER_SCAN_HEARTBEAT_HTTP_" + response.status);
+      const payload = await response.json().catch(() => ({}));
+      const wasOwner = browserScanOwner;
+      browserScanOwner = payload?.scannerOwner === true;
+      if (!browserScanOwner) {
+        if (timer) clearTimeout(timer);
+        timer = null;
+        const statusNode = root.document?.getElementById("multiIndexScanStatus");
+        if (statusNode) statusNode.textContent = "LIVE SCANNER ACTIVE ON ANOTHER DEVICE • SHARED SIGNALS";
+      } else if (!wasOwner && scannerMode === "live" && !running && !timer) {
+        refresh();
+      }
+    } catch (_) {
+      // If the browser is offline, the lease expires and the scheduled
+      // Worker scanner or another signed-in device can take over.
+      if (browserScanOwner) {
+        browserScanOwner = false;
+        if (timer) clearTimeout(timer);
+        timer = null;
+      }
+    } finally {
+      browserHeartbeatInFlight = false;
+    }
+  }
+  function startBrowserScanHeartbeat() {
+    if (browserHeartbeatTimer) return;
+    void sendBrowserScanHeartbeat();
+    browserHeartbeatTimer = setInterval(sendBrowserScanHeartbeat, BROWSER_HEARTBEAT_INTERVAL_MS);
+  }
+
+  function stopBrowserScanHeartbeat() {
+    if (browserHeartbeatTimer) clearInterval(browserHeartbeatTimer);
+    browserHeartbeatTimer = null;
+    browserHeartbeatInFlight = false;
+    browserScanOwner = false;
+  }
+
+  function compactBrowserSnapshotRow(row) {
+    const analysis = row.optionAnalysis && typeof row.optionAnalysis === "object"
+      ? row.optionAnalysis : null;
+    const contract = analysis?.contract && typeof analysis.contract === "object" ? {
+      strikePrice: typeof analysis.contract.strikePrice === "number" && Number.isFinite(analysis.contract.strikePrice)
+        ? analysis.contract.strikePrice : null,
+      optionType: ["CE", "PE"].includes(analysis.contract.optionType)
+        ? analysis.contract.optionType : null,
+      expiry: /^\d{4}-\d{2}-\d{2}$/.test(String(analysis.contract.expiry || ""))
+        ? String(analysis.contract.expiry) : null
+    } : null;
+    const plan = analysis?.underlyingPlan && typeof analysis.underlyingPlan === "object" ? {
+      entry: typeof analysis.underlyingPlan.entry === "number" && Number.isFinite(analysis.underlyingPlan.entry) ? analysis.underlyingPlan.entry : null,
+      stopLoss: typeof analysis.underlyingPlan.stopLoss === "number" && Number.isFinite(analysis.underlyingPlan.stopLoss) ? analysis.underlyingPlan.stopLoss : null,
+      target: typeof analysis.underlyingPlan.target === "number" && Number.isFinite(analysis.underlyingPlan.target) ? analysis.underlyingPlan.target : null,
+      riskPct: typeof analysis.underlyingPlan.riskPct === "number" && Number.isFinite(analysis.underlyingPlan.riskPct) ? analysis.underlyingPlan.riskPct : null,
+      rewardRisk: typeof analysis.underlyingPlan.rewardRisk === "number" && Number.isFinite(analysis.underlyingPlan.rewardRisk) ? analysis.underlyingPlan.rewardRisk : null
+    } : null;
+    return {
+      index: row.index,
+      interval: Number(row.interval),
+      status: String(row.status || "DATA NOT READY").slice(0, 80),
+      rsi: typeof row.rsi === "number" && Number.isFinite(row.rsi) ? row.rsi : null,
+      close: typeof row.close === "number" && Number.isFinite(row.close) ? row.close : null,
+      candleCount: typeof row.candleCount === "number" && Number.isFinite(row.candleCount) ? row.candleCount : null,
+      lastCandleAt: typeof row.lastCandleAt === "string" ? row.lastCandleAt : null,
+      reason: typeof row.reason === "string" ? row.reason.slice(0, 180) : null,
+      optionStatus: String(row.optionStatus || "OPTIONS NOT READY").slice(0, 180),
+      futuresStatus: String(row.futuresStatus || "FUTURES DATA NOT READY").slice(0, 180),
+      breadthStatus: String(row.breadthStatus || "BREADTH NOT READY").slice(0, 180),
+      breadthValid: typeof row.breadthValid === "boolean" ? row.breadthValid : null,
+      breadthMode: typeof row.breadthMode === "string" ? row.breadthMode.slice(0, 60) : null,
+      breadthSignalGrade: row.breadthSignalGrade === true,
+      signalStatus: String(row.signalStatus || "WAIT").slice(0, 180),
+      selectedContract: String(row.selectedContract || "--").slice(0, 240),
+      optionAnalysis: analysis ? {
+        action: String(analysis.action || "WAIT").slice(0, 40),
+        reason: typeof analysis.reason === "string" ? analysis.reason.slice(0, 180) : null,
+        side: ["BULLISH", "BEARISH"].includes(analysis.side) ? analysis.side : null,
+        optionType: ["CE", "PE"].includes(analysis.optionType) ? analysis.optionType : null,
+        validatedAt: typeof analysis.validatedAt === "string" ? analysis.validatedAt : null,
+        confirmationScore: typeof analysis.confirmationScore === "number" && Number.isFinite(analysis.confirmationScore)
+          ? analysis.confirmationScore : null,
+        contract,
+        underlyingPlan: plan
+      } : null
+    };
+  }
+
+  async function publishBrowserScanSnapshot(rows, startedAt, generatedAt) {
+    if (scannerMode !== "live" || !browserScanOwner || browserSnapshotSaveInFlight ||
+        !Array.isArray(rows) || rows.length !== INDEXES.length * TIMEFRAMES.length) return;
+    browserSnapshotSaveInFlight = true;
+    try {
+      const compactRows = rows.map(compactBrowserSnapshotRow);
+      const signals = compactRows.filter(row =>
+        ["BUY CE", "BUY PE"].includes(row.signalStatus) &&
+        row.optionAnalysis?.action === "PRELIMINARY_CANDIDATE" &&
+        Boolean(row.optionAnalysis.validatedAt)
+      );
+      const snapshot = {
+        source: "BROWSER",
+        browserClientId: BROWSER_SCANNER_CLIENT_ID,
+        schemaVersion: 1,
+        ok: true,
+        status: "COMPLETED",
+        startedAt: startedAt.toISOString(),
+        generatedAt: generatedAt.toISOString(),
+        signalTtlMs: 120000,
+        indexCount: INDEXES.length,
+        timeframeCount: TIMEFRAMES.length,
+        rowCount: compactRows.length,
+        validTechnicalRows: compactRows.filter(row =>
+          ["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(row.status)
+        ).length,
+        weightedBreadthReady: INDEXES.filter(index => {
+          const row = compactRows.find(item => item.index === index && item.interval === 5);
+          return row?.breadthValid === true && row?.breadthMode === "WEIGHTED_CONSTITUENT";
+        }).length,
+        signalCount: signals.length,
+        summary: {
+          buyCe: signals.filter(row => row.signalStatus === "BUY CE").length,
+          buyPe: signals.filter(row => row.signalStatus === "BUY PE").length,
+          waiting: compactRows.filter(row => String(row.signalStatus).startsWith("WAIT")).length,
+          dataNotReady: compactRows.filter(row => row.status === "DATA NOT READY").length
+        },
+        signals,
+        rows: compactRows
+      };
+      const response = await fetchWithTimeout(API + "/api/browser-scan-save", {
+        method: "POST",
+        cache: "no-store",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(snapshot)
+      }, 15000);
+      if (!response.ok) throw new Error("BROWSER_SCAN_SAVE_HTTP_" + response.status);
+    } catch (_) {
+      // A failed browser snapshot save must not alter local signal validation.
+      // The scheduled scanner resumes if the browser heartbeat expires.
+    } finally {
+      browserSnapshotSaveInFlight = false;
+    }
+  }
+
   // Keep scans serialized with a shorter 2-minute quiet period after completion.
   // Upstox 429 cooldowns still override this schedule; never overlap full scans.
   function scheduleLiveRefresh(generation, delayMs = REFRESH_MS) {
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => {
       timer = null;
-      if (scannerMode === "live" && modeGeneration === generation) refresh();
+      if (scannerMode === "live" && browserScanOwner && modeGeneration === generation) refresh();
     }, Math.max(1000, delayMs));
   }
 
@@ -1586,7 +1747,7 @@
   }
 
   async function refresh() {
-    if (scannerMode !== "live") return;
+    if (scannerMode !== "live" || !browserScanOwner) return;
     if (Date.now() < rateLimitCooldownUntil) {
       const until = new Date(rateLimitCooldownUntil).toLocaleTimeString();
       if (lastCompleteLiveResults.length === 60 && lastCompleteLiveScanAt) {
@@ -1606,7 +1767,7 @@
     if (running) return;
     running = true;
     const generation = modeGeneration;
-    const isCurrent = () => scannerMode === "live" && modeGeneration === generation;
+    const isCurrent = () => scannerMode === "live" && browserScanOwner && modeGeneration === generation;
     const status = document.getElementById("multiIndexScanStatus");
     const scanStartedAt = new Date();
     const hasLastCompleteSnapshot = lastCompleteLiveResults.length === 60 && Boolean(lastCompleteLiveScanAt);
@@ -1908,6 +2069,7 @@
       root.MultiIndexPaperTrading?.onScanProgress?.(results, {
         stage: "LAST SCAN", receivedAt: Date.now(), complete: true, historical: false
       });
+      void publishBrowserScanSnapshot(results, scanStartedAt, lastScanAt);
     } catch (error) {
       if (isCurrent()) {
         const message = String(error?.message || error).slice(0, 90);
@@ -1929,7 +2091,7 @@
       }
     } finally {
       running = false;
-      if (scannerMode === "live" && !timer) {
+      if (scannerMode === "live" && browserScanOwner && !timer) {
         // A mode transition can invalidate the scan that was already running.
         // Schedule from the current generation so the scanner cannot be left idle.
         const activeGeneration = modeGeneration;
@@ -2080,17 +2242,23 @@
     // Tab-focus recovery can call start while the existing 60-feed scan is
     // still running and before its next timer is installed. Do not bump the
     // generation or invalidate that in-flight scan.
-    if (scannerMode === "live" && (running || timer)) return;
+    if (scannerMode === "live" && (running || timer)) {
+      startBrowserScanHeartbeat();
+      return;
+    }
     if (historicalTimer) { clearInterval(historicalTimer); historicalTimer = null; }
     if (timer) clearTimeout(timer);
     timer = null;
     scannerMode = "live";
     modeGeneration++;
     historicalRefreshPending = false;
-    refresh();
+    startBrowserScanHeartbeat();
+    // The heartbeat grants the single-device scanner lease; only its owner
+    // begins the 60-feed scan. Other devices use the shared saved snapshot.
   }
 
   function startHistorical() {
+    stopBrowserScanHeartbeat();
     if (scannerMode === "historical" && historicalTimer) return;
     if (timer) { clearTimeout(timer); timer = null; }
     if (historicalTimer) clearInterval(historicalTimer);
@@ -2102,6 +2270,7 @@
   }
 
   function stop() {
+    stopBrowserScanHeartbeat();
     if (timer) clearTimeout(timer);
     if (historicalTimer) clearInterval(historicalTimer);
     if (renderTimer) clearTimeout(renderTimer);

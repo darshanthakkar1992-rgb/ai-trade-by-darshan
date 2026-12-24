@@ -833,11 +833,13 @@ test("live scanner schedules the next full scan after the current scan completes
   const startEnd = scannerSource.indexOf("function startHistorical()", startStart);
   assert.ok(startStart >= 0 && startEnd > startStart);
   const startBody = scannerSource.slice(startStart, startEnd);
-  assert.match(startBody, /refresh\(\)/);
+  assert.match(startBody, /startBrowserScanHeartbeat\(\)/);
+  assert.doesNotMatch(startBody, /\n\s+refresh\(\);/,
+    "live REST scanning must wait until the browser lease heartbeat grants ownership");
   assert.doesNotMatch(startBody, /setInterval\(refresh, REFRESH_MS\)/);
   assert.match(startBody, /clearTimeout\(timer\)/);
-  assert.match(startBody, /if \(scannerMode === "live" && \(running \|\| timer\)\) return;/,
-    "visibility/focus recovery must not invalidate an in-progress live scan");
+  assert.match(startBody, /if \(scannerMode === "live" && \(running \|\| timer\)\) \{\s*startBrowserScanHeartbeat\(\);\s*return;\s*\}/,
+    "visibility/focus recovery must renew the browser lease without invalidating an in-progress live scan");
   assert.match(scannerSource, /persistLastCompleteLiveSnapshot\(results, lastScanAt\)/);
   assert.match(scannerSource, /restoreLastCompleteLiveSnapshot\(\)/);
   assert.match(scannerSource, /restoredSnapshotPending \|\| String\(stage\)\.includes\("LAST COMPLETE SNAPSHOT"\)/);
@@ -847,8 +849,8 @@ test("a live scan invalidated by a mode-generation transition is rescheduled", (
   const refreshStart = scannerSource.indexOf("async function refresh()");
   const refreshEnd = scannerSource.indexOf("async function refreshHistorical()", refreshStart);
   const refreshBody = scannerSource.slice(refreshStart, refreshEnd);
-  assert.match(refreshBody, /if \(scannerMode === "live" && !timer\)/,
-    "a live scanner must schedule again after an in-flight generation is invalidated");
+  assert.match(refreshBody, /if \(scannerMode === "live" && browserScanOwner && !timer\)/,
+    "a live scanner must schedule again after an in-flight generation is invalidated only while it owns the scanner lease");
   assert.match(refreshBody, /const activeGeneration = modeGeneration/);
   assert.match(refreshBody, /scheduleLiveRefresh\(activeGeneration/);
 });
