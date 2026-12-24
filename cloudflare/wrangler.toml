@@ -3,6 +3,9 @@ main = "worker.js"
 compatibility_date = "2026-12-16"
 workers_dev = true
 
+[triggers]
+crons = ["*/5 * * * *"]
+
 # Static dashboard files are bundled with the Worker and routed through its login gate.
 [assets]
 directory = "./public/"
