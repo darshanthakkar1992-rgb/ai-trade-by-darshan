@@ -270,7 +270,7 @@ test("paper early exit requires matching RSI divergence and a completed 15-minut
   const confirmed=evaluatePaperExit(position,candle,{rsiDivergence:divergence,
     fifteenMinuteConfirmation:{side:"BEARISH",confirmed:true}});
   assert.equal(confirmed.action,"EXIT");assert.equal(confirmed.reason,"EARLY_EXIT");
-  assert.equal(evaluatePaperExit({...position,side:"BEARISH"},candle,{rsiDivergence:divergence,
+  assert.equal(evaluatePaperExit({...position,side:"BEARISH",target:85,stopLoss:110},candle,{rsiDivergence:divergence,
     fifteenMinuteConfirmation:{side:"BEARISH",confirmed:true}}).action,"HOLD");
 });
 
