@@ -139,9 +139,10 @@ test("background engine fetches 60 timeframe rows and applies existing validatio
   const firstAuxiliary = calls.events.findIndex(value =>
     /^(options|futures|breadth):/.test(value)
   );
-  const firstContextCandle = calls.events.findIndex(value =>
-    /^candle:.*\\|(1|2|3|10|15|30|60|120|240)$/.test(value)
-  );
+  const firstContextCandle = calls.events.findIndex(value => {
+    if (!value.startsWith("candle:")) return false;
+    return Number(value.split("|")[1]) !== 5;
+  });
   assert.ok(firstAuxiliary >= 6, "auxiliary checks must follow the complete 5m batch");
   assert.ok(firstAuxiliary < firstContextCandle,
     "options/futures/breadth checks must not wait for the other 54 timeframes");
