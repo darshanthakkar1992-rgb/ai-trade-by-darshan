@@ -101,6 +101,8 @@ test("Overview uses the same fresh live price as the chart even when scanner mod
   assert.equal(item.priceLabel, "LIVE PRICE");
   assert.equal(context.sessionChangeArgs[4], 23480,
     "daily change uses the exact previous close shared with the chart");
+  assert.equal(item.dailyChangeReady, true,
+    "a fresh verified price and previous close make this index ready for the market icon");
   assert.equal(context.sessionChangeArgs[3], true,
     "live price mode is retained for the shared live quote");
   assert.equal(context.sparklineArgs[4], true,
@@ -120,6 +122,8 @@ test("Overview displays the official close consistently when the exchange is clo
 
   assert.equal(item.price, 23495);
   assert.equal(item.priceLabel, "OFFICIAL CLOSE");
+  assert.equal(item.dailyChangeReady, true,
+    "a verified official close also has a valid previous-close comparison");
   assert.equal(context.sessionChangeArgs[4], 23420);
   assert.equal(context.sparklineArgs[4], false,
     "an official close is not misrepresented as a live tick");
@@ -129,63 +133,63 @@ test("Overview displays the official close consistently when the exchange is clo
 function loadDashboardMarketTrend() {
   const start = source.indexOf("function getDashboardMarketTrend(");
   const end = source.indexOf("function updateDashboardMarketLogo(", start);
-  assert.ok(start >= 0 && end > start, "market trend classifier must exist");
+  assert.ok(start >= 0 && end > start, "market daily-change classifier must exist");
   const context = {};
   vm.runInNewContext(source.slice(start, end), context);
   return context.getDashboardMarketTrend;
 }
 
-test("market icon remains neutral until four fresh live index trends are ready", () => {
+test("market icon stays grey until four fresh verified previous-close comparisons are ready", () => {
   const classify = loadDashboardMarketTrend();
   const insufficient = classify([
-    {state:"LIVE SCAN",trend:"BULLISH"},
-    {state:"LIVE SCAN",trend:"BULLISH"},
-    {state:"WAITING",trend:"BEARISH"},
-    {state:"HISTORICAL",trend:"BEARISH"}
+    {dailyChangeReady:true,change:{percent:0.25}},
+    {dailyChangeReady:true,change:{percent:0.10}},
+    {dailyChangeReady:false,change:{percent:-0.50}},
+    {dailyChangeReady:false,change:{percent:-0.20}}
   ]);
   assert.equal(insufficient.tone, "waiting");
   assert.equal(insufficient.ready, 2);
   assert.equal(insufficient.label, "WAIT");
 });
 
-test("market icon turns green or red only on decisive fresh index alignment", () => {
+test("market icon is green when the average daily percentage change is positive", () => {
   const classify = loadDashboardMarketTrend();
-  const bullish = classify([
-    {state:"LIVE SCAN",trend:"BULLISH"},
-    {state:"LIVE SCAN",trend:"BULLISH"},
-    {state:"LIVE SCAN",trend:"BULLISH"},
-    {state:"LIVE SCAN",trend:"BEARISH"},
-    {state:"WAITING",trend:"BULLISH"},
-    {state:"HISTORICAL",trend:"BULLISH"}
+  const result = classify([
+    {dailyChangeReady:true,change:{percent:0.10}},
+    {dailyChangeReady:true,change:{percent:0.20}},
+    {dailyChangeReady:true,change:{percent:0.05}},
+    {dailyChangeReady:true,change:{percent:-0.01}},
+    {dailyChangeReady:false,change:{percent:-5}}
   ]);
-  const bearish = classify([
-    {state:"LIVE SCAN",trend:"BEARISH"},
-    {state:"LIVE SCAN",trend:"BEARISH"},
-    {state:"LIVE SCAN",trend:"BEARISH"},
-    {state:"LIVE SCAN",trend:"BULLISH"}
-  ]);
-  assert.equal(bullish.tone, "bullish");
-  assert.equal(bullish.label, "BULLISH");
-  assert.equal(bearish.tone, "bearish");
-  assert.equal(bearish.label, "BEARISH");
+  assert.equal(result.tone, "above-close");
+  assert.equal(result.label, "MARKET PLUS");
+  assert.ok(result.averagePercent > 0);
 });
 
-test("market icon is yellow for sideways or mixed live index trends", () => {
+test("market icon is red when the average daily percentage change is negative", () => {
   const classify = loadDashboardMarketTrend();
-  const mixed = classify([
-    {state:"LIVE SCAN",trend:"BULLISH"},
-    {state:"LIVE SCAN",trend:"BULLISH"},
-    {state:"LIVE SCAN",trend:"BEARISH"},
-    {state:"LIVE SCAN",trend:"BEARISH"}
+  const result = classify([
+    {dailyChangeReady:true,change:{percent:-0.10}},
+    {dailyChangeReady:true,change:{percent:-0.20}},
+    {dailyChangeReady:true,change:{percent:-0.05}},
+    {dailyChangeReady:true,change:{percent:0.01}}
   ]);
-  const sideways = classify([
-    {state:"LIVE SCAN",trend:"SIDEWAYS"},
-    {state:"LIVE SCAN",trend:"SIDEWAYS"},
-    {state:"LIVE SCAN",trend:"SIDEWAYS"},
-    {state:"LIVE SCAN",trend:"SIDEWAYS"}
+  assert.equal(result.tone, "below-close");
+  assert.equal(result.label, "MARKET MINUS");
+  assert.ok(result.averagePercent < 0);
+});
+
+test("market icon is yellow only when the average daily percentage change is exactly zero", () => {
+  const classify = loadDashboardMarketTrend();
+  const result = classify([
+    {dailyChangeReady:true,change:{percent:0.10}},
+    {dailyChangeReady:true,change:{percent:-0.10}},
+    {dailyChangeReady:true,change:{percent:0}},
+    {dailyChangeReady:true,change:{percent:0}}
   ]);
-  assert.equal(mixed.tone, "mixed");
-  assert.equal(sideways.tone, "mixed");
+  assert.equal(result.tone, "mixed");
+  assert.equal(result.label, "UNCHANGED");
+  assert.equal(result.averagePercent, 0);
 });
 
 test("header chart icon uses one market colour and refreshes with the six-index overview", () => {
