@@ -331,6 +331,49 @@
     };
   }
 
+  function aggregateCompleted15mBars(bars, now) {
+    const groups = new Map();
+    for (const bar of bars) {
+      const stamp = Date.parse(bar?.timestamp || "");
+      if (!Number.isFinite(stamp) || stamp + 300000 > now) continue;
+      const local = new Date(stamp + 330 * 60000);
+      const day = local.getUTCFullYear() + "-" + String(local.getUTCMonth()+1).padStart(2,"0") + "-" + String(local.getUTCDate()).padStart(2,"0");
+      const minute = local.getUTCHours()*60 + local.getUTCMinutes();
+      if (minute < 555 || minute >= 945) continue;
+      const bucket = Math.floor((minute-555)/15), key = day+":"+bucket;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push({...bar,_stamp:stamp});
+    }
+    const out=[];
+    for(const group of groups.values()){
+      group.sort((a,b)=>a._stamp-b._stamp);
+      if(group.length!==3 || group[1]._stamp-group[0]._stamp!==300000 ||
+        group[2]._stamp-group[1]._stamp!==300000 || group[2]._stamp+300000>now) continue;
+      out.push({timestamp:group[0].timestamp,endTimestamp:group[2].timestamp,
+        open:Number(group[0].open),high:Math.max(...group.map(x=>Number(x.high))),
+        low:Math.min(...group.map(x=>Number(x.low))),close:Number(group[2].close),
+        _lastFiveMinuteStamp:group[2]._stamp});
+    }
+    return out.sort((a,b)=>Date.parse(a.timestamp)-Date.parse(b.timestamp));
+  }
+
+  function detectConfirmedRsiDivergence(bars) {
+    if(!Array.isArray(bars)||bars.length<20)return null;
+    const closes=bars.map(x=>Number(x.close));
+    const rsis=closes.map((_,i)=>i<14?null:math?.rsi?.(closes.slice(0,i+1),14)??null);
+    const highs=[],lows=[];
+    for(let i=2;i<bars.length-2;i++){
+      const h=Number(bars[i].high),l=Number(bars[i].low),r=rsis[i];
+      if(!Number.isFinite(r))continue;
+      if([i-2,i-1,i+1,i+2].every(j=>h>Number(bars[j].high)))highs.push({price:h,rsi:r,index:i});
+      if([i-2,i-1,i+1,i+2].every(j=>l<Number(bars[j].low)))lows.push({price:l,rsi:r,index:i});
+    }
+    const hh=highs.slice(-2),ll=lows.slice(-2);
+    if(hh.length===2&&hh[1].price>hh[0].price&&hh[1].rsi<=hh[0].rsi-2)return{type:"BEARISH",first:hh[0],second:hh[1]};
+    if(ll.length===2&&ll[1].price<ll[0].price&&ll[1].rsi>=ll[0].rsi+2)return{type:"BULLISH",first:ll[0],second:ll[1]};
+    return null;
+  }
+
   function updateUnderlyingState(position, fiveMinuteRow, now = Date.now(), futuresData = null) {
     const bars = Array.isArray(fiveMinuteRow?.candles) ? fiveMinuteRow.candles : [];
     const completed = bars.map(bar => ({
@@ -371,12 +414,26 @@
             Number.isFinite(Number(item?.vwap)) && Number(item.vwap) > 0
           )
         : null;
-      const indicators = {
-        e9: math?.ema?.(closes, 9),
-        e20: math?.ema?.(closes, 20),
-        rsi: math?.rsi?.(closes, 14),
-        macd: math?.macd?.(closes),
-        ...(candleVwap ? { vwap: Number(candleVwap.vwap) } : {})
+      const fifteenBars=aggregateCompleted15mBars(historyThroughCandle,now);
+      const last15=fifteenBars[fifteenBars.length-1];
+      const completed15=last15?._lastFiveMinuteStamp===candle._stamp && Date.parse(last15.timestamp)>=enteredAt;
+      const closes15=fifteenBars.map(x=>x.close);
+      const divergence=completed15?detectConfirmedRsiDivergence(fifteenBars):null;
+      const ema9_15=math?.ema?.(closes15,9);
+      const ema20_15=math?.ema?.(closes15,20);
+      const vwap15=candleVwap?Number(candleVwap.vwap):null;
+      const reversalSide=last15&&last15.close<last15.open&&Number.isFinite(ema9_15)&&last15.close<ema9_15&&
+        Number.isFinite(vwap15)&&last15.close<vwap15?"BEARISH":
+        last15&&last15.close>last15.open&&Number.isFinite(ema9_15)&&last15.close>ema9_15&&
+        Number.isFinite(vwap15)&&last15.close>vwap15?"BULLISH":null;
+      const indicators={
+        e9:math?.ema?.(closes,9),e20:math?.ema?.(closes,20),
+        rsi:math?.rsi?.(closes,14),macd:math?.macd?.(closes),
+        ...(candleVwap?{vwap:Number(candleVwap.vwap)}:{}),
+        ...(completed15&&divergence?{rsiDivergence:divergence}:{}),
+        ...(completed15?{fifteenMinuteConfirmation:{
+          side:reversalSide,confirmed:!!reversalSide,candle:last15,ema9:ema9_15,ema20:ema20_15
+        }}:{})
       };
       const outcome = math?.evaluatePaperExit?.({
         side: position.side,

@@ -260,17 +260,18 @@ test("paper exit evaluator prioritizes stop loss if both levels fall inside one 
   assert.equal(result.exitPrice, 90);
 });
 
-test("paper early exit requires two consecutive completed reversal candles", () => {
+test("paper early exit requires matching RSI divergence and a completed 15-minute reversal", () => {
   const { evaluatePaperExit } = require("../market-math.js");
-  const position = { side: "BULLISH", entry: 100, target: 115, stopLoss: 90, adverseBars: 0 };
-  const candle = { open: 102, high: 103, low: 99, close: 100 };
-  const indicators = { e9: 101, e20: 102, vwap: 101, rsi: 40, macd: { hist: -0.2 } };
-  const first = evaluatePaperExit(position, candle, indicators);
-  assert.equal(first.action, "HOLD");
-  assert.equal(first.adverseBars, 1);
-  const second = evaluatePaperExit({ ...position, adverseBars: first.adverseBars }, candle, indicators);
-  assert.equal(second.action, "EXIT");
-  assert.equal(second.reason, "EARLY_EXIT");
+  const position={side:"BULLISH",entry:100,target:115,stopLoss:90,adverseBars:0};
+  const candle={open:102,high:103,low:99,close:100};
+  const divergence={type:"BEARISH"};
+  assert.equal(evaluatePaperExit(position,candle,{rsiDivergence:divergence,
+    fifteenMinuteConfirmation:{side:"BEARISH",confirmed:false}}).action,"HOLD");
+  const confirmed=evaluatePaperExit(position,candle,{rsiDivergence:divergence,
+    fifteenMinuteConfirmation:{side:"BEARISH",confirmed:true}});
+  assert.equal(confirmed.action,"EXIT");assert.equal(confirmed.reason,"EARLY_EXIT");
+  assert.equal(evaluatePaperExit({...position,side:"BEARISH",target:85,stopLoss:110},candle,{rsiDivergence:divergence,
+    fifteenMinuteConfirmation:{side:"BEARISH",confirmed:true}}).action,"HOLD");
 });
 
 test("paper target exit closes at the fixed target", () => {
@@ -521,57 +522,45 @@ test("paper exit ignores a normal bullish pullback while bearish CE/PE thesis re
   assert.equal(result.adverseBars, 0);
 });
 
-test("paper exit requires two consecutive fully confirmed adverse candles for EARLY EXIT", () => {
+test("paper Early Exit requires the correct RSI divergence and 15-minute candle direction", () => {
   const { evaluatePaperExit } = require("../market-math.js");
-  const position = { side: "BEARISH", entry: 100, target: 90, stopLoss: 105, adverseBars: 0 };
-  const adverse = { open: 100, high: 102, low: 99, close: 101 };
-  const indicators = { e9: 100.5, e20: 100.4, rsi: 60, macd: { hist: 0.1 } };
-  const first = evaluatePaperExit(position, adverse, indicators);
-  assert.equal(first.action, "HOLD");
-  assert.equal(first.adverseBars, 1);
-  const second = evaluatePaperExit({ ...position, adverseBars: first.adverseBars }, adverse, indicators);
-  assert.equal(second.action, "EXIT");
-  assert.equal(second.reason, "EARLY_EXIT");
+  const candle = { open: 100, high: 102, low: 99, close: 101 };
+  const bearishPosition = { side: "BEARISH", entry: 100, target: 90, stopLoss: 105 };
+  const bullishPosition = { side: "BULLISH", entry: 100, target: 110, stopLoss: 95 };
+  const bearish = { rsiDivergence: { type: "BULLISH" },
+    fifteenMinuteConfirmation: { side: "BULLISH", confirmed: true } };
+  const bullish = { rsiDivergence: { type: "BEARISH" },
+    fifteenMinuteConfirmation: { side: "BEARISH", confirmed: true } };
+  assert.equal(evaluatePaperExit(bearishPosition, candle, bearish).reason, "EARLY_EXIT");
+  assert.equal(evaluatePaperExit(bullishPosition, candle, bullish).reason, "EARLY_EXIT");
+  assert.equal(evaluatePaperExit(bearishPosition, candle, {
+    rsiDivergence: { type: "BEARISH" },
+    fifteenMinuteConfirmation: { side: "BEARISH", confirmed: true }
+  }).action, "HOLD", "divergence must oppose the open position");
+  assert.equal(evaluatePaperExit(bullishPosition, candle, {
+    rsiDivergence: { type: "BEARISH" },
+    fifteenMinuteConfirmation: { side: "BULLISH", confirmed: true }
+  }).action, "HOLD", "15-minute confirmation must match the divergence");
+  assert.equal(evaluatePaperExit(bullishPosition, candle, {
+    rsiDivergence: { type: "BEARISH" },
+    fifteenMinuteConfirmation: { side: "BEARISH", confirmed: false }
+  }).action, "HOLD", "an incomplete / unconfirmed 15-minute candle cannot exit");
 });
 
-test("paper exit resets reversal confirmation after a non-adverse candle", () => {
+test("paper Early Exit waits when matching fresh Futures VWAP is required", () => {
   const { evaluatePaperExit } = require("../market-math.js");
-  const position = { side: "BEARISH", entry: 100, target: 90, stopLoss: 105, adverseBars: 1 };
-  const neutral = evaluatePaperExit(position,
-    { open: 100, high: 101, low: 98, close: 99 },
-    { e9: 100, e20: 100.5, rsi: 48, macd: { hist: -0.1 } });
-  assert.equal(neutral.action, "HOLD");
-  assert.equal(neutral.adverseBars, 0);
-});
-
-test("paper exit applies the same confirmed-reversal rule to bullish positions", () => {
-  const { evaluatePaperExit } = require("../market-math.js");
-  const position = { side: "BULLISH", entry: 100, target: 110, stopLoss: 95, adverseBars: 0 };
-  const adverse = { open: 100, high: 101, low: 98, close: 99 };
-  const indicators = { e9: 99.5, e20: 99.6, rsi: 40, macd: { hist: -0.1 } };
-  const first = evaluatePaperExit(position, adverse, indicators);
-  assert.equal(first.action, "HOLD");
-  assert.equal(first.adverseBars, 1);
-  const second = evaluatePaperExit({ ...position, adverseBars: first.adverseBars }, adverse, indicators);
-  assert.equal(second.action, "EXIT");
-  assert.equal(second.reason, "EARLY_EXIT");
-});
-
-
-test("paper early reversal defers when fresh futures VWAP is required but missing", () => {
-  const { evaluatePaperExit } = require("../market-math.js");
-  const position = { side: "BEARISH", entry: 100, target: 90, stopLoss: 110, adverseBars: 1 };
-  const adverse = { open: 100, high: 102, low: 99, close: 101 };
-  const indicators = { e9: 100.5, e20: 100.4, rsi: 60, macd: { hist: 0.1 } };
-  const missing = evaluatePaperExit(position, adverse, indicators, { requireFreshVwap: true });
+  const position = { side: "BEARISH", entry: 100, target: 90, stopLoss: 110 };
+  const candle = { open: 100, high: 102, low: 99, close: 101 };
+  const indicators = {
+    rsiDivergence: { type: "BULLISH" },
+    fifteenMinuteConfirmation: { side: "BULLISH", confirmed: true }
+  };
+  const missing = evaluatePaperExit(position, candle, indicators, { requireFreshVwap: true });
   assert.equal(missing.action, "HOLD");
-  assert.equal(missing.adverseBars, 1,
-    "missing VWAP must not reset or increment the completed-candle reversal streak");
-  const fresh = evaluatePaperExit(position, adverse, { ...indicators, vwap: 100 }, { requireFreshVwap: true });
-  assert.equal(fresh.action, "EXIT");
+  const fresh = evaluatePaperExit(position, candle, { ...indicators, vwap: 100 },
+    { requireFreshVwap: true });
   assert.equal(fresh.reason, "EARLY_EXIT");
 });
-
 
 test("Greek premium projection maps the underlying CE target and stop into premium levels", () => {
   const { projectOptionPremiumLevels } = require("../market-math.js");
