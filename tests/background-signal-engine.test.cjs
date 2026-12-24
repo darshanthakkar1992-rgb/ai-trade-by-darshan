@@ -58,12 +58,14 @@ function makeScanner(options = {}) {
       const option = optionMap.get(row.index);
       const futures = futuresMap.get(row.index);
       const breadth = breadthMap.get(row.index);
-      row.optionStatus = option.status;
-      row.futuresStatus = futures.status;
-      row.breadthStatus = breadth.status;
-      row.breadthValid = breadth.valid === true;
-      row.breadthMode = breadth.mode;
-      row.breadthSignalGrade = breadth.mode === "WEIGHTED_CONSTITUENT";
+      if (!options.omitReadinessFields) {
+        row.optionStatus = option.status;
+        row.futuresStatus = futures.status;
+        row.breadthStatus = breadth.status;
+        row.breadthValid = breadth.valid === true;
+        row.breadthMode = breadth.mode;
+        row.breadthSignalGrade = breadth.mode === "WEIGHTED_CONSTITUENT";
+      }
       row.signalStatus = "WAIT • NO FIXTURE SIGNAL";
       if (row.index === "NIFTY" && row.interval === 5 &&
           option.status === "TWO EXPIRY RESPONSES RECEIVED" &&
@@ -163,4 +165,18 @@ test("background engine refuses to run with incomplete scanner dependencies", as
     runBackgroundSignalScan({ scanner: {} }),
     /BACKGROUND_SCANNER_DEPENDENCIES_NOT_READY/
   );
+});
+
+test("background engine preserves shared feed readiness on rows that exit early", async () => {
+  const { runBackgroundSignalScan } = await loadEngine();
+  const { scanner } = makeScanner({ omitReadinessFields: true });
+  const snapshot = await runBackgroundSignalScan({ scanner, concurrency: 3 });
+
+  const row = snapshot.rows.find(item => item.index === "BANKNIFTY" && item.interval === 5);
+  assert.equal(row.optionStatus, "TWO EXPIRY RESPONSES RECEIVED");
+  assert.equal(row.futuresStatus, "FUTURES VWAP READY");
+  assert.equal(row.breadthValid, true);
+  assert.equal(row.breadthMode, "WEIGHTED_CONSTITUENT");
+  assert.equal(row.breadthSignalGrade, true);
+  assert.equal(row.breadthStatus, "BULLISH BREADTH CONFIRM");
 });

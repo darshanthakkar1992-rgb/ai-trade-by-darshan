@@ -329,6 +329,16 @@
     <strong id="backgroundScanStatus" style="font-size:11px;color:#ffb52e">WAITING FOR BACKGROUND SCAN</strong>
   </div>
   <p id="backgroundScanUpdatedAt" style="margin:8px 0;color:#9eb6ce;font-size:11px">Last background scan: --</p>
+  <div style="margin:10px 0;padding:10px;background:#081b30;border:1px solid #294563;border-radius:9px">
+    <strong style="display:block;margin-bottom:5px;color:#d8eaff;font-size:11px">SIX-INDEX READINESS • VALIDATION CHECKS</strong>
+    <p id="backgroundReadinessMeta" style="margin:0 0 8px;color:#9eb6ce;font-size:10px">Waiting for the first completed background scan.</p>
+    <div style="overflow-x:auto">
+      <table style="width:100%;min-width:720px;border-collapse:collapse;font-size:10px;color:#d8eaff;text-align:left">
+        <thead style="background:#10243b;color:#9eb6ce"><tr><th style="padding:7px">INDEX</th><th>5M SPOT</th><th>FUTURES VWAP</th><th>WEIGHTED BREADTH</th><th>OPTIONS</th><th>MAIN BLOCKER</th></tr></thead>
+        <tbody id="backgroundReadinessRows"><tr><td colspan="6" style="padding:8px;text-align:center">Readiness details will appear after a completed scan.</td></tr></tbody>
+      </table>
+    </div>
+  </div>
   <div style="overflow-x:auto">
     <table style="width:100%;border-collapse:collapse;font-size:11px;color:#d8eaff;text-align:left">
       <thead style="background:#10243b;color:#9eb6ce"><tr><th style="padding:8px">INDEX</th><th>TF</th><th>SIGNAL</th><th>CONTRACT</th><th>ENTRY / SL / TARGET</th></tr></thead>
@@ -768,6 +778,147 @@
     const n = Number(value);
     return Number.isFinite(n) ? n.toLocaleString("en-IN", { maximumFractionDigits: 2 }) : "--";
   }
+  const readinessMetaNode = document.getElementById("backgroundReadinessMeta");
+  const readinessRowsNode = document.getElementById("backgroundReadinessRows");
+
+  const INDEX_ORDER = ["NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "SENSEX", "BANKEX"];
+  const VALID_BIASES = new Set(["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"]);
+  const BLOCKER_LABELS = [
+    ["NSE_OFFICIAL_WEIGHTED_COMPONENTS_NOT_CONFIGURED", "NSE constituent weights not ready"],
+    ["BSE_OFFICIAL_WEIGHTED_COMPONENTS_NOT_CONFIGURED", "BSE constituent weights not ready"],
+    ["OFFICIAL_CONSTITUENT_BREADTH_MISSING_STALE_OR_CONFLICTING", "Verified weighted breadth not ready"],
+    ["WEIGHTED_BREADTH_OPPOSES_TECHNICAL_BIAS", "Weighted breadth opposes direction"],
+    ["FUTURES_CONFIRMATION_MISSING_OR_CONFLICTING", "Futures VWAP not aligned"],
+    ["FUTURES_CONFIRMATION_STALE_OR_UNVERIFIED", "Futures snapshot stale"],
+    ["VALID_OPTION_CHAIN_NOT_READY", "Option-chain data incomplete"],
+    ["OPTION_CHAIN_STALE_OR_UNVERIFIED", "Option-chain snapshot stale"],
+    ["TWO_DISTINCT_OPTION_EXPIRIES_REQUIRED", "Second option expiry unavailable"],
+    ["TWO_EXPIRY_DIRECTIONAL_CONFIRMATION_MISSING", "Expiry direction not confirmed"],
+    ["OPTION_EXPIRY_CONFLICTS_WITH_TECHNICAL_BIAS", "Expiry conflicts with direction"],
+    ["OPTION_EXPIRIES_DIRECTION_CONFLICT", "Option expiries conflict"],
+    ["BREAKOUT_RETEST_CONFIRMATION_PENDING", "Breakout retest pending"],
+    ["BREAKDOWN_RETEST_CONFIRMATION_PENDING", "Breakdown retest pending"],
+    ["PDL_RECLAIM_RETEST_REQUIRED", "Previous-day low reclaim/retest pending"],
+    ["PDH_REJECTION_RETEST_REQUIRED", "Previous-day high rejection/retest pending"],
+    ["PRICE_ACTION_ENTRY_TOO_FAR_FROM_LIVE_SPOT", "Entry too far from current spot"],
+    ["PRICE_RISK_OUTSIDE_LIMIT", "Price risk outside allowed limit"],
+    ["PRICE_RISK_LIMIT_EXCEEDED_OR_PLAN_INVALID", "Price risk plan not valid"],
+    ["INSUFFICIENT_INDEPENDENT_CONFIRMATIONS", "Independent confirmations insufficient"],
+    ["NO_LIQUID_OPTION_CONTRACT", "No liquid option contract"],
+    ["OFFICIAL_OPTION_LOT_SIZE_NOT_READY", "Official option lot size unavailable"],
+    ["OPTION_DELTA_OUTSIDE_0_30_TO_0_70", "Option Greeks outside allowed range"],
+    ["PREVIOUS_SESSION_LEVELS_NOT_READY", "Previous-session levels unavailable"],
+    ["FRESH_5M_SPOT_CANDLE_REQUIRED", "Fresh 5-minute spot candle unavailable"],
+    ["SIGNAL_CANDLE_STALE_OR_UNVERIFIED", "Signal candle stale or unverified"],
+    ["HIGHER_TIMEFRAME_CONFIRMATION_UNAVAILABLE", "Higher-timeframe confirmation unavailable"],
+    ["DIRECTION_NOT_ALIGNED", "Higher-timeframe direction mismatch"],
+    ["DATA_NOT_READY", "Required market data unavailable"]
+  ];
+
+  function blockerLabel(raw) {
+    const value = String(raw || "").replace(/^WAIT\s*•\s*/, "").trim();
+    if (!value || value === "VALIDATION PENDING" || value === "SCANNER COMPLETING TIMEFRAME FEEDS") return "";
+    for (const pair of BLOCKER_LABELS) if (value.includes(pair[0])) return pair[1];
+    if (value.includes("M_DATA_NOT_READY")) return "Higher-timeframe candle data unavailable";
+    if (value.includes("CANDLE_STALE_OR_UNVERIFIED")) return "Candle data stale or unverified";
+    if (value.includes("DIRECTION_NOT_ALIGNED")) return "Higher-timeframe direction mismatch";
+    if (value.includes("RATE LIMITED")) return "Upstox request rate-limited";
+    if (value.includes("OPTIONS NOT READY")) return "Option-chain data unavailable";
+    if (value.includes("FUTURES DATA NOT READY")) return "Futures data unavailable";
+    return value.slice(0, 58).replace(/_/g, " ");
+  }
+
+  function displaySpotStatus(row) {
+    const value = String(row?.status || "DATA NOT READY");
+    if (value === "BULLISH BIAS") return "BULLISH";
+    if (value === "BEARISH BIAS") return "BEARISH";
+    if (value === "SIDEWAYS / MIXED") return "SIDEWAYS";
+    if (value === "DATA NOT READY") return "NOT READY";
+    return value.slice(0, 24);
+  }
+
+  function displayFuturesStatus(row) {
+    const value = String(row?.futuresStatus || "FUTURES DATA NOT READY");
+    if (value.includes("BULLISH VWAP CONFIRM")) return value.includes("VOLUME BELOW AVERAGE") ? "BULLISH • LOW VOL" : "BULLISH CONFIRM";
+    if (value.includes("BEARISH VWAP CONFIRM")) return value.includes("VOLUME BELOW AVERAGE") ? "BEARISH • LOW VOL" : "BEARISH CONFIRM";
+    if (value.includes("FUTURES VWAP READY")) return "VWAP READY";
+    if (value.includes("DIRECTION CONFLICT")) return "DIRECTION MISMATCH";
+    if (value.includes("RATE LIMITED")) return "RATE LIMITED";
+    if (value.includes("RELATIVE VOLUME NOT READY")) return "VOLUME NOT READY";
+    if (value.includes("FUTURES DATA NOT READY")) return "NOT READY";
+    return value.slice(0, 28);
+  }
+
+  function displayBreadthStatus(row) {
+    const value = String(row?.breadthStatus || "BREADTH NOT READY");
+    if (row?.breadthValid === true && row?.breadthMode === "WEIGHTED_CONSTITUENT") {
+      if (value.includes("BULLISH")) return "WEIGHTED • BULLISH";
+      if (value.includes("BEARISH")) return "WEIGHTED • BEARISH";
+      return "WEIGHTED • MIXED";
+    }
+    if (row?.breadthMode === "UNWEIGHTED_ADVANCE_DECLINE" || value.includes("UNWEIGHTED")) return "UNWEIGHTED ONLY";
+    if (value.includes("RATE LIMITED")) return "RATE LIMITED";
+    return "NOT READY";
+  }
+
+  function displayOptionsStatus(row) {
+    const value = String(row?.optionStatus || "OPTIONS NOT READY");
+    if (value.startsWith("TWO EXPIRY RESPONSES RECEIVED")) return "2 EXPIRIES RECEIVED";
+    if (value.startsWith("SINGLE EXPIRY")) return "1 EXPIRY ONLY";
+    if (value.includes("RATE LIMITED")) return "RATE LIMITED";
+    return "NOT READY";
+  }
+
+  function renderReadiness(rows, fresh) {
+    if (!readinessRowsNode || !readinessMetaNode) return;
+    readinessRowsNode.replaceChildren();
+    if (!Array.isArray(rows) || !rows.length) {
+      readinessMetaNode.textContent = "Readiness details are not available in the saved scan.";
+      return;
+    }
+    const groups = INDEX_ORDER.map(index => ({
+      index, rows: rows.filter(row => row?.index === index)
+    }));
+    const fiveMinuteRows = groups.map(group => group.rows.find(row => Number(row.interval) === 5)).filter(Boolean);
+    const spotReady = fiveMinuteRows.filter(row => VALID_BIASES.has(String(row.status || ""))).length;
+    const futuresReady = fiveMinuteRows.filter(row => /VWAP READY|VWAP CONFIRM/.test(String(row.futuresStatus || ""))).length;
+    const breadthReady = fiveMinuteRows.filter(row => row.breadthValid === true && row.breadthMode === "WEIGHTED_CONSTITUENT").length;
+    const optionsReady = fiveMinuteRows.filter(row => String(row.optionStatus || "").startsWith("TWO EXPIRY RESPONSES RECEIVED")).length;
+    readinessMetaNode.textContent = spotReady + "/6 5m feeds • " + futuresReady + "/6 futures VWAP • " +
+      breadthReady + "/6 weighted breadth • " + optionsReady + "/6 two-expiry responses" +
+      (fresh ? "" : " • LAST COMPLETED SNAPSHOT MAY BE STALE");
+
+    for (const group of groups) {
+      const five = group.rows.find(row => Number(row.interval) === 5) || null;
+      const directional = group.rows.filter(row => ["BULLISH BIAS", "BEARISH BIAS"].includes(String(row.status || "")));
+      const counts = new Map();
+      for (const row of directional) {
+        // 120m/240m are context feeds, not independent entry candidates.
+        if (Number(row.interval) >= 120 || ["BUY CE", "BUY PE"].includes(row.signalStatus)) continue;
+        const reason = blockerLabel(row.optionAnalysis?.reason || row.signalStatus);
+        if (reason) counts.set(reason, (counts.get(reason) || 0) + 1);
+      }
+      const top = [...counts.entries()].sort((a, b) => b[1] - a[1])[0];
+      let blocker = top ? top[0] + " (" + top[1] + " TF)" : "";
+      if (!blocker) blocker = group.rows.some(row => ["BUY CE", "BUY PE"].includes(row.signalStatus))
+        ? "Signal validated" : !five || !VALID_BIASES.has(String(five.status || ""))
+          ? "5-minute feed not ready" : String(five.status) === "SIDEWAYS / MIXED"
+            ? "No clear 5-minute direction" : "No directional candidate";
+
+      const tr = document.createElement("tr");
+      const values = [group.index, displaySpotStatus(five), displayFuturesStatus(five),
+        displayBreadthStatus(five), displayOptionsStatus(five), blocker];
+      for (let i = 0; i < values.length; i++) {
+        const td = document.createElement("td");
+        td.textContent = values[i];
+        td.style.padding = "7px 6px";
+        td.style.borderTop = "1px solid #294563";
+        if (i === 0) td.style.fontWeight = "700";
+        tr.appendChild(td);
+      }
+      readinessRowsNode.appendChild(tr);
+    }
+  }
 
   async function refreshBackgroundSignals() {
     try {
@@ -803,6 +954,7 @@
       updatedNode.textContent = "Last completed scan: " + completedAt +
         " • Last attempt: " + attemptedAt + " • " + scanState +
         (scanReason ? " (" + scanReason + ")" : "");
+      renderReadiness(payload.rows, fresh && !scanRunning);
 
       rowsNode.replaceChildren();
       const signals = !scanRunning && fresh && Array.isArray(payload.signals) ? payload.signals : [];
@@ -838,6 +990,7 @@
       statusNode.textContent = "BACKGROUND STATUS UNAVAILABLE";
       statusNode.style.color = "#ffb52e";
       updatedNode.textContent = "Check your signed-in dashboard connection.";
+      renderReadiness(null, false);
       rowsNode.replaceChildren();
       const tr = document.createElement("tr");
       const td = document.createElement("td");

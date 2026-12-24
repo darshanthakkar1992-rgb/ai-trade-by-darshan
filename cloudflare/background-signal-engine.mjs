@@ -151,6 +151,19 @@ export async function runBackgroundSignalScan({ scanner, concurrency = 3 } = {})
     breadthMap.set(index, breadth || { valid: false, status: "BREADTH NOT READY" });
   });
 
+  // Attach shared per-index feed readiness to every timeframe row, including
+  // rows that return early before directional candidate validation.
+  for (const row of rows) {
+    const options = optionMap.get(row.index) || { status: "OPTIONS NOT READY" };
+    const futures = futuresMap.get(row.index) || { status: "FUTURES DATA NOT READY" };
+    const breadth = breadthMap.get(row.index) || { valid: false, status: "BREADTH NOT READY" };
+    row.optionStatus = String(options.status || "OPTIONS NOT READY");
+    row.futuresStatus = String(futures.status || "FUTURES DATA NOT READY");
+    row.breadthValid = breadth.valid === true;
+    row.breadthMode = typeof breadth.mode === "string" ? breadth.mode : null;
+    row.breadthSignalGrade = row.breadthValid && row.breadthMode === "WEIGHTED_CONSTITUENT";
+    row.breadthStatus = String(breadth.status || "BREADTH NOT READY");
+  }
   // Validate only after options, futures and breadth have arrived so their
   // freshness clocks are measured at the actual signal decision point.
   const validatedAt = Date.now();
