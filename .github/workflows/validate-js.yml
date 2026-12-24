@@ -16,6 +16,8 @@ on:
       - "cloudflare/worker.js"
       - "cloudflare/assistant-mcp.mjs"
       - "cloudflare/background-signal-engine.mjs"
+      - "tests/candle-cache-policy.test.cjs"
+      - "cloudflare/candle-cache-policy.mjs"
       - "cloudflare/public/**"
       - "scripts/audit-private-assets.mjs"
       - "cloudflare/wrangler.toml"
@@ -69,6 +71,8 @@ on:
       - "cloudflare/worker.js"
       - "cloudflare/assistant-mcp.mjs"
       - "cloudflare/background-signal-engine.mjs"
+      - "tests/candle-cache-policy.test.cjs"
+      - "cloudflare/candle-cache-policy.mjs"
       - "cloudflare/public/**"
       - "scripts/audit-private-assets.mjs"
       - "market-math.js"
@@ -126,6 +130,10 @@ jobs:
         run: node --check cloudflare/worker.js && node --check cloudflare/assistant-mcp.mjs
       - name: Check background signal engine
         run: node --check cloudflare/background-signal-engine.mjs
+      - name: Check intraday candle cache policy
+        run: node --check cloudflare/candle-cache-policy.mjs
+      - name: Check candle cache policy tests
+        run: node --check tests/candle-cache-policy.test.cjs
       - name: Check browser/background scan coordination tests
         run: node --check tests/browser-background-scan-coordination.test.cjs
       - name: Check market math JavaScript
@@ -159,7 +167,7 @@ jobs:
       - name: Run browser/background scan coordination tests
         run: node --test tests/browser-background-scan-coordination.test.cjs
       - name: Run indicator unit tests
-        run: node --test tests/market-math.test.cjs tests/dashboard-market-levels.test.cjs tests/dashboard-navigation.test.cjs tests/dashboard-overview-live-sparkline.test.cjs tests/dashboard-official-closes.test.cjs tests/live-index-price-consistency.test.cjs tests/multi-market-config.test.cjs tests/multi-market-scanner.test.cjs tests/multi-index-option-engine.test.cjs tests/multi-index-paper-trading.test.cjs tests/multi-index-price-action.test.cjs tests/multi-index-breadth.test.cjs tests/worker-option-expiry.test.cjs tests/worker-upstream-timeout.test.cjs tests/websocket-stream.test.cjs tests/assistant-mcp.test.cjs tests/background-signal-engine.test.cjs tests/market-calendar.test.cjs tests/pwa-offline.test.cjs tests/live-signal-stage-gate.test.cjs
+        run: node --test tests/market-math.test.cjs tests/dashboard-market-levels.test.cjs tests/dashboard-navigation.test.cjs tests/dashboard-overview-live-sparkline.test.cjs tests/dashboard-official-closes.test.cjs tests/live-index-price-consistency.test.cjs tests/multi-market-config.test.cjs tests/multi-market-scanner.test.cjs tests/multi-index-option-engine.test.cjs tests/multi-index-paper-trading.test.cjs tests/multi-index-price-action.test.cjs tests/multi-index-breadth.test.cjs tests/worker-option-expiry.test.cjs tests/worker-upstream-timeout.test.cjs tests/websocket-stream.test.cjs tests/assistant-mcp.test.cjs tests/background-signal-engine.test.cjs tests/candle-cache-policy.test.cjs tests/market-calendar.test.cjs tests/pwa-offline.test.cjs tests/live-signal-stage-gate.test.cjs
       - name: Install PDF text utilities
         run: |
           sudo apt-get update
