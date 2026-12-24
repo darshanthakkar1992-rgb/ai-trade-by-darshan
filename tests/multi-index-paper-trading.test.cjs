@@ -3,7 +3,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const paperTrading = require("../multi-index-paper-trading.js");
-const { buildPosition, isFreshQuote, updateUnderlyingState } = paperTrading;
+const { buildPosition, isFreshQuote, updateUnderlyingState, completedStatus } = paperTrading;
 const { ema, rsi, macd } = require("../market-math.js");
 
 const now = Date.parse("2026-12-18T13:15:00+05:30");
