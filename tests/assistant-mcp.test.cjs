@@ -1,0 +1,124 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const { pathToFileURL } = require("node:url");
+
+const moduleUrl = pathToFileURL(require("node:path").resolve("cloudflare/assistant-mcp.mjs")).href;
+
+test("assistant health is strictly allow-listed and cannot leak market or account fields", async () => {
+  const { sanitizeAssistantHealth } = await import(moduleUrl);
+  const result = sanitizeAssistantHealth({
+    serviceStatus: "RUNNING",
+    backgroundCollector: "RUNNING",
+    upstreamConnection: "CONNECTED",
+    feedActivity: "RECENT",
+    ltp: 25400,
+    optionChain: [{ strike: 25400 }],
+    accessToken: "must-not-appear",
+    signal: "BUY CE"
+  });
+  assert.deepEqual(result, {
+    application: "AI TRADE BY DARSHAN",
+    serviceStatus: "RUNNING",
+    backgroundCollector: "RUNNING",
+    upstreamConnection: "CONNECTED",
+    feedActivity: "RECENT",
+    signalEngine: "BROWSER_ONLY",
+    assistantMarketDataAccess: "DISABLED",
+    brokerOrders: "DISABLED"
+  });
+  assert.equal(JSON.stringify(result).includes("25400"), false);
+  assert.equal(JSON.stringify(result).includes("must-not-appear"), false);
+});
+
+test("MCP initialize negotiates a supported protocol version", async () => {
+  const { handleAssistantMcpRequest } = await import(moduleUrl);
+  const request = new Request("https://example.test/mcp", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "initialize",
+      params: { protocolVersion: "2025-03-26" }
+    })
+  });
+  const response = await handleAssistantMcpRequest(request, async () => ({}));
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.result.protocolVersion, "2025-03-26");
+  assert.equal(body.result.serverInfo.name, "ai-trade-by-darshan-health");
+});
+
+test("MCP tools/list exposes only the operational health tool", async () => {
+  const { handleAssistantMcpRequest } = await import(moduleUrl);
+  const request = new Request("https://example.test/mcp", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" })
+  });
+  const response = await handleAssistantMcpRequest(request, async () => ({}));
+  const body = await response.json();
+  assert.equal(body.result.tools.length, 1);
+  assert.equal(body.result.tools[0].name, "get_app_operational_status");
+  assert.match(body.result.tools[0].description, /does not return market prices/);
+});
+
+test("MCP tool call returns only sanitized operational health", async () => {
+  const { handleAssistantMcpRequest } = await import(moduleUrl);
+  const request = new Request("https://example.test/mcp", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: "health-1",
+      method: "tools/call",
+      params: { name: "get_app_operational_status", arguments: {} }
+    })
+  });
+  const response = await handleAssistantMcpRequest(request, async () => ({
+    serviceStatus: "RUNNING",
+    backgroundCollector: "RUNNING",
+    upstreamConnection: "CONNECTED",
+    feedActivity: "RECENT",
+    prices: [1, 2, 3],
+    selectedSignal: "BUY PE"
+  }));
+  const body = await response.json();
+  assert.equal(body.id, "health-1");
+  assert.equal(body.result.structuredContent.backgroundCollector, "RUNNING");
+  assert.equal(body.result.structuredContent.signalEngine, "BROWSER_ONLY");
+  assert.doesNotMatch(body.result.content[0].text, /BUY PE|prices|1,2,3/);
+});
+
+test("MCP notifications receive an empty accepted response", async () => {
+  const { handleAssistantMcpRequest } = await import(moduleUrl);
+  const request = new Request("https://example.test/mcp", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })
+  });
+  const response = await handleAssistantMcpRequest(request, async () => ({}));
+  assert.equal(response.status, 202);
+  assert.equal(await response.text(), "");
+});
+
+test("background collector is scheduled and remains active without browser clients", () => {
+  const worker = fs.readFileSync("cloudflare/worker.js", "utf8");
+  const wrangler = fs.readFileSync("cloudflare/wrangler.toml", "utf8");
+  assert.match(wrangler, /crons = \["\*\/5 \* \* \* \*"\]/);
+  assert.match(worker, /scheduled\(_controller, env, ctx\)/);
+  assert.match(worker, /this\.collectorEnabled/);
+  assert.match(worker, /this\.state\.storage\.put\("lastFeedMessageAt"/);
+  assert.match(worker, /this\.state\.getWebSockets\(\)\.length === 0 && this\.feedLeaseUntil <= Date\.now\(\) && !this\.collectorEnabled/);
+});
+
+test("public assistant MCP and health surfaces do not bypass owner-gated market data routes", () => {
+  const worker = fs.readFileSync("cloudflare/worker.js", "utf8");
+  assert.match(worker, /url\.pathname === "\/mcp"/);
+  assert.match(worker, /url\.pathname === "\/api\/assistant\/health"/);
+  assert.match(worker, /if \(!authenticated\)/);
+  assert.match(worker, /Public assistant endpoint is deliberately limited to operational status/);
+});
