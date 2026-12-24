@@ -788,7 +788,10 @@
         scanState === "SKIPPED" && scanReason === "SCAN_ALREADY_RUNNING" ? "WAIT • SCAN ALREADY RUNNING" :
         payload.message === "BACKGROUND_SCAN_NOT_COMPLETED" ? "WAIT • FIRST BACKGROUND SCAN PENDING" :
         "WAIT • VALIDATION EXPIRED";
-      statusNode.textContent = fresh
+      const scanRunning = scanState === "RUNNING";
+      // Never present the previous completed snapshot as the result of a scan
+      // that is still in progress. Show it only after the new scan completes.
+      statusNode.textContent = scanRunning ? waitingStatus : fresh
         ? (Number(payload.signalCount) || 0) + " FRESH SIGNAL(S) • " +
           (Number(payload.summary?.buyCe) || 0) + " BUY CE • " +
           (Number(payload.summary?.buyPe) || 0) + " BUY PE"
@@ -802,15 +805,17 @@
         (scanReason ? " (" + scanReason + ")" : "");
 
       rowsNode.replaceChildren();
-      const signals = fresh && Array.isArray(payload.signals) ? payload.signals : [];
+      const signals = !scanRunning && fresh && Array.isArray(payload.signals) ? payload.signals : [];
       if (!signals.length) {
         const tr = document.createElement("tr");
         const td = document.createElement("td");
         td.colSpan = 5;
         td.style.padding = "10px";
         td.style.textAlign = "center";
-        td.textContent = fresh ? "NO FRESH BUY CE / BUY PE SIGNAL" :
-          payload.message === "BACKGROUND_SCAN_NOT_COMPLETED"
+        td.textContent = scanRunning
+          ? "NEW BACKGROUND SCAN IN PROGRESS • WAIT FOR COMPLETION"
+          : fresh ? "NO FRESH BUY CE / BUY PE SIGNAL"
+          : payload.message === "BACKGROUND_SCAN_NOT_COMPLETED"
             ? "WAITING FOR FIRST BACKGROUND SCAN" : "OLD SIGNAL LOCKED • WAIT FOR FRESH VALIDATION";
         tr.appendChild(td);
         rowsNode.appendChild(tr);
@@ -900,7 +905,7 @@ window.addEventListener("appinstalled", () => {
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js?v=20261224-07")
+    navigator.serviceWorker.register("./sw.js?v=20261224-08")
       .catch(error => {
         console.warn("Service worker unavailable:", error);
       });
