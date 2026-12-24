@@ -109,33 +109,34 @@
     if (browserHeartbeatTimer) clearInterval(browserHeartbeatTimer);
     browserHeartbeatTimer = null;
     browserHeartbeatInFlight = false;
+    browserScanOwner = false;
   }
 
   function compactBrowserSnapshotRow(row) {
     const analysis = row.optionAnalysis && typeof row.optionAnalysis === "object"
       ? row.optionAnalysis : null;
     const contract = analysis?.contract && typeof analysis.contract === "object" ? {
-      strikePrice: Number.isFinite(Number(analysis.contract.strikePrice))
-        ? Number(analysis.contract.strikePrice) : null,
+      strikePrice: typeof analysis.contract.strikePrice === "number" && Number.isFinite(analysis.contract.strikePrice)
+        ? analysis.contract.strikePrice : null,
       optionType: ["CE", "PE"].includes(analysis.contract.optionType)
         ? analysis.contract.optionType : null,
       expiry: /^\d{4}-\d{2}-\d{2}$/.test(String(analysis.contract.expiry || ""))
         ? String(analysis.contract.expiry) : null
     } : null;
     const plan = analysis?.underlyingPlan && typeof analysis.underlyingPlan === "object" ? {
-      entry: Number.isFinite(Number(analysis.underlyingPlan.entry)) ? Number(analysis.underlyingPlan.entry) : null,
-      stopLoss: Number.isFinite(Number(analysis.underlyingPlan.stopLoss)) ? Number(analysis.underlyingPlan.stopLoss) : null,
-      target: Number.isFinite(Number(analysis.underlyingPlan.target)) ? Number(analysis.underlyingPlan.target) : null,
-      riskPct: Number.isFinite(Number(analysis.underlyingPlan.riskPct)) ? Number(analysis.underlyingPlan.riskPct) : null,
-      rewardRisk: Number.isFinite(Number(analysis.underlyingPlan.rewardRisk)) ? Number(analysis.underlyingPlan.rewardRisk) : null
+      entry: typeof analysis.underlyingPlan.entry === "number" && Number.isFinite(analysis.underlyingPlan.entry) ? analysis.underlyingPlan.entry : null,
+      stopLoss: typeof analysis.underlyingPlan.stopLoss === "number" && Number.isFinite(analysis.underlyingPlan.stopLoss) ? analysis.underlyingPlan.stopLoss : null,
+      target: typeof analysis.underlyingPlan.target === "number" && Number.isFinite(analysis.underlyingPlan.target) ? analysis.underlyingPlan.target : null,
+      riskPct: typeof analysis.underlyingPlan.riskPct === "number" && Number.isFinite(analysis.underlyingPlan.riskPct) ? analysis.underlyingPlan.riskPct : null,
+      rewardRisk: typeof analysis.underlyingPlan.rewardRisk === "number" && Number.isFinite(analysis.underlyingPlan.rewardRisk) ? analysis.underlyingPlan.rewardRisk : null
     } : null;
     return {
       index: row.index,
       interval: Number(row.interval),
       status: String(row.status || "DATA NOT READY").slice(0, 80),
-      rsi: Number.isFinite(Number(row.rsi)) ? Number(row.rsi) : null,
-      close: Number.isFinite(Number(row.close)) ? Number(row.close) : null,
-      candleCount: Number.isFinite(Number(row.candleCount)) ? Number(row.candleCount) : null,
+      rsi: typeof row.rsi === "number" && Number.isFinite(row.rsi) ? row.rsi : null,
+      close: typeof row.close === "number" && Number.isFinite(row.close) ? row.close : null,
+      candleCount: typeof row.candleCount === "number" && Number.isFinite(row.candleCount) ? row.candleCount : null,
       lastCandleAt: typeof row.lastCandleAt === "string" ? row.lastCandleAt : null,
       reason: typeof row.reason === "string" ? row.reason.slice(0, 180) : null,
       optionStatus: String(row.optionStatus || "OPTIONS NOT READY").slice(0, 180),
@@ -152,8 +153,8 @@
         side: ["BULLISH", "BEARISH"].includes(analysis.side) ? analysis.side : null,
         optionType: ["CE", "PE"].includes(analysis.optionType) ? analysis.optionType : null,
         validatedAt: typeof analysis.validatedAt === "string" ? analysis.validatedAt : null,
-        confirmationScore: Number.isFinite(Number(analysis.confirmationScore))
-          ? Number(analysis.confirmationScore) : null,
+        confirmationScore: typeof analysis.confirmationScore === "number" && Number.isFinite(analysis.confirmationScore)
+          ? analysis.confirmationScore : null,
         contract,
         underlyingPlan: plan
       } : null
@@ -1754,7 +1755,7 @@
   }
 
   async function refresh() {
-    if (scannerMode !== "live") return;
+    if (scannerMode !== "live" || !browserScanOwner) return;
     if (Date.now() < rateLimitCooldownUntil) {
       const until = new Date(rateLimitCooldownUntil).toLocaleTimeString();
       if (lastCompleteLiveResults.length === 60 && lastCompleteLiveScanAt) {
@@ -1774,7 +1775,7 @@
     if (running) return;
     running = true;
     const generation = modeGeneration;
-    const isCurrent = () => scannerMode === "live" && modeGeneration === generation;
+    const isCurrent = () => scannerMode === "live" && browserScanOwner && modeGeneration === generation;
     const status = document.getElementById("multiIndexScanStatus");
     const scanStartedAt = new Date();
     const hasLastCompleteSnapshot = lastCompleteLiveResults.length === 60 && Boolean(lastCompleteLiveScanAt);
@@ -2260,7 +2261,8 @@
     modeGeneration++;
     historicalRefreshPending = false;
     startBrowserScanHeartbeat();
-    refresh();
+    // The heartbeat grants the single-device scanner lease; only its owner
+    // begins the 60-feed scan. Other devices use the shared saved snapshot.
   }
 
   function startHistorical() {
