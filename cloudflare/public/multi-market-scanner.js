@@ -17,7 +17,9 @@
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      return await fetch(url, { ...options, signal: controller.signal });
+      const fetchImpl = typeof root.__AI_TRADE_SERVER_API_FETCH === "function"
+        ? root.__AI_TRADE_SERVER_API_FETCH : fetch;
+      return await fetchImpl(url, { ...options, signal: controller.signal });
     } finally {
       clearTimeout(timer);
     }
@@ -2097,7 +2099,7 @@
   }
 
   root.MultiIndexScanner = Object.freeze({
-    start, startHistorical, stop, refresh, refreshHistorical, renderLatest, warmOverview, fetchBreadth, evaluateFutureVwap,
+    start, startHistorical, stop, refresh, refreshHistorical, renderLatest, warmOverview, fetchOne, fetchOptionStatus, fetchFutureConfirmation, fetchBreadth, evaluateFutureVwap,
     futureStatusForSide, countDirectionalFutureConfirmations, formatFutureQualityStatus,
     formatBreadthStatus, applyBreadthSnapshot, summarizeBreadthReadiness,
     hasExplicitlyMissingCurrentSessionFutures,

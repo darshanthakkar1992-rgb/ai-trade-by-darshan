@@ -24,7 +24,7 @@ export function sanitizeAssistantHealth(value = {}) {
     backgroundCollector: allowed(value.backgroundCollector, ["RUNNING", "WAITING"], "UNKNOWN"),
     upstreamConnection: allowed(value.upstreamConnection, ["CONNECTED", "DISCONNECTED"], "UNKNOWN"),
     feedActivity: allowed(value.feedActivity, ["RECENT", "STALE_OR_NOT_RECEIVED"], "UNKNOWN"),
-    signalEngine: "BROWSER_ONLY",
+    signalEngine: "BROWSER_AND_BACKGROUND",
     assistantMarketDataAccess: "DISABLED",
     brokerOrders: "DISABLED"
   });

@@ -4,7 +4,7 @@ compatibility_date = "2026-12-16"
 workers_dev = true
 
 [triggers]
-crons = ["*/5 * * * *"]
+crons = ["*/2 * * * *"]
 
 # Static dashboard files are bundled with the Worker and routed through its login gate.
 [assets]
