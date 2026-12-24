@@ -1306,6 +1306,22 @@ async function runScheduledBackgroundSignalScan(env, ctx) {
       body: JSON.stringify(snapshot)
     });
     if (!saveResponse.ok) {
+      // If the owner reopens the dashboard while a background scan is running,
+      // the Durable Object intentionally rejects that snapshot. This is a
+      // browser-active skip, not a scanner failure.
+      if (saveResponse.status === 409) {
+        const rejected = await saveResponse.json().catch(() => ({}));
+        if (rejected?.reason === "BROWSER_CONNECTED_DURING_SCAN") {
+          await relay.fetch("https://market-feed-relay.internal/internal/scanner/status", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ status: "SKIPPED", reason: "BROWSER_ACTIVE" })
+          }).catch(() => {});
+          return;
+        }
+        throw new Error("BACKGROUND_SIGNAL_SNAPSHOT_SAVE_FAILED_409_" +
+          String(rejected?.reason || rejected?.error || "UNKNOWN").slice(0, 100));
+      }
       const failure = await saveResponse.text().catch(() => "");
       throw new Error("BACKGROUND_SIGNAL_SNAPSHOT_SAVE_FAILED_" + saveResponse.status + "_" + failure.slice(0, 100));
     }
