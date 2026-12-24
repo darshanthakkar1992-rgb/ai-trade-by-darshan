@@ -15,6 +15,7 @@ on:
       - "sw.js"
       - "cloudflare/worker.js"
       - "cloudflare/assistant-mcp.mjs"
+      - "cloudflare/background-signal-engine.mjs"
       - "cloudflare/public/**"
       - "scripts/audit-private-assets.mjs"
       - "cloudflare/wrangler.toml"
@@ -42,6 +43,7 @@ on:
       - "tests/worker-upstream-timeout.test.cjs"
       - "tests/websocket-stream.test.cjs"
       - "tests/assistant-mcp.test.cjs"
+      - "tests/background-signal-engine.test.cjs"
       - "tests/market-calendar.test.cjs"
       - "tests/pwa-offline.test.cjs"
       - "tests/live-signal-stage-gate.test.cjs"
@@ -63,6 +65,7 @@ on:
       - "sw.js"
       - "cloudflare/worker.js"
       - "cloudflare/assistant-mcp.mjs"
+      - "cloudflare/background-signal-engine.mjs"
       - "cloudflare/public/**"
       - "scripts/audit-private-assets.mjs"
       - "market-math.js"
@@ -87,6 +90,7 @@ on:
       - "tests/worker-upstream-timeout.test.cjs"
       - "tests/websocket-stream.test.cjs"
       - "tests/assistant-mcp.test.cjs"
+      - "tests/background-signal-engine.test.cjs"
       - "tests/market-calendar.test.cjs"
       - "tests/pwa-offline.test.cjs"
       - "tests/live-signal-stage-gate.test.cjs"
@@ -114,6 +118,8 @@ jobs:
         run: node --check sw.js
       - name: Check Cloudflare Worker JavaScript
         run: node --check cloudflare/worker.js && node --check cloudflare/assistant-mcp.mjs
+      - name: Check background signal engine
+        run: node --check cloudflare/background-signal-engine.mjs
       - name: Check market math JavaScript
         run: node --check market-math.js
       - name: Check multi-market scanner config
@@ -141,7 +147,7 @@ jobs:
       - name: Audit bundled private app assets
         run: node scripts/audit-private-assets.mjs
       - name: Run indicator unit tests
-        run: node --test tests/market-math.test.cjs tests/dashboard-market-levels.test.cjs tests/dashboard-navigation.test.cjs tests/dashboard-overview-live-sparkline.test.cjs tests/dashboard-official-closes.test.cjs tests/live-index-price-consistency.test.cjs tests/multi-market-config.test.cjs tests/multi-market-scanner.test.cjs tests/multi-index-option-engine.test.cjs tests/multi-index-paper-trading.test.cjs tests/multi-index-price-action.test.cjs tests/multi-index-breadth.test.cjs tests/worker-option-expiry.test.cjs tests/worker-upstream-timeout.test.cjs tests/websocket-stream.test.cjs tests/assistant-mcp.test.cjs tests/market-calendar.test.cjs tests/pwa-offline.test.cjs tests/live-signal-stage-gate.test.cjs
+        run: node --test tests/market-math.test.cjs tests/dashboard-market-levels.test.cjs tests/dashboard-navigation.test.cjs tests/dashboard-overview-live-sparkline.test.cjs tests/dashboard-official-closes.test.cjs tests/live-index-price-consistency.test.cjs tests/multi-market-config.test.cjs tests/multi-market-scanner.test.cjs tests/multi-index-option-engine.test.cjs tests/multi-index-paper-trading.test.cjs tests/multi-index-price-action.test.cjs tests/multi-index-breadth.test.cjs tests/worker-option-expiry.test.cjs tests/worker-upstream-timeout.test.cjs tests/websocket-stream.test.cjs tests/assistant-mcp.test.cjs tests/background-signal-engine.test.cjs tests/market-calendar.test.cjs tests/pwa-offline.test.cjs tests/live-signal-stage-gate.test.cjs
       - name: Install PDF text utilities
         run: |
           sudo apt-get update
