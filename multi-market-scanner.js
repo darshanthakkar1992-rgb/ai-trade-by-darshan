@@ -478,7 +478,6 @@
       positiveBars: positive.length,
       expectedBars,
       minimumPositiveBars,
-      latestTime: latest.time,
       density,
       volumeOK,
       relativeVolumeAvailable,
