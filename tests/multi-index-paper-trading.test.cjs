@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const paperTrading = require("../multi-index-paper-trading.js");
 const { buildPosition, isFreshQuote, updateUnderlyingState, completedStatus } = paperTrading;
 const { ema, rsi, macd } = require("../market-math.js");
+const marketMath = require("../market-math.js");
 
 const now = Date.parse("2026-12-18T13:15:00+05:30");
 
@@ -533,4 +534,57 @@ test("live mode can monitor saved paper positions while new paper entries stay d
   assert.equal(api.isEntryEnabled(), true);
   api.stop();
   assert.equal(api.isEntryEnabled(), false);
+});
+
+
+test("paper exit receives only fresh matching-candle nearest-futures VWAP", () => {
+  const originalEvaluate = marketMath.evaluatePaperExit;
+  const observed = [];
+  marketMath.evaluatePaperExit = (_position, _candle, indicators) => {
+    observed.push(indicators.vwap);
+    return { action: "HOLD", reason: null, adverseBars: 0 };
+  };
+  try {
+    const candleStamp = now - 10 * 60000;
+    const candleAt = new Date(candleStamp).toISOString();
+    const row = {
+      index: "NIFTY", interval: 5,
+      candles: [{
+        timestamp: candleAt, open: 100, high: 102, low: 99, close: 101
+      }]
+    };
+    const makePosition = () => ({
+      index: "NIFTY", side: "BEARISH", entry: 100,
+      underlyingEntry: 100, underlyingTarget: 90, underlyingStopLoss: 110,
+      entryTime: candleAt,
+      lastUnderlyingCandleAt: new Date(candleStamp - 5 * 60000).toISOString(),
+      adverseBars: 0
+    });
+    const fresh = {
+      status: "FUTURES VWAP READY",
+      receivedAt: new Date(now).toISOString(),
+      vwapByCandle: [{ timestamp: candleAt, vwap: 100.5 }]
+    };
+    updateUnderlyingState(makePosition(), row, now, fresh);
+    assert.equal(observed[0], 100.5,
+      "a fresh VWAP for the exact same completed futures candle must reach the exit evaluator");
+
+    const stale = {
+      ...fresh,
+      receivedAt: new Date(now - 180000).toISOString()
+    };
+    updateUnderlyingState(makePosition(), row, now, stale);
+    assert.equal(observed[1], undefined,
+      "a stale futures snapshot must not contribute a VWAP reversal vote");
+
+    const mismatched = {
+      ...fresh,
+      vwapByCandle: [{ timestamp: new Date(candleStamp - 5 * 60000).toISOString(), vwap: 100.5 }]
+    };
+    updateUnderlyingState(makePosition(), row, now, mismatched);
+    assert.equal(observed[2], undefined,
+      "VWAP from a different candle must not be applied to the spot candle");
+  } finally {
+    marketMath.evaluatePaperExit = originalEvaluate;
+  }
 });
