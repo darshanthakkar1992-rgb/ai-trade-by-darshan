@@ -15,6 +15,13 @@ Read-only market-data dashboard and multi-index scanner using Upstox Analytics t
 - Multi-timeframe entry plans must remain within 0.5% of the current 5-minute spot reference. This prevents a completed but older higher-timeframe candle from creating a stale option entry plan.
 - Scanner `BUY CE` / `BUY PE` candidates require completed-candle price action, required higher-timeframe alignment, verified breadth, fresh option-chain/futures inputs, a liquid contract, and an index-price risk plan. The dashboard signal cards use the index Spot Entry/Target/SL levels and label the option LTP as a chain snapshot; these are signal candidates, not broker orders or guaranteed trade instructions. A candidate stops displaying as actionable when its option-chain validation is older than 120 seconds.
 
+## Background feed and ChatGPT health access
+- A Cloudflare scheduled trigger starts and refreshes the six-index Upstox LTPC relay every five minutes. The Durable Object keeps the upstream WebSocket active after the browser closes and reconnects it on its 14-minute maintenance alarm.
+- The background collector records only a throttled feed-activity heartbeat. It does not persist raw WebSocket market messages.
+- Important current limitation: the multi-index scanner and BUY CE / BUY PE decision engine still run in the browser. This change keeps the market-feed transport alive without an open dashboard, but it does not yet compute, store or notify live signals after the browser closes.
+- The public `/mcp` endpoint exposes one read-only tool, `get_app_operational_status`, and `/api/assistant/health` returns the same operational-only status. Neither endpoint returns prices, candles, option-chain rows, signals, paper positions, broker credentials or account data. Owner login remains required for the dashboard and all market-data APIs.
+- Upstox's API policy prohibits redistributing its raw market data to third parties. Therefore this ChatGPT connection is intentionally limited to service/collector health; live market data and derived trading signals are not exposed to ChatGPT.
+
 ## Private owner login
 - Upstox market data in this project is for the account holder's own private use. It must not be displayed to other users of a website/app, including a free paper-trading or educational platform. The Cloudflare Worker URL is the canonical app entry point. The dashboard files are bundled with the Worker and are served only after the owner-password session check. After the repository is made private, use the Worker URL directly; GitHub Pages on a GitHub Free personal account is not the hosting layer.
 - The Worker serves a private owner-password login page. All dashboard assets, `/health`, and every market-data API require a valid signed session. Anonymous APIs return `AUTH_REQUIRED`; the login endpoint is the only public application route.
@@ -43,7 +50,9 @@ Read-only market-data dashboard and multi-index scanner using Upstox Analytics t
 - Demo mode is synthetic educational data and must never be interpreted as live market data or a trading recommendation.
 
 ## Endpoints
-- `GET /health` — Worker health and token configuration status.
+- `GET /health` — private Worker health and token configuration status (owner session required).
+- `GET /api/assistant/health` — public operational-only status; no market data or signals.
+- `POST /mcp` — stateless MCP endpoint with the `get_app_operational_status` tool only.
 - `GET /api/ltp?instrument_key=...` — read-only LTP proxy.
 - `GET /api/candles?instrument_key=NSE_INDEX%7CNifty%2050&interval=5` — read-only NIFTY Spot candles.
 - `GET /api/nifty-future-candles?interval=5` — nearest NIFTY Futures candles with traded volume.
@@ -93,6 +102,7 @@ The Worker accepts the source label `NSE_INDICES_MONTHLY_REPORT_WEIGHTAGE` and e
 The Upstox Analytics token must remain only in the Cloudflare Worker secret `UPSTOX_ACCESS_TOKEN`. Keep `APP_PASSWORD` and `SESSION_SECRET` as Worker secrets as well. Never commit or share any of them.
 
 ## Deployment
+- The five-minute Cloudflare Cron trigger is configured in `cloudflare/wrangler.toml`; after deployment it starts the background feed relay without requiring the owner to leave the dashboard open.
 The Cloudflare Worker URL is the canonical app URL for mobile and PC. The Worker serves dashboard files from its bundled `cloudflare/public/` assets, and `run_worker_first = true` ensures every asset request passes through the owner-password session gate before delivery. The old GitHub Pages redirect is only a temporary legacy entry while GitHub Pages remains enabled; use the Worker URL directly before making the repository private. Set `APP_PASSWORD`, `SESSION_SECRET`, and `UPSTOX_ACCESS_TOKEN` as Cloudflare Worker secrets before signing in. The PWA service worker caches static assets only; `/api/*` and `/health` are network-only and return `LIVE_DATA_UNAVAILABLE_OFFLINE` when disconnected. Changes to `cloudflare/worker.js` and `cloudflare/wrangler.toml` deploy through the GitHub Action; the Action also refreshes the verified NSE weights secret monthly.
 
 ## Six-index read-only paper-position monitoring
