@@ -29,7 +29,23 @@
   let browserHeartbeatTimer = null;
   let browserHeartbeatInFlight = false;
   let browserSnapshotSaveInFlight = false;
+  let browserScanOwner = false;
   const BROWSER_HEARTBEAT_INTERVAL_MS = 30000;
+  const BROWSER_SCANNER_CLIENT_KEY = "ai-trade-by-darshan-browser-scanner-client-v1";
+  function getBrowserScannerClientId() {
+    try {
+      const existing = root.sessionStorage?.getItem(BROWSER_SCANNER_CLIENT_KEY);
+      if (typeof existing === "string" && /^[A-Za-z0-9_-]{16,80}$/.test(existing)) return existing;
+      const next = typeof root.crypto?.randomUUID === "function"
+        ? root.crypto.randomUUID()
+        : "browser-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 14);
+      root.sessionStorage?.setItem(BROWSER_SCANNER_CLIENT_KEY, next);
+      return next;
+    } catch (_) {
+      return "browser-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 14);
+    }
+  }
+  const BROWSER_SCANNER_CLIENT_ID = getBrowserScannerClientId();
   let running = false;
   let scannerMode = "idle";
   let modeGeneration = 0;
@@ -54,17 +70,35 @@
     browserHeartbeatInFlight = true;
     try {
       const response = await fetchWithTimeout(API + "/api/background-scan-heartbeat", {
-        method: "POST", cache: "no-store"
+        method: "POST",
+        cache: "no-store",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ clientId: BROWSER_SCANNER_CLIENT_ID })
       }, 8000);
       if (!response.ok) throw new Error("BROWSER_SCAN_HEARTBEAT_HTTP_" + response.status);
+      const payload = await response.json().catch(() => ({}));
+      const wasOwner = browserScanOwner;
+      browserScanOwner = payload?.scannerOwner === true;
+      if (!browserScanOwner) {
+        if (timer) clearTimeout(timer);
+        timer = null;
+        const statusNode = root.document?.getElementById("multiIndexScanStatus");
+        if (statusNode) statusNode.textContent = "LIVE SCANNER ACTIVE ON ANOTHER DEVICE • SHARED SIGNALS";
+      } else if (!wasOwner && scannerMode === "live" && !running && !timer) {
+        refresh();
+      }
     } catch (_) {
-      // If the browser is offline, its heartbeat expires and the scheduled
-      // Worker scanner resumes automatically.
+      // If the browser is offline, the lease expires and the scheduled
+      // Worker scanner or another signed-in device can take over.
+      if (browserScanOwner) {
+        browserScanOwner = false;
+        if (timer) clearTimeout(timer);
+        timer = null;
+      }
     } finally {
       browserHeartbeatInFlight = false;
     }
   }
-
   function startBrowserScanHeartbeat() {
     if (browserHeartbeatTimer) return;
     void sendBrowserScanHeartbeat();
@@ -127,7 +161,7 @@
   }
 
   async function publishBrowserScanSnapshot(rows, startedAt, generatedAt) {
-    if (scannerMode !== "live" || browserSnapshotSaveInFlight ||
+    if (scannerMode !== "live" || !browserScanOwner || browserSnapshotSaveInFlight ||
         !Array.isArray(rows) || rows.length !== INDEXES.length * TIMEFRAMES.length) return;
     browserSnapshotSaveInFlight = true;
     try {
@@ -185,7 +219,7 @@
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => {
       timer = null;
-      if (scannerMode === "live" && modeGeneration === generation) refresh();
+      if (scannerMode === "live" && browserScanOwner && modeGeneration === generation) refresh();
     }, Math.max(1000, delayMs));
   }
 
@@ -2064,7 +2098,7 @@
       }
     } finally {
       running = false;
-      if (scannerMode === "live" && !timer) {
+      if (scannerMode === "live" && browserScanOwner && !timer) {
         // A mode transition can invalidate the scan that was already running.
         // Schedule from the current generation so the scanner cannot be left idle.
         const activeGeneration = modeGeneration;
