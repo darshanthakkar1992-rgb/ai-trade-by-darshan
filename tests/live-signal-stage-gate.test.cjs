@@ -13,6 +13,9 @@ const publicHtml = fs.readFileSync("cloudflare/public/index.html", "utf8");
 const publicCss = fs.readFileSync("cloudflare/public/styles.css", "utf8");
 const publicSw = fs.readFileSync("cloudflare/public/sw.js", "utf8");
 const worker = fs.readFileSync("cloudflare/worker.js", "utf8");
+const layout = fs.readFileSync("dashboard-layout.js", "utf8");
+const publicLayout = fs.readFileSync("cloudflare/public/dashboard-layout.js", "utf8");
+const vm = require("node:vm");
 
 test("legacy NIFTY paper entry creation is explicitly disabled", () => {
   assert.match(script, /const LEGACY_NIFTY_PAPER_ENTRIES_ENABLED = false;/);
@@ -69,8 +72,8 @@ test("HTML, service worker and versioned signal assets stay synchronized", () =>
   assert.match(html, /multi-index-paper-trading\.js\?v=20261224-01/);
   assert.match(html, /script\.js\?v=20261223-09/);
   assert.match(html, /styles\.css\?v=20261224-01/);
-  assert.match(html, /dashboard-layout\.js\?v=20261224-05/);
-  assert.match(sw, /ai-trade-darshan-v214/);
+  assert.match(html, /dashboard-layout\.js\?v=20261224-06/);
+  assert.match(sw, /ai-trade-darshan-v215/);
   for (const asset of [
     "./multi-index-option-engine.js?v=20261222-13",
     "./market-math.js?v=20261223-01",
@@ -78,7 +81,7 @@ test("HTML, service worker and versioned signal assets stay synchronized", () =>
     "./multi-index-paper-trading.js?v=20261224-01",
     "./script.js?v=20261223-09",
     "./styles.css?v=20261224-01",
-    "./dashboard-layout.js?v=20261224-05"
+    "./dashboard-layout.js?v=20261224-06"
   ]) assert.ok(sw.includes(asset), "service worker is missing " + asset);
 });
 
@@ -87,4 +90,29 @@ test("Cloudflare public dashboard assets match the root dashboard assets", () =>
   assert.equal(publicHtml, html);
   assert.equal(publicCss, css);
   assert.equal(publicSw, sw);
+});
+
+
+test("Live Signals labels early exits by realized profit, loss or breakeven", () => {
+  assert.equal(layout, publicLayout, "root and Worker dashboard layouts must stay byte-for-byte synchronized");
+  const start = layout.indexOf("function earlyExitTitle(item) {");
+  const end = layout.indexOf("\n  function makeLiveSignalCard(data)", start);
+  assert.ok(start >= 0 && end > start, "early exit outcome formatter must exist");
+  const source = layout.slice(start, end);
+  const sandbox = {};
+  vm.runInNewContext(source + "\nglobalThis.earlyExitTitle = earlyExitTitle; globalThis.exitReasonLabel = exitReasonLabel;", sandbox);
+  assert.equal(sandbox.earlyExitTitle({ grossPnl: 178.75, points: 2.75 }), "EARLY EXIT • PROFIT");
+  assert.equal(sandbox.earlyExitTitle({ grossPnl: -178.75, points: -2.75 }), "EARLY EXIT • LOSS");
+  assert.equal(sandbox.earlyExitTitle({ grossPnl: 0, points: 0 }), "EARLY EXIT • BREAKEVEN");
+  assert.equal(sandbox.earlyExitTitle({ grossPnl: null, points: 2.75 }), "EARLY EXIT • PROFIT");
+  assert.equal(sandbox.earlyExitTitle({ grossPnl: null, points: null }), "EARLY EXIT");
+  assert.equal(sandbox.exitReasonLabel({ reason: "EARLY_EXIT" }), "2× 5m REVERSAL");
+  assert.equal(sandbox.exitReasonLabel({ reason: "UNDERLYING_STOP_LOSS" }), "UNDERLYING STOP LOSS");
+  assert.equal(sandbox.exitReasonLabel({ reason: "UNDERLYING_TARGET" }), "UNDERLYING TARGET");
+  assert.equal(sandbox.exitReasonLabel({ reason: "TARGET" }), "OPTION PREMIUM TARGET");
+  assert.equal(sandbox.exitReasonLabel({ reason: "STOP_LOSS" }), "OPTION PREMIUM STOP LOSS");
+  assert.match(layout, /\["P&L", data\.pnl\]/);
+  assert.match(layout, /pnl: event\.pnl/);
+  assert.match(layout, /exitReason: event\.exitReason/);
+  assert.match(layout, /\["EXIT TRIGGER", data\.exitReason\]/);
 });
