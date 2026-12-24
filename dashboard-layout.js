@@ -110,7 +110,7 @@
 
   const logo = header.querySelector(".logo");
   if (logo) {
-    logo.innerHTML = '<svg viewBox="0 0 72 64" aria-hidden="true"><path d="M6 55h9V40H6zm16 0h9V29h-9zm16 0h9V19h-9zm16 0h9V9h-9z" fill="#12a66b"/><path d="M8 33 26 18l12 7L61 5" fill="none" stroke="#156fca" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M49 6h13v13" fill="none" stroke="#156fca" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    logo.innerHTML = '<svg class="dashboard-market-icon" viewBox="0 0 72 64" role="img" aria-label="Market trend waiting" focusable="false"><path d="M6 55h9V40H6zm16 0h9V29h-9zm16 0h9V19h-9zm16 0h9V9h-9z" fill="currentColor"/><path d="M8 33 26 18l12 7L61 5" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M49 6h13v13" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   }
   const brandTagline = header.querySelector(".brand p");
   if (brandTagline) brandTagline.textContent = "Smart Analysis • Smart Signals";
@@ -709,6 +709,58 @@
     return { index, price, priceLabel, change, trend, candles: sparklineCandles, signal, state, interval: liveCandidate?.interval || 5 };
   }
 
+
+  function getDashboardMarketTrend(items) {
+    const validRows = (Array.isArray(items) ? items : []).filter(item =>
+      item?.state === "LIVE SCAN" &&
+      ["BULLISH", "BEARISH", "SIDEWAYS"].includes(String(item.trend || ""))
+    );
+    const bullish = validRows.filter(item => item.trend === "BULLISH").length;
+    const bearish = validRows.filter(item => item.trend === "BEARISH").length;
+    const sideways = validRows.filter(item => item.trend === "SIDEWAYS").length;
+    const counts = { bullish, bearish, sideways, ready: validRows.length };
+
+    // Require at least four fresh index-level 5-minute confirmations before
+    // assigning a directional market colour. Stale, historical and waiting
+    // rows never influence the live market icon.
+    if (validRows.length < 4) {
+      return { ...counts, tone: "waiting", label: "WAIT" };
+    }
+    if (bullish >= 3 && bullish - bearish >= 2) {
+      return { ...counts, tone: "bullish", label: "BULLISH" };
+    }
+    if (bearish >= 3 && bearish - bullish >= 2) {
+      return { ...counts, tone: "bearish", label: "BEARISH" };
+    }
+    return { ...counts, tone: "mixed", label: "SIDEWAYS / MIXED" };
+  }
+
+  function updateDashboardMarketLogo(items) {
+    const logo = header.querySelector(".logo");
+    if (!logo) return;
+    const market = getDashboardMarketTrend(items);
+    const colors = {
+      bullish: "#16a34a",
+      bearish: "#dc3545",
+      mixed: "#d69e0a",
+      waiting: "#8494a8"
+    };
+    const detail = market.ready < 4
+      ? market.ready + "/6 fresh 5-minute index trends"
+      : market.bullish + " bullish • " + market.bearish + " bearish • " + market.sideways + " sideways";
+    const label = "Market trend: " + market.label + " • " + detail;
+    logo.style.color = colors[market.tone] || colors.waiting;
+    logo.dataset.marketTrend = market.tone;
+    logo.title = label;
+    const icon = logo.querySelector("svg");
+    if (icon) {
+      icon.setAttribute("role", "img");
+      icon.setAttribute("aria-label", label);
+    }
+  }
+
+  updateDashboardMarketLogo([]);
+
   function renderDashboardCards() {
     const host = byId("dashboardIndexCards");
     if (!host) return;
@@ -716,6 +768,7 @@
     const scannerMode = window.MultiIndexScanner?.getMode?.() || "idle";
     const now = Date.now();
     const cards = INDEXES.map(index => getIndexData(index, rows, scannerMode, now));
+    updateDashboardMarketLogo(cards);
 
     let closeStatus = byId("dashboardOfficialCloseStatus");
     if (!closeStatus) {
