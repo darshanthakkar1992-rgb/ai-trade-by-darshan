@@ -1197,7 +1197,7 @@ async function getAssistantServiceHealth(env) {
     backgroundCollector: collectorEnabled ? "RUNNING" : "WAITING",
     upstreamConnection: connected ? "CONNECTED" : "DISCONNECTED",
     feedActivity: recentActivity ? "RECENT" : "STALE_OR_NOT_RECEIVED",
-    signalEngine: "BROWSER_ONLY"
+    signalEngine: "BROWSER_AND_BACKGROUND"
   });
 }
 
