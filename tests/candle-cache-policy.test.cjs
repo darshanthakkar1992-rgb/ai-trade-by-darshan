@@ -1,7 +1,10 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
 const test = require("node:test");
+
+const workerSource = fs.readFileSync("cloudflare/worker.js", "utf8");
 
 async function loadPolicy() {
   return import("../cloudflare/candle-cache-policy.mjs");
@@ -46,4 +49,11 @@ test("intraday cache is short before the session and bounded after close/weekend
 test("unsupported intervals keep the conservative short cache", async () => {
   const { intradayCandleCacheTtlSeconds } = await loadPolicy();
   assert.equal(intradayCandleCacheTtlSeconds(7, Date.parse("2026-12-24T10:00:00+05:30")), 15);
+});
+
+test("Worker uses the timeframe-aware TTL for index intraday candle requests", () => {
+  assert.ok(workerSource.includes('import { intradayCandleCacheTtlSeconds } from "./candle-cache-policy.mjs"'));
+  assert.ok(workerSource.includes("cacheTtlSeconds = 15"));
+  assert.ok(workerSource.includes('headers.set("Cache-Control", "public, max-age=" + safeTtl)'));
+  assert.ok(workerSource.includes("intradayCandleCacheTtlSeconds(Number(interval))"));
 });
