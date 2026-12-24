@@ -73,7 +73,7 @@ test("HTML, service worker and versioned signal assets stay synchronized", () =>
   assert.match(html, /script\.js\?v=20261223-09/);
   assert.match(html, /styles\.css\?v=20261224-01/);
   assert.match(html, /dashboard-layout\.js\?v=20261224-07/);
-  assert.match(sw, /ai-trade-darshan-v216/);
+  assert.match(sw, /ai-trade-darshan-v217/);
   for (const asset of [
     "./multi-index-option-engine.js?v=20261222-13",
     "./market-math.js?v=20261223-01",
@@ -117,6 +117,15 @@ test("Live Signals labels early exits by realized profit, loss or breakeven", ()
   assert.match(layout, /\["EXIT TRIGGER", data\.exitReason\]/);
 });
 
+
+test("background validation heading stays neutral while dashboard-active skips are shown", () => {
+  assert.match(html, /BACKGROUND SIGNAL VALIDATION/);
+  assert.doesNotMatch(html, /BACKGROUND SIGNAL VALIDATION • APP CLOSED/);
+  assert.match(html, /WAIT • DASHBOARD ACTIVE/);
+  assert.match(sw, /ai-trade-darshan-v217/);
+  assert.equal(publicHtml, html, "root and Worker HTML must stay synchronized");
+  assert.equal(publicSw, sw, "root and Worker service workers must stay synchronized");
+});
 
 test("raw multi-index scanner is kept inside advanced diagnostics, not Dashboard or Chart", () => {
   assert.ok(layout.includes('move("#multiIndexScannerPanel", "dashboardDiagnosticsMount")'));
