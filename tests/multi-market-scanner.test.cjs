@@ -838,8 +838,8 @@ test("live scanner schedules the next full scan after the current scan completes
     "live REST scanning must wait until the browser lease heartbeat grants ownership");
   assert.doesNotMatch(startBody, /setInterval\(refresh, REFRESH_MS\)/);
   assert.match(startBody, /clearTimeout\(timer\)/);
-  assert.match(startBody, /if \(scannerMode === "live" && \(running \|\| timer\)\) return;/,
-    "visibility/focus recovery must not invalidate an in-progress live scan");
+  assert.match(startBody, /if \(scannerMode === "live" && \(running \|\| timer\)\) \{\s*startBrowserScanHeartbeat\(\);\s*return;\s*\}/,
+    "visibility/focus recovery must renew the browser lease without invalidating an in-progress live scan");
   assert.match(scannerSource, /persistLastCompleteLiveSnapshot\(results, lastScanAt\)/);
   assert.match(scannerSource, /restoreLastCompleteLiveSnapshot\(\)/);
   assert.match(scannerSource, /restoredSnapshotPending \|\| String\(stage\)\.includes\("LAST COMPLETE SNAPSHOT"\)/);
