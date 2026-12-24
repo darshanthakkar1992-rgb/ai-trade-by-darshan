@@ -416,7 +416,7 @@
         : null;
       const fifteenBars=aggregateCompleted15mBars(historyThroughCandle,now);
       const last15=fifteenBars[fifteenBars.length-1];
-      const completed15=last15?._lastFiveMinuteStamp===candle._stamp;
+      const completed15=last15?._lastFiveMinuteStamp===candle._stamp && Date.parse(last15.timestamp)>=enteredAt;
       const closes15=fifteenBars.map(x=>x.close);
       const divergence=completed15?detectConfirmedRsiDivergence(fifteenBars):null;
       const ema9_15=math?.ema?.(closes15,9);
