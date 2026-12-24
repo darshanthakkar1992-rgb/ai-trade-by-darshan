@@ -260,17 +260,18 @@ test("paper exit evaluator prioritizes stop loss if both levels fall inside one 
   assert.equal(result.exitPrice, 90);
 });
 
-test("paper early exit requires two consecutive completed reversal candles", () => {
+test("paper early exit requires matching RSI divergence and a completed 15-minute reversal", () => {
   const { evaluatePaperExit } = require("../market-math.js");
-  const position = { side: "BULLISH", entry: 100, target: 115, stopLoss: 90, adverseBars: 0 };
-  const candle = { open: 102, high: 103, low: 99, close: 100 };
-  const indicators = { e9: 101, e20: 102, vwap: 101, rsi: 40, macd: { hist: -0.2 } };
-  const first = evaluatePaperExit(position, candle, indicators);
-  assert.equal(first.action, "HOLD");
-  assert.equal(first.adverseBars, 1);
-  const second = evaluatePaperExit({ ...position, adverseBars: first.adverseBars }, candle, indicators);
-  assert.equal(second.action, "EXIT");
-  assert.equal(second.reason, "EARLY_EXIT");
+  const position={side:"BULLISH",entry:100,target:115,stopLoss:90,adverseBars:0};
+  const candle={open:102,high:103,low:99,close:100};
+  const divergence={type:"BEARISH"};
+  assert.equal(evaluatePaperExit(position,candle,{rsiDivergence:divergence,
+    fifteenMinuteConfirmation:{side:"BEARISH",confirmed:false}}).action,"HOLD");
+  const confirmed=evaluatePaperExit(position,candle,{rsiDivergence:divergence,
+    fifteenMinuteConfirmation:{side:"BEARISH",confirmed:true}});
+  assert.equal(confirmed.action,"EXIT");assert.equal(confirmed.reason,"EARLY_EXIT");
+  assert.equal(evaluatePaperExit({...position,side:"BEARISH"},candle,{rsiDivergence:divergence,
+    fifteenMinuteConfirmation:{side:"BEARISH",confirmed:true}}).action,"HOLD");
 });
 
 test("paper target exit closes at the fixed target", () => {
