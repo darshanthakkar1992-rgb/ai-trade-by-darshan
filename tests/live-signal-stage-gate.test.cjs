@@ -16,6 +16,7 @@ const worker = fs.readFileSync("cloudflare/worker.js", "utf8");
 const layout = fs.readFileSync("dashboard-layout.js", "utf8");
 const publicLayout = fs.readFileSync("cloudflare/public/dashboard-layout.js", "utf8");
 const vm = require("node:vm");
+const pagesWorkflow = fs.readFileSync(".github/workflows/deploy-github-pages.yml", "utf8");
 
 test("legacy NIFTY paper entry creation is explicitly disabled", () => {
   assert.match(script, /const LEGACY_NIFTY_PAPER_ENTRIES_ENABLED = false;/);
@@ -135,4 +136,11 @@ test("raw multi-index scanner is kept inside advanced diagnostics, not Dashboard
   assert.ok(layout.includes('window.MultiIndexScanner?.renderLatest?.()'),
     "moving the scanner must not disable its diagnostic refresh");
   assert.equal(layout, publicLayout, "root and Worker scanner layout must remain synchronized");
+});
+
+
+test("GitHub Pages upload and deploy use the same unique per-attempt artifact name", () => {
+  const uniqueName = "github-pages-${{ github.run_id }}-${{ github.run_attempt }}";
+  assert.ok(pagesWorkflow.includes("name: " + uniqueName));
+  assert.ok(pagesWorkflow.includes("artifact_name: " + uniqueName));
 });
