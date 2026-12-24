@@ -72,8 +72,8 @@ test("HTML, service worker and versioned signal assets stay synchronized", () =>
   assert.match(html, /multi-index-paper-trading\.js\?v=20261224-01/);
   assert.match(html, /script\.js\?v=20261223-09/);
   assert.match(html, /styles\.css\?v=20261224-01/);
-  assert.match(html, /dashboard-layout\.js\?v=20261224-06/);
-  assert.match(sw, /ai-trade-darshan-v215/);
+  assert.match(html, /dashboard-layout\.js\?v=20261224-07/);
+  assert.match(sw, /ai-trade-darshan-v216/);
   for (const asset of [
     "./multi-index-option-engine.js?v=20261222-13",
     "./market-math.js?v=20261223-01",
@@ -81,7 +81,7 @@ test("HTML, service worker and versioned signal assets stay synchronized", () =>
     "./multi-index-paper-trading.js?v=20261224-01",
     "./script.js?v=20261223-09",
     "./styles.css?v=20261224-01",
-    "./dashboard-layout.js?v=20261224-06"
+    "./dashboard-layout.js?v=20261224-07"
   ]) assert.ok(sw.includes(asset), "service worker is missing " + asset);
 });
 
@@ -115,4 +115,15 @@ test("Live Signals labels early exits by realized profit, loss or breakeven", ()
   assert.match(layout, /pnl: event\.pnl/);
   assert.match(layout, /exitReason: event\.exitReason/);
   assert.match(layout, /\["EXIT TRIGGER", data\.exitReason\]/);
+});
+
+
+test("raw multi-index scanner is kept inside advanced diagnostics, not Dashboard or Chart", () => {
+  assert.ok(layout.includes('move("#multiIndexScannerPanel", "dashboardDiagnosticsMount")'));
+  assert.ok(!layout.includes("dashboardScannerMount"), "normal Dashboard must not mount the raw scanner");
+  assert.ok(layout.includes('<div id="dashboardDiagnosticsMount"></div>'));
+  assert.ok(layout.includes('<details class="dashboard-advanced"><summary>Advanced feed and scanner diagnostics</summary>'));
+  assert.ok(layout.includes('window.MultiIndexScanner?.renderLatest?.()'),
+    "moving the scanner must not disable its diagnostic refresh");
+  assert.equal(layout, publicLayout, "root and Worker scanner layout must remain synchronized");
 });
