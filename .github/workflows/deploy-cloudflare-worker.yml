@@ -11,6 +11,7 @@ on:
       - "scripts/audit-private-assets.mjs"
       - "scripts/prepare-nse-weights.mjs"
       - "scripts/audit-cloudflare-access.mjs"
+      - "scripts/verify-assistant-readiness.mjs"
       - ".github/workflows/deploy-cloudflare-worker.yml"
   schedule:
     - cron: "17 2 7 * *"
@@ -47,6 +48,11 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Verify public assistant six-index feed readiness
+        if: steps.deploy_worker.outcome == 'success'
+        run: node scripts/verify-assistant-readiness.mjs
+        env:
+          ASSISTANT_HEALTH_URL: https://ai-trade-by-darshan-server.darshanthakkar1992.workers.dev/api/assistant/health
       - name: Audit private Worker login and rate limiter
         if: always()
         run: node scripts/audit-cloudflare-access.mjs
