@@ -311,6 +311,13 @@
       return { action: "EXIT", reason: "MARKET_CLOSE", exitPrice: close, adverseBars: 0,
         detail: "Market session ended; position closed at the last completed candle close." };
     }
+    if (options.requireFreshVwap === true &&
+        (!Number.isFinite(indicators.vwap) || Number(indicators.vwap) <= 0)) {
+      return {
+        action: "HOLD", reason: null, adverseBars: priorAdverse,
+        detail: "Fresh matching futures VWAP unavailable; reversal confirmation deferred."
+      };
+    }
 
     const macdHist = Number(indicators.macd?.hist);
     const adverseChecks = position.side === "BULLISH"
