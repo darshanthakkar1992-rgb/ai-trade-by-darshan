@@ -1207,9 +1207,13 @@
       ? (window.MultiIndexPaperTrading?.getHistory?.() || []) : [])
       .map(item => {
         const reason = String(item?.reason || "").toUpperCase();
-        const title = reason.includes("EARLY_EXIT") ? "EARLY EXIT" :
-          reason.includes("TARGET") ? "TARGET" :
-          reason.includes("STOP_LOSS") ? "SL HIT" : null;
+        // Underlying index stop/target exits close the option before its own
+        // premium target/stop. Label those as EARLY EXIT; only exact option
+        // premium reasons may be shown as TARGET or SL HIT.
+        const title = reason.includes("EARLY_EXIT") || reason.startsWith("UNDERLYING_")
+          ? "EARLY EXIT" :
+          reason === "TARGET" ? "TARGET" :
+          reason === "STOP_LOSS" ? "SL HIT" : null;
         const exitedAt = Date.parse(String(item?.exitTime || ""));
         return title && Number.isFinite(exitedAt) && now - exitedAt >= 0 && now - exitedAt <= 5 * 60 * 1000
           ? { item, title, exitedAt } : null;
