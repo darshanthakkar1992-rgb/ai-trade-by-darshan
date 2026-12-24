@@ -1037,6 +1037,17 @@
       : "--";
   }
 
+  function earlyExitTitle(item) {
+    const grossPnl = item?.grossPnl == null ? NaN : Number(item.grossPnl);
+    const premiumPoints = item?.points == null ? NaN : Number(item.points);
+    const outcome = Number.isFinite(grossPnl) ? grossPnl :
+      Number.isFinite(premiumPoints) ? premiumPoints : null;
+    if (outcome == null) return "EARLY EXIT";
+    if (outcome > 0) return "EARLY EXIT • PROFIT";
+    if (outcome < 0) return "EARLY EXIT • LOSS";
+    return "EARLY EXIT • BREAKEVEN";
+  }
+
   function makeLiveSignalCard(data) {
     const card = document.createElement("article");
     card.className = "dashboard-live-signal-card " +
@@ -1061,7 +1072,7 @@
     const entries = Array.isArray(data.fields) ? data.fields : data.kind === "exit"
       ? [["EXPIRY", data.expiry], ["ENTRY", formatPremium(data.entry)],
          ["EXIT", formatPremium(data.exit)], ["TARGET", formatPremium(data.target)],
-         ["STOP LOSS", formatPremium(data.stopLoss)]]
+         ["STOP LOSS", formatPremium(data.stopLoss)], ...(data.pnl != null ? [["P&L", data.pnl]] : [])]
       : [["EXPIRY", data.expiry], ["ENTRY", formatPremium(data.entry)],
          ["TARGET", formatPremium(data.target)], ["STOP LOSS", formatPremium(data.stopLoss)]];
     for (const [label, value] of entries) {
@@ -1210,13 +1221,15 @@
         // Underlying index stop/target exits close the option before its own
         // premium target/stop. Label those as EARLY EXIT; only exact option
         // premium reasons may be shown as TARGET or SL HIT.
-        const title = reason.includes("EARLY_EXIT") || reason.startsWith("UNDERLYING_")
-          ? "EARLY EXIT" :
+        const isEarlyExit = reason.includes("EARLY_EXIT") || reason.startsWith("UNDERLYING_");
+        const title = isEarlyExit ? earlyExitTitle(item) :
           reason === "TARGET" ? "TARGET" :
           reason === "STOP_LOSS" ? "SL HIT" : null;
+        const grossPnl = item?.grossPnl == null ? NaN : Number(item.grossPnl);
+        const pnl = Number.isFinite(grossPnl) ? formatSignedRupees(grossPnl) : null;
         const exitedAt = Date.parse(String(item?.exitTime || ""));
         return title && Number.isFinite(exitedAt) && now - exitedAt >= 0 && now - exitedAt <= 5 * 60 * 1000
-          ? { item, title, exitedAt } : null;
+          ? { item, title, exitedAt, pnl } : null;
       })
       .filter(Boolean)
       .sort((a, b) => b.exitedAt - a.exitedAt)
@@ -1238,7 +1251,8 @@
         exit: item.exitPremium,
         target: item.targetPremium,
         stopLoss: item.stopLossPremium,
-        tradeType: tradeTypeForInterval(item.interval)
+        tradeType: tradeTypeForInterval(item.interval),
+        pnl: event.pnl
       }));
     }
 
