@@ -897,20 +897,9 @@ export class MarketFeedRelay {
     }
     if (request.method === "POST" && internalUrl.pathname === "/internal/scanner/claim") {
       const now = Date.now();
-      const browserClients = this.state.getWebSockets().filter(socket => socket.readyState === WebSocket.OPEN).length;
-      const lastDashboardHeartbeat = Number(await this.state.storage.get("dashboardHeartbeatAt")) || 0;
-      const dashboardIsActive = lastDashboardHeartbeat > 0 &&
-        lastDashboardHeartbeat <= now + 30000 &&
-        now - lastDashboardHeartbeat <= BACKGROUND_BROWSER_HEARTBEAT_TTL_MS;
-      const legacyOpenDashboard = browserClients > 0 && lastDashboardHeartbeat === 0;
-      if (dashboardIsActive || legacyOpenDashboard) {
-        return json({
-          ok: false,
-          reason: dashboardIsActive ? "BROWSER_ACTIVE" : "LEGACY_BROWSER_SESSION",
-          browserClients,
-          heartbeatAgeMs: lastDashboardHeartbeat > 0 ? Math.max(0, now - lastDashboardHeartbeat) : null
-        }, 409);
-      }
+      // Scheduled read-only scans are allowed while the owner dashboard is open.
+      // This keeps the validation status visible instead of pausing every scan
+      // whenever the user checks the app.
       const lockUntil = Number(await this.state.storage.get("backgroundSignalScanLockUntil")) || 0;
       if (lockUntil > Date.now()) {
         return json({ ok: false, reason: "SCAN_ALREADY_RUNNING" }, 409);
@@ -924,15 +913,9 @@ export class MarketFeedRelay {
     }
     if (request.method === "POST" && internalUrl.pathname === "/internal/scanner/save") {
       const now = Date.now();
-      const lastDashboardHeartbeat = Number(await this.state.storage.get("dashboardHeartbeatAt")) || 0;
-      const dashboardIsActive = lastDashboardHeartbeat > 0 &&
-        lastDashboardHeartbeat <= now + 30000 &&
-        now - lastDashboardHeartbeat <= BACKGROUND_BROWSER_HEARTBEAT_TTL_MS;
-      const browserClients = this.state.getWebSockets().filter(socket => socket.readyState === WebSocket.OPEN).length;
-      const legacyOpenDashboard = browserClients > 0 && lastDashboardHeartbeat === 0;
-      if (dashboardIsActive || legacyOpenDashboard) {
-        return json({ ok: false, reason: "BROWSER_CONNECTED_DURING_SCAN" }, 409);
-      }
+      // Do not discard a completed read-only scan just because the dashboard
+      // became active while it was running. The UI hides snapshots while RUNNING
+      // and displays this new snapshot only after completion.
       let payload;
       try {
         const raw = await request.text();
