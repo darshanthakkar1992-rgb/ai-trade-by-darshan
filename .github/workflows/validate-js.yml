@@ -52,6 +52,7 @@ on:
       - "scripts/prepare-nse-weights.mjs"
       - "scripts/audit-cloudflare-access.mjs"
       - ".github/workflows/validate-js.yml"
+      - ".github/workflows/deploy-cloudflare-worker.yml"
   pull_request:
     branches: [main]
     paths:
@@ -99,6 +100,7 @@ on:
       - "scripts/prepare-nse-weights.mjs"
       - "scripts/audit-cloudflare-access.mjs"
       - ".github/workflows/validate-js.yml"
+      - ".github/workflows/deploy-cloudflare-worker.yml"
 
 jobs:
   syntax:
