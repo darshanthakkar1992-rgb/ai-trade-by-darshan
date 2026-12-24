@@ -314,8 +314,11 @@
     const entryStamp = Date.parse(position.entryTime || "");
     const lastSeen = Number.isFinite(priorStamp) ? priorStamp : -Infinity;
     const enteredAt = Number.isFinite(entryStamp) ? entryStamp : 0;
+    // Evaluate only candles that started at or after entry. A five-minute
+    // candle already in progress when the position opened contains pre-entry
+    // highs/lows and must not trigger this position's underlying exit.
     const nextBars = completed.filter(bar =>
-      bar._stamp > lastSeen && bar._stamp + 5 * 60000 > enteredAt
+      bar._stamp > lastSeen && bar._stamp >= enteredAt
     );
 
     // Replay every newly completed five-minute bar in order. A delayed scanner
@@ -348,6 +351,20 @@
       }
     }
     return false;
+  }
+
+  function completedStatus(item) {
+    const reason = String(item?.reason || "");
+    if (reason === "TARGET") return "TARGET HIT";
+    if (reason === "STOP_LOSS") return "SL HIT";
+    if (reason === "MARKET_CLOSE" || reason === "UNDERLYING_MARKET_CLOSE") return "MARKET CLOSE";
+    if (reason === "SESSION_RECOVERY_EXIT") return "SESSION EXIT";
+    if (reason === "EARLY_EXIT" || reason.startsWith("UNDERLYING_")) {
+      const points = finite(item?.points);
+      if (points == null || points === 0) return "EARLY EXIT";
+      return points > 0 ? "EARLY EXIT • PROFIT" : "EARLY EXIT • LOSS";
+    }
+    return reason || "PAPER EXIT";
   }
 
   function closePosition(position, quote, reason, now = Date.now()) {
@@ -516,7 +533,7 @@
         addCell(row, item.index + " • " + item.optionType);
         addCell(row, item.symbol || item.strikePrice);
         addCell(row, money(item.entryPremium) + " → " + money(item.exitPremium));
-        addCell(row, item.reason);
+        addCell(row, completedStatus(item));
         addCell(row, (Number(item.points) > 0 ? "+" : "") + Number(item.points).toFixed(2));
         addCell(row, item.grossPnl == null ? "--" :
           (Number(item.grossPnl) > 0 ? "+" : "") + money(item.grossPnl));
@@ -877,7 +894,7 @@
       interval: Number(item.candidate.interval), queuedAt: item.queuedAt, status: item.status
     })),
     expirePendingCandidates,
-    buildPosition, isFreshQuote, updateUnderlyingState,
+    buildPosition, isFreshQuote, updateUnderlyingState, completedStatus,
     getWalletSnapshot, initialWalletBalance: INITIAL_WALLET_BALANCE
   });
   root.MultiIndexPaperTrading = api;
