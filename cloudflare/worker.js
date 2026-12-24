@@ -1217,18 +1217,78 @@ async function getAssistantServiceHealth(env) {
   let collectorEnabled = false;
   let connected = false;
   let recentActivity = false;
+  let backgroundScan = null;
   try {
     if (env.MARKET_FEED_RELAY) {
       const relay = env.MARKET_FEED_RELAY.get(
         env.MARKET_FEED_RELAY.idFromName("upstox-six-index-feed-v1")
       );
-      const response = await relay.fetch("https://market-feed-relay.internal/internal/collector/status");
-      if (response.ok) {
-        const status = await response.json();
+      const [collectorResponse, scanResponse] = await Promise.all([
+        relay.fetch("https://market-feed-relay.internal/internal/collector/status"),
+        relay.fetch("https://market-feed-relay.internal/internal/scanner/latest")
+      ]);
+      if (collectorResponse.ok) {
+        const status = await collectorResponse.json();
         collectorEnabled = status?.enabled === true;
         connected = status?.connected === true;
         recentActivity = Number.isFinite(Number(status?.lastMessageAgeMs)) &&
           Number(status.lastMessageAgeMs) >= 0 && Number(status.lastMessageAgeMs) <= 120000;
+      }
+      if (scanResponse.ok) {
+        const latest = await scanResponse.json();
+        const snapshot = latest?.snapshot && typeof latest.snapshot === "object"
+          ? latest.snapshot : null;
+        const scanStatus = latest?.scanStatus && typeof latest.scanStatus === "object"
+          ? latest.scanStatus : null;
+        const indexNames = ["NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "SENSEX", "BANKEX"];
+        const rows = Array.isArray(snapshot?.rows) ? snapshot.rows : [];
+        const readinessRows = indexNames.map(index => {
+          const row = rows.find(item => item?.index === index && Number(item.interval) === 5) || null;
+          const technicalStatus = String(row?.status || "NOT_AVAILABLE");
+          const reason = typeof row?.reason === "string" ? row.reason : null;
+          const fiveMinuteStatus = ["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"].includes(technicalStatus)
+            ? "READY"
+            : /RATE LIMIT/i.test(technicalStatus + " " + (reason || "")) ? "RATE_LIMITED"
+            : /STALE/i.test(technicalStatus + " " + (reason || "")) ? "STALE"
+            : row ? "NOT_READY" : "NOT_AVAILABLE";
+          const optionsStatusRaw = String(row?.optionStatus || "NOT_AVAILABLE");
+          const futuresStatusRaw = String(row?.futuresStatus || "NOT_AVAILABLE");
+          const breadthStatusRaw = String(row?.breadthStatus || "NOT_AVAILABLE");
+          const futuresVwapReady =
+            futuresStatusRaw === "FUTURES VWAP READY" ||
+            /^(BULLISH|BEARISH) VWAP CONFIRM(?: • VOLUME BELOW AVERAGE)?$/i.test(futuresStatusRaw);
+          const breadthStatus = row?.breadthSignalGrade === true
+            ? "WEIGHTED_READY"
+            : /UNWEIGHTED/i.test(breadthStatusRaw) ? "UNWEIGHTED_ONLY"
+            : /RATE LIMIT/i.test(breadthStatusRaw) ? "RATE_LIMITED" : "NOT_READY";
+          const optionsStatus = /TWO EXPIRY RESPONSES RECEIVED/i.test(optionsStatusRaw) ? "TWO_EXPIRIES_READY"
+            : /RATE LIMIT/i.test(optionsStatusRaw) ? "RATE_LIMITED"
+            : /SINGLE EXPIRY/i.test(optionsStatusRaw) ? "SINGLE_EXPIRY"
+            : /NOT AVAILABLE/i.test(optionsStatusRaw) ? "NOT_AVAILABLE" : "NOT_READY";
+          return {
+            index,
+            fiveMinuteStatus,
+            fiveMinuteReason: reason,
+            optionsStatus,
+            futuresStatus: futuresVwapReady ? "READY"
+              : /RATE LIMIT/i.test(futuresStatusRaw) ? "RATE_LIMITED"
+              : /STALE/i.test(futuresStatusRaw) ? "STALE" : "NOT_READY",
+            breadthStatus,
+            weightedBreadthReady: row?.breadthSignalGrade === true,
+            optionsReady: optionsStatus === "TWO_EXPIRIES_READY",
+            futuresVwapReady
+          };
+        });
+        const generatedAt = snapshot?.generatedAt || null;
+        const generatedTime = Date.parse(generatedAt || "");
+        backgroundScan = {
+          status: scanStatus?.status || "UNKNOWN",
+          generatedAt,
+          attemptedAt: scanStatus?.attemptedAt || snapshot?.startedAt || null,
+          ageSeconds: Number.isFinite(generatedTime)
+            ? Math.max(0, Math.floor((Date.now() - generatedTime) / 1000)) : null,
+          indexes: readinessRows
+        };
       }
     }
   } catch {
@@ -1239,6 +1299,7 @@ async function getAssistantServiceHealth(env) {
     backgroundCollector: collectorEnabled ? "RUNNING" : "WAITING",
     upstreamConnection: connected ? "CONNECTED" : "DISCONNECTED",
     feedActivity: recentActivity ? "RECENT" : "STALE_OR_NOT_RECEIVED",
+    backgroundScan,
     signalEngine: "BROWSER_AND_BACKGROUND"
   });
 }

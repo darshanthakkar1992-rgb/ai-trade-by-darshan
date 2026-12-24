@@ -4,16 +4,74 @@ const SUPPORTED_PROTOCOL_VERSIONS = Object.freeze([
   "2024-11-05"
 ]);
 
+const BACKGROUND_INDEXES = Object.freeze([
+  "NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "SENSEX", "BANKEX"
+]);
+
 const TOOL = Object.freeze({
   name: "get_app_operational_status",
   title: "Get AI TRADE BY DARSHAN operational status",
-  description: "Returns only service and background-feed connection health. It does not return market prices, candles, option-chain data, BUY CE/BUY PE signals, paper positions, credentials, or account information.",
+  description: "Returns only operational health and six-index feed-readiness states with concise upstream failure reasons. It does not return market prices, candles, option-chain rows, directional bias, BUY CE/BUY PE signals, paper positions, credentials, or account information.",
   inputSchema: {
     type: "object",
     properties: {},
     additionalProperties: false
   }
 });
+
+function safeDiagnosticText(value, fallback = null) {
+  if (typeof value !== "string" || !value.trim()) return fallback;
+  return value.replace(/\s+/g, " ")
+    .replace(/(?:NSE|BSE)_(?:INDEX|EQ|FO)\|[^\s,;]+/gi, "[instrument]")
+    .replace(/\bBearer\s+[A-Za-z0-9._-]+/gi, "Bearer [redacted]")
+    .replace(/\b(access[_ -]?token|authorization|password)\s*[:=]\s*[^,\s;]+/gi, "$1=[redacted]")
+    .replace(/[<>]/g, "")
+    .slice(0, 180);
+}
+
+function safeIsoTimestamp(value) {
+  const time = Date.parse(value || "");
+  return Number.isFinite(time) ? new Date(time).toISOString() : null;
+}
+
+function sanitizeBackgroundScan(value) {
+  const sourceRows = Array.isArray(value?.indexes) ? value.indexes : [];
+  const byIndex = new Map(sourceRows
+    .filter(row => BACKGROUND_INDEXES.includes(row?.index))
+    .map(row => [row.index, row]));
+  const indexes = BACKGROUND_INDEXES.map(index => {
+    const row = byIndex.get(index) || {};
+    return {
+      index,
+      fiveMinuteStatus: safeDiagnosticText(row.fiveMinuteStatus, "NOT_AVAILABLE"),
+      fiveMinuteReason: safeDiagnosticText(row.fiveMinuteReason),
+      optionsStatus: safeDiagnosticText(row.optionsStatus, "NOT_AVAILABLE"),
+      futuresStatus: safeDiagnosticText(row.futuresStatus, "NOT_AVAILABLE"),
+      breadthStatus: safeDiagnosticText(row.breadthStatus, "NOT_AVAILABLE"),
+      weightedBreadthReady: row.weightedBreadthReady === true,
+      optionsReady: row.optionsReady === true,
+      futuresVwapReady: row.futuresVwapReady === true
+    };
+  });
+  const statuses = ["RUNNING", "COMPLETED", "FAILED", "SKIPPED"];
+  const generatedAt = safeIsoTimestamp(value?.generatedAt);
+  const attemptedAt = safeIsoTimestamp(value?.attemptedAt);
+  const suppliedAge = Number(value?.ageSeconds);
+  const ageSeconds = generatedAt
+    ? Math.max(0, Math.min(86400, Math.floor(Number.isFinite(suppliedAge) ? suppliedAge : 0)))
+    : null;
+  return Object.freeze({
+    status: statuses.includes(value?.status) ? value.status : "UNKNOWN",
+    generatedAt,
+    attemptedAt,
+    ageSeconds,
+    fiveMinuteReady: indexes.filter(row => row.fiveMinuteStatus === "READY").length,
+    optionsReady: indexes.filter(row => row.optionsReady).length,
+    futuresVwapReady: indexes.filter(row => row.futuresVwapReady).length,
+    weightedBreadthReady: indexes.filter(row => row.weightedBreadthReady).length,
+    indexes
+  });
+}
 
 export function sanitizeAssistantHealth(value = {}) {
   const allowed = (candidate, choices, fallback) =>
@@ -24,12 +82,12 @@ export function sanitizeAssistantHealth(value = {}) {
     backgroundCollector: allowed(value.backgroundCollector, ["RUNNING", "WAITING"], "UNKNOWN"),
     upstreamConnection: allowed(value.upstreamConnection, ["CONNECTED", "DISCONNECTED"], "UNKNOWN"),
     feedActivity: allowed(value.feedActivity, ["RECENT", "STALE_OR_NOT_RECEIVED"], "UNKNOWN"),
+    backgroundScan: sanitizeBackgroundScan(value.backgroundScan),
     signalEngine: "BROWSER_AND_BACKGROUND",
     assistantMarketDataAccess: "DISABLED",
     brokerOrders: "DISABLED"
   });
 }
-
 function jsonResponse(body, status = 200, protocolVersion = "2025-06-18") {
   return new Response(JSON.stringify(body), {
     status,
