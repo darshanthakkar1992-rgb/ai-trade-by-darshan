@@ -124,3 +124,72 @@ test("Overview displays the official close consistently when the exchange is clo
   assert.equal(context.sparklineArgs[4], false,
     "an official close is not misrepresented as a live tick");
 });
+
+
+function loadDashboardMarketTrend() {
+  const start = source.indexOf("function getDashboardMarketTrend(");
+  const end = source.indexOf("function updateDashboardMarketLogo(", start);
+  assert.ok(start >= 0 && end > start, "market trend classifier must exist");
+  const context = {};
+  vm.runInNewContext(source.slice(start, end), context);
+  return context.getDashboardMarketTrend;
+}
+
+test("market icon remains neutral until four fresh live index trends are ready", () => {
+  const classify = loadDashboardMarketTrend();
+  const insufficient = classify([
+    {state:"LIVE SCAN",trend:"BULLISH"},
+    {state:"LIVE SCAN",trend:"BULLISH"},
+    {state:"WAITING",trend:"BEARISH"},
+    {state:"HISTORICAL",trend:"BEARISH"}
+  ]);
+  assert.equal(insufficient.tone, "waiting");
+  assert.equal(insufficient.ready, 2);
+  assert.equal(insufficient.label, "WAIT");
+});
+
+test("market icon turns green or red only on decisive fresh index alignment", () => {
+  const classify = loadDashboardMarketTrend();
+  const bullish = classify([
+    {state:"LIVE SCAN",trend:"BULLISH"},
+    {state:"LIVE SCAN",trend:"BULLISH"},
+    {state:"LIVE SCAN",trend:"BULLISH"},
+    {state:"LIVE SCAN",trend:"BEARISH"},
+    {state:"WAITING",trend:"BULLISH"},
+    {state:"HISTORICAL",trend:"BULLISH"}
+  ]);
+  const bearish = classify([
+    {state:"LIVE SCAN",trend:"BEARISH"},
+    {state:"LIVE SCAN",trend:"BEARISH"},
+    {state:"LIVE SCAN",trend:"BEARISH"},
+    {state:"LIVE SCAN",trend:"BULLISH"}
+  ]);
+  assert.equal(bullish.tone, "bullish");
+  assert.equal(bullish.label, "BULLISH");
+  assert.equal(bearish.tone, "bearish");
+  assert.equal(bearish.label, "BEARISH");
+});
+
+test("market icon is yellow for sideways or mixed live index trends", () => {
+  const classify = loadDashboardMarketTrend();
+  const mixed = classify([
+    {state:"LIVE SCAN",trend:"BULLISH"},
+    {state:"LIVE SCAN",trend:"BULLISH"},
+    {state:"LIVE SCAN",trend:"BEARISH"},
+    {state:"LIVE SCAN",trend:"BEARISH"}
+  ]);
+  const sideways = classify([
+    {state:"LIVE SCAN",trend:"SIDEWAYS"},
+    {state:"LIVE SCAN",trend:"SIDEWAYS"},
+    {state:"LIVE SCAN",trend:"SIDEWAYS"},
+    {state:"LIVE SCAN",trend:"SIDEWAYS"}
+  ]);
+  assert.equal(mixed.tone, "mixed");
+  assert.equal(sideways.tone, "mixed");
+});
+
+test("header chart icon uses one market colour and refreshes with the six-index overview", () => {
+  assert.ok(source.includes('fill="currentColor"'));
+  assert.ok(source.includes('stroke="currentColor"'));
+  assert.ok(source.includes("updateDashboardMarketLogo(cards);"));
+});

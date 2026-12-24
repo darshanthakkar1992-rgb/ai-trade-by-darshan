@@ -69,8 +69,8 @@ test("HTML, service worker and versioned signal assets stay synchronized", () =>
   assert.match(html, /multi-index-paper-trading\.js\?v=20261223-02/);
   assert.match(html, /script\.js\?v=20261223-09/);
   assert.match(html, /styles\.css\?v=20261223-04/);
-  assert.match(html, /dashboard-layout\.js\?v=20261223-14/);
-  assert.match(sw, /ai-trade-darshan-v205/);
+  assert.match(html, /dashboard-layout\.js\?v=20261224-01/);
+  assert.match(sw, /ai-trade-darshan-v206/);
   for (const asset of [
     "./multi-index-option-engine.js?v=20261222-13",
     "./market-math.js?v=20261223-01",
@@ -78,7 +78,7 @@ test("HTML, service worker and versioned signal assets stay synchronized", () =>
     "./multi-index-paper-trading.js?v=20261223-02",
     "./script.js?v=20261223-09",
     "./styles.css?v=20261223-04",
-    "./dashboard-layout.js?v=20261223-14"
+    "./dashboard-layout.js?v=20261224-01"
   ]) assert.ok(sw.includes(asset), "service worker is missing " + asset);
 });
 
