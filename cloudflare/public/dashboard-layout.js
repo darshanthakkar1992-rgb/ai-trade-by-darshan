@@ -803,10 +803,10 @@
     }
     const closeDiagnostics = window.AITradeGetOfficialIndexCloseDiagnostics?.() || null;
     if (!closeDiagnostics || (!closeDiagnostics.source && closeDiagnostics.loading)) {
-      closeStatus.textContent = "OFFICIAL CLOSE FEED • FETCHING";
+      closeStatus.textContent = "OFFICIAL DAILY CLOSE FEED • FETCHING";
       closeStatus.title = "Fetching official daily close data for all six indexes.";
     } else if (closeDiagnostics.error) {
-      closeStatus.textContent = "OFFICIAL CLOSE FEED • API ERROR • " + closeDiagnostics.error;
+      closeStatus.textContent = "OFFICIAL DAILY CLOSE FEED • API ERROR • " + closeDiagnostics.error;
       closeStatus.title = closeDiagnostics.error;
     } else {
       const nseStatus = closeDiagnostics.marketStatuses?.NSE?.status || "UNKNOWN";
@@ -814,7 +814,7 @@
       const missingText = closeDiagnostics.missing?.length
         ? " • MISSING: " + closeDiagnostics.missing.map(row => row.index + " (" + row.reason + ")").join("; ")
         : "";
-      closeStatus.textContent = "OFFICIAL CLOSE FEED • " +
+      closeStatus.textContent = "OFFICIAL DAILY CLOSE FEED • " +
         closeDiagnostics.matchedCloses + "/" + closeDiagnostics.expectedCloses +
         " • NSE " + nseStatus + " • BSE " + bseStatus + missingText;
       closeStatus.title = missingText || "All available official daily closes and exchange market statuses.";
