@@ -1226,9 +1226,9 @@ async function runScheduledBackgroundSignalScan(env, ctx) {
   });
   if (!claimResponse.ok) return;
   backgroundScanRunning = true;
-  const token = await createSessionToken(env.SESSION_SECRET);
   const previousFetch = globalThis.__AI_TRADE_SERVER_API_FETCH;
   try {
+    const token = await createSessionToken(env.SESSION_SECRET);
     globalThis.__AI_TRADE_SERVER_API_FETCH = async (input, init = {}) => {
       const target = input instanceof Request ? input.url : String(input);
       const targetUrl = new URL(target);
@@ -3341,7 +3341,11 @@ export default {
       } catch (error) {
         console.error("Background feed collector start failed:", String(error?.message || error).slice(0, 160));
       }
-      await runScheduledBackgroundSignalScan(env, ctx);
+      try {
+        await runScheduledBackgroundSignalScan(env, ctx);
+      } catch (error) {
+        console.error("Background signal scan dispatch failed:", String(error?.message || error).slice(0, 160));
+      }
     })());
   }
 };
