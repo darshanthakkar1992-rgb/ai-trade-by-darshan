@@ -101,7 +101,8 @@ test("Overview uses the same fresh live price as the chart even when scanner mod
   assert.equal(item.priceLabel, "LIVE PRICE");
   assert.equal(context.sessionChangeArgs[4], 23480,
     "daily change uses the exact previous close shared with the chart");
-  assert.equal(item.dailyChangeReady, true,\n    "a fresh verified price and previous close make this index ready for the market icon");\n  assert.equal(context.sessionChangeArgs[3], true,
+  assert.equal(item.dailyChangeReady, true,
+    "a fresh verified price and previous close make this index ready for the market icon");\n  assert.equal(context.sessionChangeArgs[3], true,
     "live price mode is retained for the shared live quote");
   assert.equal(context.sparklineArgs[4], true,
     "the Overview sparkline consumes each validated live quote tick");
@@ -119,7 +120,8 @@ test("Overview displays the official close consistently when the exchange is clo
   const { item, context } = loadOverviewIndexData(snapshot, "historical");
 
   assert.equal(item.price, 23495);
-  assert.equal(item.priceLabel, "OFFICIAL CLOSE");\n  assert.equal(item.dailyChangeReady, true,\n    "a verified official close also has a valid previous-close comparison");
+  assert.equal(item.priceLabel, "OFFICIAL CLOSE");\n  assert.equal(item.dailyChangeReady, true,
+    "a verified official close also has a valid previous-close comparison");
   assert.equal(context.sessionChangeArgs[4], 23420);
   assert.equal(context.sparklineArgs[4], false,
     "an official close is not misrepresented as a live tick");
