@@ -896,7 +896,6 @@ export class MarketFeedRelay {
       return json({ ok: true, receivedAt: new Date().toISOString() }, 200);
     }
     if (request.method === "POST" && internalUrl.pathname === "/internal/scanner/claim") {
-      await this.loadKeys();
       const now = Date.now();
       const browserClients = this.state.getWebSockets().filter(socket => socket.readyState === WebSocket.OPEN).length;
       const lastDashboardHeartbeat = Number(await this.state.storage.get("dashboardHeartbeatAt")) || 0;
@@ -915,7 +914,6 @@ export class MarketFeedRelay {
       return json({ ok: true, claimed: true, lockUntil: nextLockUntil }, 200);
     }
     if (request.method === "POST" && internalUrl.pathname === "/internal/scanner/save") {
-      await this.loadKeys();
       const now = Date.now();
       const lastDashboardHeartbeat = Number(await this.state.storage.get("dashboardHeartbeatAt")) || 0;
       const dashboardIsActive = lastDashboardHeartbeat > 0 &&
@@ -942,7 +940,6 @@ export class MarketFeedRelay {
       }, 200);
     }
     if (request.method === "GET" && internalUrl.pathname === "/internal/scanner/latest") {
-      await this.loadKeys();
       const snapshot = await this.state.storage.get("latestBackgroundSignalScan");
       return json({ ok: true, snapshot: snapshot || null }, 200);
     }
