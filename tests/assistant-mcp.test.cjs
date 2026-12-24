@@ -108,21 +108,22 @@ test("MCP notifications receive an empty accepted response", async () => {
 test("background collector is scheduled and remains active without browser clients", () => {
   const worker = fs.readFileSync("cloudflare/worker.js", "utf8");
   const wrangler = fs.readFileSync("cloudflare/wrangler.toml", "utf8");
-  assert.match(wrangler, /crons = \["\*\/5 \* \* \* \*"\]/);
-  assert.match(worker, /scheduled\(_controller, env, ctx\)/);
-  assert.match(worker, /this\.collectorEnabled/);
-  assert.match(worker, /this\.state\.storage\.put\("lastFeedMessageAt"/);
-  assert.match(worker, /this\.state\.getWebSockets\(\)\.length === 0 && this\.feedLeaseUntil <= Date\.now\(\) && !this\.collectorEnabled/);
+  assert.ok(wrangler.includes('crons = ["*/5 * * * *"]'));
+  assert.ok(worker.includes("scheduled(_controller, env, ctx)"));
+  assert.ok(worker.includes("this.collectorEnabled"));
+  assert.ok(worker.includes('this.state.storage.put("lastFeedMessageAt"'));
+  assert.ok(worker.includes("this.state.getWebSockets().length === 0 && this.feedLeaseUntil <= Date.now() && !this.collectorEnabled"));
 });
 
 test("public assistant health is before auth while market-data routes remain protected", () => {
   const worker = fs.readFileSync("cloudflare/worker.js", "utf8");
   const healthRoute = worker.indexOf('if (url.pathname === "/api/assistant/health")');
+  const mcpRoute = worker.indexOf('if (url.pathname === "/mcp")');
   const authGate = worker.indexOf("const authenticated = await hasValidSession");
   const marketDataRoute = worker.indexOf('if (url.pathname === "/api/index-candles")');
+  assert.ok(mcpRoute >= 0 && authGate > mcpRoute, "MCP must be before owner auth");
   assert.ok(healthRoute >= 0 && authGate > healthRoute, "assistant health must be before owner auth");
   assert.ok(marketDataRoute > authGate, "market-data routes must remain behind owner auth");
-  assert.match(worker, /url\\.pathname === "\\/mcp"/);
-  assert.match(worker, /if \\(!authenticated\\)/);
-  assert.match(worker, /Public assistant endpoint is deliberately limited to operational status/);
+  assert.ok(worker.includes("if (!authenticated)"));
+  assert.ok(worker.includes("Public assistant endpoint is deliberately limited to operational status"));
 });
