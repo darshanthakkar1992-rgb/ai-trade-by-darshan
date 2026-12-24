@@ -25,7 +25,7 @@ test("assistant health is strictly allow-listed and cannot leak market or accoun
     backgroundCollector: "RUNNING",
     upstreamConnection: "CONNECTED",
     feedActivity: "RECENT",
-    signalEngine: "BROWSER_ONLY",
+    signalEngine: "BROWSER_AND_BACKGROUND",
     assistantMarketDataAccess: "DISABLED",
     brokerOrders: "DISABLED"
   });
@@ -89,7 +89,7 @@ test("MCP tool call returns only sanitized operational health", async () => {
   const body = await response.json();
   assert.equal(body.id, "health-1");
   assert.equal(body.result.structuredContent.backgroundCollector, "RUNNING");
-  assert.equal(body.result.structuredContent.signalEngine, "BROWSER_ONLY");
+  assert.equal(body.result.structuredContent.signalEngine, "BROWSER_AND_BACKGROUND");
   assert.doesNotMatch(body.result.content[0].text, /BUY PE|prices|1,2,3/);
 });
 
@@ -108,7 +108,7 @@ test("MCP notifications receive an empty accepted response", async () => {
 test("background collector is scheduled and remains active without browser clients", () => {
   const worker = fs.readFileSync("cloudflare/worker.js", "utf8");
   const wrangler = fs.readFileSync("cloudflare/wrangler.toml", "utf8");
-  assert.ok(wrangler.includes('crons = ["*/5 * * * *"]'));
+  assert.ok(wrangler.includes('crons = ["*/2 * * * *"]'));
   assert.ok(worker.includes("scheduled(_controller, env, ctx)"));
   assert.ok(worker.includes("this.collectorEnabled"));
   assert.ok(worker.includes('this.state.storage.put("lastFeedMessageAt"'));
@@ -126,4 +126,18 @@ test("public assistant health is before auth while market-data routes remain pro
   assert.ok(marketDataRoute > authGate, "market-data routes must remain behind owner auth");
   assert.ok(worker.includes("if (!authenticated)"));
   assert.ok(worker.includes("Public assistant endpoint is deliberately limited to operational status"));
+});
+
+test("background signal snapshots stay behind owner auth and expire before being shown as actionable", () => {
+  const worker = fs.readFileSync("cloudflare/worker.js", "utf8");
+  const route = worker.indexOf('if (url.pathname === "/api/background-signals")');
+  const authGate = worker.indexOf("const authenticated = await hasValidSession");
+  const claim = worker.indexOf('internalUrl.pathname === "/internal/scanner/claim"');
+  const save = worker.indexOf('internalUrl.pathname === "/internal/scanner/save"');
+  assert.ok(route > authGate, "background signals must be behind owner authentication");
+  assert.ok(claim >= 0 && save > claim, "background scan lock and private snapshot storage must exist");
+  assert.ok(worker.includes("ageMs <= 120000"));
+  assert.ok(worker.includes("BACKGROUND_SIGNAL_VALIDATION_EXPIRED"));
+  assert.ok(worker.includes("BROWSER_CONNECTED_DURING_SCAN"));
+  assert.ok(worker.includes("this.state.getWebSockets().filter(socket => socket.readyState === WebSocket.OPEN).length"));
 });
