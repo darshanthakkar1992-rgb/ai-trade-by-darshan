@@ -917,6 +917,9 @@ export class MarketFeedRelay {
       }
       const nextLockUntil = Date.now() + BACKGROUND_SCAN_LOCK_MS;
       await this.state.storage.put("backgroundSignalScanLockUntil", nextLockUntil);
+      await this.state.storage.put("latestBackgroundScanStatus", {
+        status: "RUNNING", reason: null, attemptedAt: new Date(now).toISOString()
+      });
       return json({ ok: true, claimed: true, lockUntil: nextLockUntil }, 200);
     }
     if (request.method === "POST" && internalUrl.pathname === "/internal/scanner/save") {
@@ -941,15 +944,42 @@ export class MarketFeedRelay {
       const safeSnapshot = sanitizeStoredBackgroundScan(payload);
       if (!safeSnapshot) return json({ ok: false, error: "BACKGROUND_SCAN_SCHEMA_INVALID" }, 400);
       await this.state.storage.put("latestBackgroundSignalScan", safeSnapshot);
+      await this.state.storage.put("latestBackgroundScanStatus", {
+        status: "COMPLETED", reason: null,
+        attemptedAt: (await this.state.storage.get("latestBackgroundScanStatus"))?.attemptedAt || safeSnapshot.startedAt,
+        updatedAt: safeSnapshot.generatedAt
+      });
       return json({
         ok: true,
         generatedAt: safeSnapshot.generatedAt,
         signalCount: safeSnapshot.signalCount
       }, 200);
     }
+    if (request.method === "POST" && internalUrl.pathname === "/internal/scanner/status") {
+      let payload;
+      try { payload = await request.json(); } catch { return json({ ok: false, error: "INVALID_STATUS" }, 400); }
+      const allowed = new Set(["RUNNING", "COMPLETED", "FAILED", "SKIPPED"]);
+      const reasons = new Set(["BROWSER_ACTIVE", "LEGACY_BROWSER_SESSION", "SCAN_ALREADY_RUNNING", "SCAN_FAILED"]);
+      if (!allowed.has(payload?.status) ||
+          (payload.reason != null && !reasons.has(payload.reason))) {
+        return json({ ok: false, error: "INVALID_STATUS" }, 400);
+      }
+      const current = await this.state.storage.get("latestBackgroundScanStatus") || {};
+      const status = {
+        status: payload.status,
+        reason: payload.reason || null,
+        attemptedAt: current.attemptedAt || new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      };
+      await this.state.storage.put("latestBackgroundScanStatus", status);
+      return json({ ok: true, status }, 200);
+    }
     if (request.method === "GET" && internalUrl.pathname === "/internal/scanner/latest") {
-      const snapshot = await this.state.storage.get("latestBackgroundSignalScan");
-      return json({ ok: true, snapshot: snapshot || null }, 200);
+      const [snapshot, scanStatus] = await Promise.all([
+        this.state.storage.get("latestBackgroundSignalScan"),
+        this.state.storage.get("latestBackgroundScanStatus")
+      ]);
+      return json({ ok: true, snapshot: snapshot || null, scanStatus: scanStatus || null }, 200);
     }
     if (request.method === "POST" && internalUrl.pathname === "/internal/scanner/release") {
       await this.state.storage.delete("backgroundSignalScanLockUntil");
@@ -1243,7 +1273,16 @@ async function runScheduledBackgroundSignalScan(env, ctx) {
   const claimResponse = await relay.fetch("https://market-feed-relay.internal/internal/scanner/claim", {
     method: "POST"
   });
-  if (!claimResponse.ok) return;
+  if (!claimResponse.ok) {
+    const claim = await claimResponse.json().catch(() => ({}));
+    const reason = ["BROWSER_ACTIVE", "LEGACY_BROWSER_SESSION", "SCAN_ALREADY_RUNNING"].includes(claim.reason)
+      ? claim.reason : null;
+    await relay.fetch("https://market-feed-relay.internal/internal/scanner/status", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "SKIPPED", reason })
+    }).catch(() => {});
+    return;
+  }
   backgroundScanRunning = true;
   const previousFetch = globalThis.__AI_TRADE_SERVER_API_FETCH;
   try {
@@ -1272,6 +1311,12 @@ async function runScheduledBackgroundSignalScan(env, ctx) {
     }
   } catch (error) {
     console.error("Background signal scan failed:", String(error?.message || error).slice(0, 180));
+    try {
+      await relay.fetch("https://market-feed-relay.internal/internal/scanner/status", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "FAILED", reason: "SCAN_FAILED" })
+      });
+    } catch (_) {}
   } finally {
     if (previousFetch === undefined) delete globalThis.__AI_TRADE_SERVER_API_FETCH;
     else globalThis.__AI_TRADE_SERVER_API_FETCH = previousFetch;
@@ -1446,9 +1491,15 @@ async function handleWorkerRequest(request, env, ctx) {
       if (!response.ok) return json({ ok: false, error: "BACKGROUND_SCAN_STATUS_UNAVAILABLE" }, 503, headers);
       const stored = await response.json().catch(() => ({}));
       const snapshot = stored?.snapshot || null;
+      const scanStatus = stored?.scanStatus && typeof stored.scanStatus === "object" ? {
+        status: ["RUNNING", "COMPLETED", "FAILED", "SKIPPED"].includes(stored.scanStatus.status) ? stored.scanStatus.status : "UNKNOWN",
+        reason: ["BROWSER_ACTIVE", "LEGACY_BROWSER_SESSION", "SCAN_ALREADY_RUNNING", "SCAN_FAILED"].includes(stored.scanStatus.reason) ? stored.scanStatus.reason : null,
+        attemptedAt: typeof stored.scanStatus.attemptedAt === "string" ? stored.scanStatus.attemptedAt : null,
+        updatedAt: typeof stored.scanStatus.updatedAt === "string" ? stored.scanStatus.updatedAt : null
+      } : null;
       if (!snapshot) {
         return json({
-          ok: true, fresh: false, generatedAt: null,
+           ok: true, fresh: false, generatedAt: null, scanStatus,
           signalCount: 0, signals: [], rows: [],
           message: "BACKGROUND_SCAN_NOT_COMPLETED"
         }, 200, { ...headers, "Cache-Control": "no-store" });
@@ -1469,6 +1520,7 @@ async function handleWorkerRequest(request, env, ctx) {
         ok: true,
         fresh,
         generatedAt: snapshot.generatedAt,
+        scanStatus,
         ageMs: Number.isFinite(ageMs) ? Math.max(0, ageMs) : null,
         signalTtlMs: 120000,
         signalCount: fresh && Array.isArray(snapshot.signals) ? snapshot.signals.length : 0,
