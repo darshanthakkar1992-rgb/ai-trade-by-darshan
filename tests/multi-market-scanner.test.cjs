@@ -1195,7 +1195,7 @@ test("directional futures confirmation summary includes valid confirmations with
 
 
 test("ready futures volume diagnostics declare the latest candle timestamp only once", () => {
-  const start = scannerSource.indexOf('return {\n      status: "READY",\n      vwap: totalPriceVolume / totalVolume,');
+  const start = scannerSource.indexOf('return {\n      status: "READY",\n      vwapByCandle,\n      vwap: totalPriceVolume / totalVolume,');
   const end = scannerSource.indexOf("\n    };", start);
   assert.ok(start >= 0 && end > start, "ready futures diagnostics result must exist");
   const block = scannerSource.slice(start, end);
