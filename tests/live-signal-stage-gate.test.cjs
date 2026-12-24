@@ -74,7 +74,7 @@ test("HTML, service worker and versioned signal assets stay synchronized", () =>
   assert.match(html, /script\.js\?v=20261223-09/);
   assert.match(html, /styles\.css\?v=20261224-01/);
   assert.match(html, /dashboard-layout\.js\?v=20261224-07/);
-  assert.match(sw, /ai-trade-darshan-v217/);
+  assert.match(sw, /ai-trade-darshan-v218/);
   for (const asset of [
     "./multi-index-option-engine.js?v=20261222-13",
     "./market-math.js?v=20261223-01",
@@ -123,7 +123,7 @@ test("background validation heading stays neutral while dashboard-active skips a
   assert.match(html, /BACKGROUND SIGNAL VALIDATION/);
   assert.doesNotMatch(html, /BACKGROUND SIGNAL VALIDATION • APP CLOSED/);
   assert.match(html, /WAIT • DASHBOARD ACTIVE/);
-  assert.match(sw, /ai-trade-darshan-v217/);
+  assert.match(sw, /ai-trade-darshan-v218/);
   assert.equal(publicHtml, html, "root and Worker HTML must stay synchronized");
   assert.equal(publicSw, sw, "root and Worker service workers must stay synchronized");
 });
@@ -143,4 +143,20 @@ test("GitHub Pages upload and deploy use the same unique per-attempt artifact na
   const uniqueName = "github-pages-${{ github.run_id }}-${{ github.run_attempt }}";
   assert.ok(pagesWorkflow.includes("name: " + uniqueName));
   assert.ok(pagesWorkflow.includes("artifact_name: " + uniqueName));
+});
+
+
+test("background scan RUNNING state takes priority over the previous fresh snapshot", () => {
+  const statusStart = html.indexOf("const scanRunning = scanState === \"RUNNING\";");
+  const signalStart = html.indexOf("const signals = !scanRunning && fresh");
+  assert.ok(statusStart >= 0, "RUNNING must take priority in the status label");
+  assert.ok(signalStart > statusStart, "previous snapshot signals must be hidden while a new scan runs");
+  const block = html.slice(statusStart, html.indexOf("rowsNode.replaceChildren()", statusStart));
+  assert.match(block, /statusNode\.textContent = scanRunning \? waitingStatus/);
+  assert.match(html, /td\.textContent = scanRunning\s*\?/);
+  assert.match(html, /NEW BACKGROUND SCAN IN PROGRESS • WAIT FOR COMPLETION/);
+  assert.match(sw, /ai-trade-darshan-v218/);
+  assert.match(html, /sw\.js\?v=20261224-08/);
+  assert.equal(publicHtml, html, "root and Worker HTML must stay synchronized");
+  assert.equal(publicSw, sw, "root and Worker service workers must stay synchronized");
 });
