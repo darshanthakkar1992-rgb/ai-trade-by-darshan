@@ -779,16 +779,27 @@
       if (payload?.ok !== true) throw new Error(payload?.error || "BACKGROUND_SCAN_UNAVAILABLE");
 
       const fresh = payload.fresh === true;
+      const scanState = payload.scanStatus?.status || "UNKNOWN";
+      const scanReason = payload.scanStatus?.reason || "";
+      const waitingStatus = scanState === "FAILED" ? "WAIT • BACKGROUND SCAN FAILED" :
+        scanState === "RUNNING" ? "WAIT • BACKGROUND SCAN RUNNING" :
+        scanState === "SKIPPED" && scanReason === "BROWSER_ACTIVE" ? "WAIT • DASHBOARD ACTIVE" :
+        scanState === "SKIPPED" && scanReason === "LEGACY_BROWSER_SESSION" ? "WAIT • OLD DASHBOARD SESSION" :
+        scanState === "SKIPPED" && scanReason === "SCAN_ALREADY_RUNNING" ? "WAIT • SCAN ALREADY RUNNING" :
+        payload.message === "BACKGROUND_SCAN_NOT_COMPLETED" ? "WAIT • FIRST BACKGROUND SCAN PENDING" :
+        "WAIT • VALIDATION EXPIRED";
       statusNode.textContent = fresh
         ? (Number(payload.signalCount) || 0) + " FRESH SIGNAL(S) • " +
           (Number(payload.summary?.buyCe) || 0) + " BUY CE • " +
           (Number(payload.summary?.buyPe) || 0) + " BUY PE"
-        : payload.message === "BACKGROUND_SCAN_NOT_COMPLETED"
-          ? "WAIT • BACKGROUND SCAN NOT COMPLETED"
-          : "WAIT • VALIDATION EXPIRED";
+        : waitingStatus;
       statusNode.style.color = fresh && Number(payload.signalCount) > 0 ? "#19e65c" : "#ffb52e";
-      updatedNode.textContent = "Last background scan: " +
-        (payload.generatedAt ? new Date(payload.generatedAt).toLocaleString("en-IN") : "--");
+      const completedAt = payload.generatedAt ? new Date(payload.generatedAt).toLocaleString("en-IN") : "--";
+      const attemptedAt = payload.scanStatus?.attemptedAt
+        ? new Date(payload.scanStatus.attemptedAt).toLocaleString("en-IN") : "--";
+      updatedNode.textContent = "Last completed scan: " + completedAt +
+        " • Last attempt: " + attemptedAt + " • " + scanState +
+        (scanReason ? " (" + scanReason + ")" : "");
 
       rowsNode.replaceChildren();
       const signals = fresh && Array.isArray(payload.signals) ? payload.signals : [];
