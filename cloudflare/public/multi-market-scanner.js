@@ -1470,9 +1470,19 @@
     // Display the candidate timeframe's own futures direction, not the
     // index-wide 5m technical bias used by the old implementation.
     item.futuresStatus = futuresStatus;
+    const expectedBreadth = side === "BULLISH"
+      ? "BULLISH BREADTH CONFIRM" : "BEARISH BREADTH CONFIRM";
+    const trendContext = {
+      rsi: item.rsi,
+      biasDiagnostics: item.biasDiagnostics,
+      futuresAligned: String(futuresStatus).startsWith(side + " VWAP CONFIRM"),
+      futuresVolumeOK: futuresData.volumeOK === true,
+      breadthAligned: breadthData?.valid === true && breadthData?.status === expectedBreadth
+    };
     const priceAction = root.MultiIndexPriceAction?.analyze(
       item.candles, side, {
         interval: item.interval, now, maxRiskPct: 1, rewardRisk: 1.5,
+        trendContext,
         previousSessionLevels
       }
     );
