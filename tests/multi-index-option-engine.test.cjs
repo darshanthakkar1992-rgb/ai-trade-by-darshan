@@ -65,6 +65,9 @@ const bullish = globalThis.MultiIndexOptionEngine.evaluate({
 assert.equal(bullish.action, "PRELIMINARY_CANDIDATE", JSON.stringify(bullish));
 assert.equal(bullish.optionType, "CE");
 assert.equal(bullish.contract.optionType, "CE");
+assert.equal(bullish.contract.greeksReceivedAt, bullishChain.receivedAt);
+assert.equal(bullish.contract.greeksSpot, 25400);
+assert.equal(bullish.contract.targetGreeksAvailable, true);
 assert.equal(bullish.underlyingPlan.rewardRisk, 1.5);
 assert.equal(bullish.underlyingPlan.stopLoss, 25350);
 
