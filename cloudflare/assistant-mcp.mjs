@@ -11,7 +11,7 @@ const BACKGROUND_INDEXES = Object.freeze([
 const TOOL = Object.freeze({
   name: "get_app_operational_status",
   title: "Get AI TRADE BY DARSHAN operational status",
-  description: "Returns service and background-feed health plus six-index feed-readiness states and concise upstream failure reasons. It never returns market prices, candles, option-chain rows, directional bias, BUY CE/BUY PE signals, paper positions, credentials, or account information.",
+  description: "Returns only operational health and six-index feed-readiness states with concise upstream failure reasons. It does not return market prices, candles, option-chain rows, directional bias, BUY CE/BUY PE signals, paper positions, credentials, or account information.",
   inputSchema: {
     type: "object",
     properties: {},
