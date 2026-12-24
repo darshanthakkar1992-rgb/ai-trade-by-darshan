@@ -144,3 +144,18 @@ test("GitHub Pages upload and deploy use the same unique per-attempt artifact na
   assert.ok(pagesWorkflow.includes("name: " + uniqueName));
   assert.ok(pagesWorkflow.includes("artifact_name: " + uniqueName));
 });
+
+
+test("background scan RUNNING state takes priority over the previous fresh snapshot", () => {
+  const statusStart = html.indexOf("const scanRunning = scanState === \"RUNNING\";");
+  const signalStart = html.indexOf("const signals = !scanRunning && fresh");
+  assert.ok(statusStart >= 0, "RUNNING must take priority in the status label");
+  assert.ok(signalStart > statusStart, "previous snapshot signals must be hidden while a new scan runs");
+  const block = html.slice(statusStart, html.indexOf("rowsNode.replaceChildren()", statusStart));
+  assert.match(block, /statusNode\.textContent = scanRunning \? waitingStatus/);
+  assert.match(block, /scanRunning\s*\?\s*"NEW BACKGROUND SCAN IN PROGRESS • WAIT FOR COMPLETION"/);
+  assert.match(sw, /ai-trade-darshan-v218/);
+  assert.match(html, /sw\.js\?v=20261224-08/);
+  assert.equal(publicHtml, html, "root and Worker HTML must stay synchronized");
+  assert.equal(publicSw, sw, "root and Worker service workers must stay synchronized");
+});
