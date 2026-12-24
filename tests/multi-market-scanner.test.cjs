@@ -239,6 +239,18 @@ const fourHour49 = globalThis.MultiIndexScanner.analyzeCandles(
 assert.equal(fourHour49.bias, "DATA NOT READY",
   "240m data must still be blocked below the 50-bar EMA warm-up");
 
+const beforeFirst60mClose = Date.parse("2026-12-18T09:47:00+05:30");
+const waiting60m = globalThis.MultiIndexScanner.analyzeCandles(
+  make240mCashCandles(60), 60, { now: beforeFirst60mClose }
+);
+assert.equal(waiting60m.bias, "WAITING FOR FIRST COMPLETED CANDLE");
+assert.match(waiting60m.reason, /FIRST_60M_CANDLE_COMPLETES_AT_10:15_IST/);
+const missing60mAfterClose = globalThis.MultiIndexScanner.analyzeCandles(
+  make240mCashCandles(60), 60, { now: Date.parse("2026-12-18T10:20:00+05:30") }
+);
+assert.equal(missing60mAfterClose.bias, "STALE DATA",
+  "once the first 60m candle should have completed, an absent fresh candle is stale");
+
 const beforeFirstHigherTimeframeClose = Date.parse("2026-12-18T10:35:00+05:30");
 const waiting120m = globalThis.MultiIndexScanner.analyzeCandles(
   make240mCashCandles(60), 120, { now: beforeFirstHigherTimeframeClose }
@@ -1160,4 +1172,19 @@ test("live scanner keeps the 429-safe full-scan cycle serialized with a two-minu
   assert.match(scannerSource, /const REFRESH_MS = 2 \* 60 \* 1000/);
   assert.match(scannerSource, /scans serialized with a shorter 2-minute quiet period/);
   assert.match(scannerSource, /rateLimitCooldownUntil - Date\.now\(\)/);
+});
+
+
+test("directional futures confirmation summary includes valid confirmations with below-average volume", () => {
+  const scanner = globalThis.MultiIndexScanner;
+  const rows = [
+    { index: "NIFTY", futuresStatus: "BEARISH VWAP CONFIRM • VOLUME BELOW AVERAGE" },
+    { index: "NIFTY", futuresStatus: "BEARISH VWAP CONFIRM • VOLUME BELOW AVERAGE" },
+    { index: "BANKNIFTY", futuresStatus: "BULLISH VWAP CONFIRM • VOLUME BELOW AVERAGE" },
+    { index: "FINNIFTY", futuresStatus: "FUTURES DIRECTION CONFLICT" },
+    { index: "SENSEX", futuresStatus: "BULLISH VWAP CONFIRM" },
+    { index: "BANKEX", futuresStatus: "BANKEX NO CURRENT-SESSION FUTURES DATA • VWAP NOT AVAILABLE" }
+  ];
+  assert.equal(scanner.countDirectionalFutureConfirmations(rows), 3,
+    "count each index once even when multiple timeframes confirm and volume is below average");
 });
