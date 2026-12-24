@@ -816,7 +816,7 @@
   ];
 
   function blockerLabel(raw) {
-    const value = String(raw || "").replace(/^WAIT\\s*•\\s*/, "").trim();
+    const value = String(raw || "").replace(/^WAIT\s*•\s*/, "").trim();
     if (!value || value === "VALIDATION PENDING" || value === "SCANNER COMPLETING TIMEFRAME FEEDS") return "";
     for (const pair of BLOCKER_LABELS) if (value.includes(pair[0])) return pair[1];
     if (value.includes("M_DATA_NOT_READY")) return "Higher-timeframe candle data unavailable";
