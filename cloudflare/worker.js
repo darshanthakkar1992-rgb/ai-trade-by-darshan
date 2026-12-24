@@ -902,8 +902,14 @@ export class MarketFeedRelay {
       const dashboardIsActive = lastDashboardHeartbeat > 0 &&
         lastDashboardHeartbeat <= now + 30000 &&
         now - lastDashboardHeartbeat <= BACKGROUND_BROWSER_HEARTBEAT_TTL_MS;
-      if (dashboardIsActive) {
-        return json({ ok: false, reason: "BROWSER_ACTIVE", browserClients, heartbeatAgeMs: Math.max(0, now - lastDashboardHeartbeat) }, 409);
+      const legacyOpenDashboard = browserClients > 0 && lastDashboardHeartbeat === 0;
+      if (dashboardIsActive || legacyOpenDashboard) {
+        return json({
+          ok: false,
+          reason: dashboardIsActive ? "BROWSER_ACTIVE" : "LEGACY_BROWSER_SESSION",
+          browserClients,
+          heartbeatAgeMs: lastDashboardHeartbeat > 0 ? Math.max(0, now - lastDashboardHeartbeat) : null
+        }, 409);
       }
       const lockUntil = Number(await this.state.storage.get("backgroundSignalScanLockUntil")) || 0;
       if (lockUntil > Date.now()) {
@@ -919,7 +925,9 @@ export class MarketFeedRelay {
       const dashboardIsActive = lastDashboardHeartbeat > 0 &&
         lastDashboardHeartbeat <= now + 30000 &&
         now - lastDashboardHeartbeat <= BACKGROUND_BROWSER_HEARTBEAT_TTL_MS;
-      if (dashboardIsActive) {
+      const browserClients = this.state.getWebSockets().filter(socket => socket.readyState === WebSocket.OPEN).length;
+      const legacyOpenDashboard = browserClients > 0 && lastDashboardHeartbeat === 0;
+      if (dashboardIsActive || legacyOpenDashboard) {
         return json({ ok: false, reason: "BROWSER_CONNECTED_DURING_SCAN" }, 409);
       }
       let payload;
