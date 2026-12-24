@@ -124,6 +124,7 @@ test("MCP tool call returns only sanitized operational health", async () => {
           futuresVwapReady: true,
           lastPrice: 25000,
           signalStatus: "BUY CE",
+          directionalBias: "BULLISH BIAS",
           selectedContract: "25000 CE"
         },
         { index: "UNTRUSTED", fiveMinuteStatus: "READY" }
@@ -138,7 +139,7 @@ test("MCP tool call returns only sanitized operational health", async () => {
   assert.equal(body.result.structuredContent.backgroundScan.weightedBreadthReady, 1);
   assert.equal(body.result.structuredContent.backgroundScan.indexes.length, 6);
   assert.equal(body.result.structuredContent.backgroundScan.indexes[0].fiveMinuteReason, "private key [instrument]");
-  assert.doesNotMatch(body.result.content[0].text, /BUY PE|BUY CE|prices|1,2,3|25000|UNTRUSTED|NSE_INDEX\\|NIFTY/);
+  assert.doesNotMatch(body.result.content[0].text, /BUY PE|BUY CE|prices|1,2,3|25000|UNTRUSTED|NSE_INDEX\|NIFTY|BULLISH BIAS/);
 });
 
 test("MCP notifications receive an empty accepted response", async () => {
