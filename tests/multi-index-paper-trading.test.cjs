@@ -3,7 +3,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const paperTrading = require("../multi-index-paper-trading.js");
-const { buildPosition, isFreshQuote, updateUnderlyingState } = paperTrading;
+const { buildPosition, isFreshQuote, updateUnderlyingState, completedStatus } = paperTrading;
 const { ema, rsi, macd } = require("../market-math.js");
 
 const now = Date.parse("2026-12-18T13:15:00+05:30");
@@ -289,6 +289,48 @@ test("underlying early exit needs two consecutive completed five-minute reversal
   assert.equal(position.pendingExitReason, "EARLY_EXIT");
 });
 
+
+test("underlying exit ignores a five-minute candle that began before paper entry", () => {
+  const entryTime = new Date(now - 2 * 60000).toISOString();
+  const priorCandleAt = new Date(now - 10 * 60000).toISOString();
+  const overlapping = {
+    timestamp: new Date(now - 5 * 60000).toISOString(),
+    open: 25810, high: 25830, low: 25790, close: 25825
+  };
+  const nextFullCandle = {
+    timestamp: new Date(now).toISOString(),
+    open: 25810, high: 25830, low: 25790, close: 25825
+  };
+  const position = {
+    side: "BEARISH", underlyingEntry: 25750, underlyingStopLoss: 25820,
+    underlyingTarget: 25645, adverseBars: 0, entryTime,
+    lastUnderlyingCandleAt: priorCandleAt
+  };
+
+  const partialWindow = updateUnderlyingState(position, { candles: [overlapping] }, now);
+  assert.equal(partialWindow, false,
+    "a completed candle that started before entry must not trigger an underlying stop");
+  assert.equal(position.lastUnderlyingCandleAt, priorCandleAt,
+    "the pre-entry candle must not be recorded as evaluated");
+
+  const fullWindow = updateUnderlyingState(
+    position, { candles: [overlapping, nextFullCandle] }, now + 5 * 60000
+  );
+  assert.equal(fullWindow, true,
+    "a full five-minute candle that starts after entry may trigger the underlying stop");
+  assert.equal(position.pendingExitReason, "UNDERLYING_STOP_LOSS");
+  assert.equal(position.lastUnderlyingCandleAt, nextFullCandle.timestamp);
+});
+
+test("completed order status separates premium stop-loss from profitable underlying exits", () => {
+  assert.equal(completedStatus({ reason: "TARGET", points: 34.6 }), "TARGET HIT");
+  assert.equal(completedStatus({ reason: "STOP_LOSS", points: -23.5 }), "SL HIT");
+  assert.equal(completedStatus({ reason: "UNDERLYING_STOP_LOSS", points: 3.9 }),
+    "EARLY EXIT • PROFIT");
+  assert.equal(completedStatus({ reason: "UNDERLYING_STOP_LOSS", points: -3.9 }),
+    "EARLY EXIT • LOSS");
+  assert.equal(completedStatus({ reason: "EARLY_EXIT", points: 0 }), "EARLY EXIT");
+});
 
 test("delayed scanner refresh replays every unseen completed bar and cannot skip an earlier stop", () => {
   const position = {
