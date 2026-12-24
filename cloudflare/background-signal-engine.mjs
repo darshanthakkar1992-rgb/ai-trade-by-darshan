@@ -1,6 +1,8 @@
 const INDEXES = Object.freeze(["NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "SENSEX", "BANKEX"]);
 const TIMEFRAMES = Object.freeze([1, 2, 3, 5, 10, 15, 30, 60, 120, 240]);
 const VALID_BIASES = new Set(["BULLISH BIAS", "BEARISH BIAS", "SIDEWAYS / MIXED"]);
+const finiteNumber = value => value !== null && value !== undefined && value !== "" &&
+  Number.isFinite(Number(value)) ? Number(value) : null;
 
 function unavailableRow(index, interval, reason) {
   return {
@@ -36,16 +38,16 @@ async function mapLimit(items, limit, mapper) {
 function compactOptionAnalysis(value) {
   if (!value || typeof value !== "object") return null;
   const contract = value.contract && typeof value.contract === "object" ? {
-    strikePrice: Number.isFinite(Number(value.contract.strikePrice)) ? Number(value.contract.strikePrice) : null,
+    strikePrice: finiteNumber(value.contract.strikePrice),
     optionType: ["CE", "PE"].includes(value.contract.optionType) ? value.contract.optionType : null,
-    expiry: /^\\d{4}-\\d{2}-\\d{2}$/.test(String(value.contract.expiry || "")) ? value.contract.expiry : null
+    expiry: /^\d{4}-\d{2}-\d{2}$/.test(String(value.contract.expiry || "")) ? value.contract.expiry : null
   } : null;
   const plan = value.underlyingPlan && typeof value.underlyingPlan === "object" ? {
-    entry: Number.isFinite(Number(value.underlyingPlan.entry)) ? Number(value.underlyingPlan.entry) : null,
-    stopLoss: Number.isFinite(Number(value.underlyingPlan.stopLoss)) ? Number(value.underlyingPlan.stopLoss) : null,
-    target: Number.isFinite(Number(value.underlyingPlan.target)) ? Number(value.underlyingPlan.target) : null,
-    riskPct: Number.isFinite(Number(value.underlyingPlan.riskPct)) ? Number(value.underlyingPlan.riskPct) : null,
-    rewardRisk: Number.isFinite(Number(value.underlyingPlan.rewardRisk)) ? Number(value.underlyingPlan.rewardRisk) : null
+    entry: finiteNumber(value.underlyingPlan.entry),
+    stopLoss: finiteNumber(value.underlyingPlan.stopLoss),
+    target: finiteNumber(value.underlyingPlan.target),
+    riskPct: finiteNumber(value.underlyingPlan.riskPct),
+    rewardRisk: finiteNumber(value.underlyingPlan.rewardRisk)
   } : null;
   return {
     action: String(value.action || "WAIT").slice(0, 40),
@@ -53,7 +55,7 @@ function compactOptionAnalysis(value) {
     side: ["BULLISH", "BEARISH"].includes(value.side) ? value.side : null,
     optionType: ["CE", "PE"].includes(value.optionType) ? value.optionType : null,
     validatedAt: typeof value.validatedAt === "string" ? value.validatedAt : null,
-    confirmationScore: Number.isFinite(Number(value.confirmationScore)) ? Number(value.confirmationScore) : null,
+    confirmationScore: finiteNumber(value.confirmationScore),
     contract,
     underlyingPlan: plan
   };
@@ -64,9 +66,9 @@ function compactRow(row) {
     index: row.index,
     interval: row.interval,
     status: String(row.status || "DATA NOT READY").slice(0, 80),
-    rsi: Number.isFinite(Number(row.rsi)) ? Number(row.rsi) : null,
-    close: Number.isFinite(Number(row.close)) ? Number(row.close) : null,
-    candleCount: Number.isFinite(Number(row.candleCount)) ? Number(row.candleCount) : null,
+    rsi: finiteNumber(row.rsi),
+    close: finiteNumber(row.close),
+    candleCount: finiteNumber(row.candleCount),
     lastCandleAt: typeof row.lastCandleAt === "string" ? row.lastCandleAt : null,
     reason: typeof row.reason === "string" ? row.reason.slice(0, 180) : null,
     optionStatus: String(row.optionStatus || "OPTIONS NOT READY").slice(0, 180),
