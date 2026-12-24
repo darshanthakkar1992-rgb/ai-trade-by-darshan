@@ -188,10 +188,10 @@
     // must fit entirely inside the regular 09:15–15:30 IST cash session.
     const bars = completedBars.filter(bar => isRegularCashSessionCandle(bar.timestamp, interval));
     const excludedSessionCandles = completedBars.length - bars.length;
-    // Before the first 120m/240m candle of the current session is complete,
+    // Before the first 60m/120m/240m candle of the current session is complete,
     // yesterday's last candle is expected; label it as waiting, not stale.
     const intervalMinutes = Number(interval);
-    if (!historical && [120, 240].includes(intervalMinutes)) {
+    if (!historical && [60, 120, 240].includes(intervalMinutes)) {
       const today = IST_DATE_FORMATTER.format(new Date(now));
       const nowParts = Object.fromEntries(
         IST_CANDLE_FORMATTER.formatToParts(new Date(now)).map(part => [part.type, part.value])
@@ -734,6 +734,13 @@
       receivedAt: payload.receivedAt,
       diagnosticsText
     };
+  }
+
+  function countDirectionalFutureConfirmations(rows) {
+    return INDEXES.filter(index => (Array.isArray(rows) ? rows : []).some(row =>
+      row.index === index &&
+      /^(BULLISH|BEARISH) VWAP CONFIRM(?: • VOLUME BELOW AVERAGE)?$/.test(String(row.futuresStatus || ""))
+    )).length;
   }
 
   function futureStatusForSide(futuresData, side) {
@@ -1463,10 +1470,7 @@
           results.some(row => row.index === index &&
             /FUTURES VWAP READY|VWAP CONFIRM|FUTURES DIRECTION CONFLICT|FUTURES VOLUME BELOW AVERAGE|FUTURES RELATIVE VOLUME NOT READY/.test(String(row.futuresStatus || "")))
         ).length;
-        const futuresConfirms = INDEXES.filter(index =>
-          results.some(row => row.index === index &&
-            /^(BULLISH|BEARISH) VWAP CONFIRM$/.test(String(row.futuresStatus || "")))
-        ).length;
+        const futuresConfirms = countDirectionalFutureConfirmations(results);
         const breadthReadiness = summarizeBreadthReadiness(results);
         const candidates = countGatedSetups(results);
         const optionSummary = optionChecksCompleted < 6
@@ -2094,7 +2098,7 @@
 
   root.MultiIndexScanner = Object.freeze({
     start, startHistorical, stop, refresh, refreshHistorical, renderLatest, warmOverview, fetchBreadth, evaluateFutureVwap,
-    futureStatusForSide, formatFutureQualityStatus,
+    futureStatusForSide, countDirectionalFutureConfirmations, formatFutureQualityStatus,
     formatBreadthStatus, applyBreadthSnapshot, summarizeBreadthReadiness,
     hasExplicitlyMissingCurrentSessionFutures,
     isScannerDisplayVisible, renderSignalAudit,
