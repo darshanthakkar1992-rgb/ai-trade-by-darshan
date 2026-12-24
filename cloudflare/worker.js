@@ -725,6 +725,7 @@ const MARKET_FEED_CONNECT_TIMEOUT_MS = 15000; // Retry a socket handshake that n
 const MARKET_FEED_MAX_LTPC_INSTRUMENTS = 5000;
 const MARKET_FEED_SUBSCRIPTION_BATCH_SIZE = 250;
 const BACKGROUND_SCAN_LOCK_MS = 4 * 60 * 1000;
+const BACKGROUND_BROWSER_HEARTBEAT_TTL_MS = 90 * 1000;
 const BACKGROUND_INDEXES = new Set(["NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "SENSEX", "BANKEX"]);
 const BACKGROUND_INTERVALS = new Set([1, 2, 3, 5, 10, 15, 30, 60, 120, 240]);
 
@@ -890,11 +891,20 @@ export class MarketFeedRelay {
         browserClients: this.state.getWebSockets().filter(socket => socket.readyState === WebSocket.OPEN).length
       }, 200);
     }
+    if (request.method === "POST" && internalUrl.pathname === "/internal/scanner/client-heartbeat") {
+      await this.state.storage.put("dashboardHeartbeatAt", Date.now());
+      return json({ ok: true, receivedAt: new Date().toISOString() }, 200);
+    }
     if (request.method === "POST" && internalUrl.pathname === "/internal/scanner/claim") {
       await this.loadKeys();
+      const now = Date.now();
       const browserClients = this.state.getWebSockets().filter(socket => socket.readyState === WebSocket.OPEN).length;
-      if (browserClients > 0) {
-        return json({ ok: false, reason: "BROWSER_ACTIVE", browserClients }, 409);
+      const lastDashboardHeartbeat = Number(await this.state.storage.get("dashboardHeartbeatAt")) || 0;
+      const dashboardIsActive = lastDashboardHeartbeat > 0 &&
+        lastDashboardHeartbeat <= now + 30000 &&
+        now - lastDashboardHeartbeat <= BACKGROUND_BROWSER_HEARTBEAT_TTL_MS;
+      if (dashboardIsActive) {
+        return json({ ok: false, reason: "BROWSER_ACTIVE", browserClients, heartbeatAgeMs: Math.max(0, now - lastDashboardHeartbeat) }, 409);
       }
       const lockUntil = Number(await this.state.storage.get("backgroundSignalScanLockUntil")) || 0;
       if (lockUntil > Date.now()) {
@@ -906,8 +916,12 @@ export class MarketFeedRelay {
     }
     if (request.method === "POST" && internalUrl.pathname === "/internal/scanner/save") {
       await this.loadKeys();
-      const browserClients = this.state.getWebSockets().filter(socket => socket.readyState === WebSocket.OPEN).length;
-      if (browserClients > 0) {
+      const now = Date.now();
+      const lastDashboardHeartbeat = Number(await this.state.storage.get("dashboardHeartbeatAt")) || 0;
+      const dashboardIsActive = lastDashboardHeartbeat > 0 &&
+        lastDashboardHeartbeat <= now + 30000 &&
+        now - lastDashboardHeartbeat <= BACKGROUND_BROWSER_HEARTBEAT_TTL_MS;
+      if (dashboardIsActive) {
         return json({ ok: false, reason: "BROWSER_CONNECTED_DURING_SCAN" }, 409);
       }
       let payload;
@@ -1394,6 +1408,23 @@ async function handleWorkerRequest(request, env, ctx) {
         status: 302,
         headers: { Location: "/", "Cache-Control": "no-store" }
       });
+    }
+
+    if (url.pathname === "/api/background-scan-heartbeat") {
+      if (request.method !== "POST") {
+        return json({ ok: false, error: "METHOD_NOT_ALLOWED" }, 405, headers);
+      }
+      if (!env.MARKET_FEED_RELAY) {
+        return json({ ok: false, error: "MARKET_FEED_RELAY_NOT_CONFIGURED" }, 503, headers);
+      }
+      const relay = env.MARKET_FEED_RELAY.get(
+        env.MARKET_FEED_RELAY.idFromName("upstox-six-index-feed-v1")
+      );
+      const response = await relay.fetch("https://market-feed-relay.internal/internal/scanner/client-heartbeat", {
+        method: "POST"
+      });
+      if (!response.ok) return json({ ok: false, error: "BACKGROUND_HEARTBEAT_FAILED" }, 503, headers);
+      return json({ ok: true }, 200, { ...headers, "Cache-Control": "no-store" });
     }
 
     if (url.pathname === "/api/background-signals") {
