@@ -128,7 +128,7 @@ test("live WebSocket tick updates the shared index quote before refreshing chart
 
 test("overview labels the official daily close feed separately from live quotes", () => {
   const start = layout.indexOf("const closeDiagnostics = window.AITradeGetOfficialIndexCloseDiagnostics?.() || null;");
-  const end = layout.indexOf("\\n\\n    for (const item of cards)", start);
+  const end = layout.indexOf("\n\n    for (const item of cards)", start);
   assert.ok(start >= 0 && end > start, "official close status block must exist");
   const block = layout.slice(start, end);
   assert.match(block, /OFFICIAL DAILY CLOSE FEED/);
