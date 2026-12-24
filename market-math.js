@@ -505,7 +505,14 @@
         gamma: leg.gamma != null && Number.isFinite(Number(leg.gamma)) ? Number(leg.gamma) : null,
         vega: leg.vega != null && Number.isFinite(Number(leg.vega)) ? Number(leg.vega) : null,
         iv: Number.isFinite(iv) ? iv : null,
-        greeksAvailable: [leg.delta,leg.theta,leg.gamma,leg.vega,leg.iv].every(value => value != null && Number.isFinite(Number(value))) });
+        greeksReceivedAt: typeof row.greeksReceivedAt === "string" ? row.greeksReceivedAt : null,
+        greeksSpot: Number.isFinite(Number(row.greeksSpot ?? row.underlyingSpotPrice))
+          ? Number(row.greeksSpot ?? row.underlyingSpotPrice) : null,
+        greeksAvailable: [leg.delta,leg.theta,leg.gamma,leg.vega,leg.iv].every(value => value != null && Number.isFinite(Number(value))),
+        targetGreeksAvailable: Number.isFinite(rawDelta) &&
+          leg.gamma != null && Number.isFinite(Number(leg.gamma)) &&
+          typeof row.greeksReceivedAt === "string" &&
+          Number.isFinite(Number(row.greeksSpot ?? row.underlyingSpotPrice)) });
     }
     candidates.sort((a,b) => a.score - b.score);
     if (!candidates.length) {
@@ -518,6 +525,89 @@
     }
     return { available: true, contract: candidates[0], candidatesChecked: candidates.length,
       expiriesCompared: [...new Set(candidates.map(item => item.expiry))] };
+  }
+
+  // Project option premium levels from the selected contract's fresh delta/gamma
+  // and the same completed-candle underlying structure used by the signal.
+  // Theta/vega are intentionally not guessed: their time/volatility horizon is
+  // not part of the documented chain snapshot contract used by this app.
+  function projectOptionPremiumLevels(input = {}) {
+    const side = String(input.side || "").toUpperCase();
+    const entryPremium = Number(input.entryPremium);
+    const spot = Number(input.spot);
+    const targetSpot = Number(input.targetSpot);
+    const stopSpot = Number(input.stopSpot);
+    const delta = Number(input.delta);
+    const gamma = Number(input.gamma);
+    const greeksSpot = Number(input.greeksSpot);
+    const greeksAt = Date.parse(input.greeksReceivedAt || "");
+    const now = Number.isFinite(input.now) ? input.now : Date.now();
+    const maxGreekAgeMs = Number.isFinite(input.maxGreekAgeMs) ? input.maxGreekAgeMs : 120000;
+    const maxSpotGapPct = Number.isFinite(input.maxSpotGapPct) ? input.maxSpotGapPct : 0.25;
+
+    if (!["BULLISH", "BEARISH"].includes(side) ||
+        ![entryPremium, spot, targetSpot, stopSpot, delta, gamma, greeksSpot].every(Number.isFinite) ||
+        entryPremium <= 0 || spot <= 0 || targetSpot <= 0 || stopSpot <= 0 || greeksSpot <= 0) {
+      return { available: false, reason: "OPTION_TARGET_PROJECTION_INPUT_INVALID" };
+    }
+    if (!Number.isFinite(greeksAt) || greeksAt > now + 30000 ||
+        now - greeksAt < -30000 || now - greeksAt > maxGreekAgeMs) {
+      return { available: false, reason: "OPTION_GREEKS_STALE_OR_UNVERIFIED" };
+    }
+    if (Math.abs(greeksSpot - spot) / spot * 100 > maxSpotGapPct) {
+      return { available: false, reason: "OPTION_GREEKS_SPOT_REFERENCE_STALE" };
+    }
+    if (Math.abs(delta) < 0.30 || Math.abs(delta) > 0.70 ||
+        (side === "BULLISH" ? delta <= 0 : delta >= 0) ||
+        gamma < 0) {
+      return { available: false, reason: "OPTION_GREEKS_DIRECTION_OR_RANGE_INVALID" };
+    }
+
+    const targetMove = targetSpot - spot;
+    const stopMove = stopSpot - spot;
+    if ((side === "BULLISH" && !(targetMove > 0 && stopMove < 0)) ||
+        (side === "BEARISH" && !(targetMove < 0 && stopMove > 0))) {
+      return { available: false, reason: "OPTION_UNDERLYING_TARGET_OR_STOP_DIRECTION_INVALID" };
+    }
+
+    // Second-order Taylor estimate: premium change ≈ delta·dS + ½·gamma·dS².
+    // The fresh executable ASK is the premium reference at entry.
+    const project = move => entryPremium + delta * move + 0.5 * gamma * move * move;
+    const projectedTarget = project(targetMove);
+    const projectedStop = project(stopMove);
+    if (![projectedTarget, projectedStop].every(Number.isFinite) ||
+        projectedTarget <= entryPremium || projectedStop <= 0 || projectedStop >= entryPremium) {
+      return { available: false, reason: "OPTION_GREEK_PROJECTION_NOT_ACTIONABLE" };
+    }
+
+    // Keep the existing 20% premium loss as an emergency ceiling. A closer
+    // structurally projected stop may tighten it; the projection never widens it.
+    const emergencyStop = entryPremium * 0.80;
+    const stopLossPremium = Math.max(emergencyStop, projectedStop);
+    const targetPremium = Math.round(projectedTarget * 100) / 100;
+    const safeStop = Math.round(stopLossPremium * 100) / 100;
+    const premiumRisk = entryPremium - safeStop;
+    const premiumReward = targetPremium - entryPremium;
+    const rewardRisk = premiumRisk > 0 ? premiumReward / premiumRisk : NaN;
+    if (![targetPremium, safeStop, rewardRisk].every(Number.isFinite) ||
+        safeStop <= 0 || safeStop >= entryPremium || targetPremium <= entryPremium ||
+        rewardRisk < 1.5) {
+      return { available: false, reason: "OPTION_PREMIUM_REWARD_RISK_BELOW_1_5" };
+    }
+    return {
+      available: true,
+      targetPremium,
+      stopLossPremium: safeStop,
+      projectedTargetPremium: targetPremium,
+      projectedStopPremium: Math.round(projectedStop * 100) / 100,
+      rewardRisk: Number(rewardRisk.toFixed(2)),
+      greeksReceivedAt: new Date(greeksAt).toISOString(),
+      greeksSpot,
+      spotReference: spot,
+      targetSpot,
+      stopSpot,
+      method: "DELTA_GAMMA_UNDERLYING_STRUCTURE"
+    };
   }
 
   function calculateOptionLotPnl(entryPremium, exitPremium, lotSize, lots = 1) {
@@ -563,5 +653,5 @@
     return { action: "HOLD", reason: null, exitPremium: ltp };
   }
 
-  return { ema, rsi, macd, adx, evaluateLiveSetup, evaluatePaperExit, evaluateOptionPremiumExit, calculateOptionLotPnl, selectOptionContract, heavyweightConfirmation, evaluateIntradayRelativeVolume };
+  return { ema, rsi, macd, adx, evaluateLiveSetup, evaluatePaperExit, evaluateOptionPremiumExit, projectOptionPremiumLevels, calculateOptionLotPnl, selectOptionContract, heavyweightConfirmation, evaluateIntradayRelativeVolume };
 });

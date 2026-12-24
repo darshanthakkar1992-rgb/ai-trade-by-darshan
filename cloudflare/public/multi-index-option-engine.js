@@ -17,8 +17,16 @@
     if (!Number.isFinite(receivedAt) || receivedAt > now + 30000 || now - receivedAt > 120000) {
       return { valid: false, reason: "OPTION_CHAIN_STALE_OR_UNVERIFIED" };
     }
-    const rows = Array.isArray(chain?.data) ? chain.data : [];
-    if (rows.length < 5) return { valid: false, reason: "OPTION_CHAIN_TOO_SMALL" };
+    const rawRows = Array.isArray(chain?.data) ? chain.data : [];
+    if (rawRows.length < 5) return { valid: false, reason: "OPTION_CHAIN_TOO_SMALL" };
+    // The Worker stamps each validated Upstox option-chain response. Attach
+    // that snapshot time and the chain's own underlying reference to each leg,
+    // so a paper target can reject stale or mismatched Greeks at entry.
+    const rows = rawRows.map(row => ({
+      ...row,
+      greeksReceivedAt: chain.receivedAt,
+      greeksSpot: Number(row?.underlyingSpotPrice)
+    }));
     const expiry = String(chain.expiry || rows[0]?.expiry || "");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(expiry) ||
         rows.some(row => String(row.expiry || "") !== expiry)) {
