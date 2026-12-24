@@ -897,12 +897,15 @@ export class MarketFeedRelay {
     }
     if (request.method === "POST" && internalUrl.pathname === "/internal/scanner/claim") {
       const now = Date.now();
-      // Scheduled read-only scans are allowed while the owner dashboard is open.
-      // This keeps the validation status visible instead of pausing every scan
-      // whenever the user checks the app.
       const lockUntil = Number(await this.state.storage.get("backgroundSignalScanLockUntil")) || 0;
-      if (lockUntil > Date.now()) {
+      if (lockUntil > now) {
         return json({ ok: false, reason: "SCAN_ALREADY_RUNNING" }, 409);
+      }
+      const dashboardHeartbeatAt = Number(await this.state.storage.get("dashboardHeartbeatAt")) || 0;
+      const dashboardHeartbeatAgeMs = now - dashboardHeartbeatAt;
+      if (dashboardHeartbeatAgeMs >= 0 &&
+          dashboardHeartbeatAgeMs <= BACKGROUND_BROWSER_HEARTBEAT_TTL_MS) {
+        return json({ ok: false, reason: "BROWSER_ACTIVE", heartbeatAgeMs: dashboardHeartbeatAgeMs }, 409);
       }
       const nextLockUntil = Date.now() + BACKGROUND_SCAN_LOCK_MS;
       await this.state.storage.put("backgroundSignalScanLockUntil", nextLockUntil);
@@ -1331,10 +1334,14 @@ async function runScheduledBackgroundSignalScan(env, ctx) {
     const claim = await claimResponse.json().catch(() => ({}));
     const reason = ["BROWSER_ACTIVE", "LEGACY_BROWSER_SESSION", "SCAN_ALREADY_RUNNING"].includes(claim.reason)
       ? claim.reason : null;
-    await relay.fetch("https://market-feed-relay.internal/internal/scanner/status", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status: "SKIPPED", reason })
-    }).catch(() => {});
+    // The active browser scanner owns this interval and publishes its completed
+    // snapshot. Preserve that status instead of recording a server-side skip.
+    if (reason !== "BROWSER_ACTIVE") {
+      await relay.fetch("https://market-feed-relay.internal/internal/scanner/status", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "SKIPPED", reason })
+      }).catch(() => {});
+    }
     return;
   }
   backgroundScanRunning = true;
@@ -1545,6 +1552,48 @@ async function handleWorkerRequest(request, env, ctx) {
       });
       if (!response.ok) return json({ ok: false, error: "BACKGROUND_HEARTBEAT_FAILED" }, 503, headers);
       return json({ ok: true }, 200, { ...headers, "Cache-Control": "no-store" });
+    }
+
+    if (url.pathname === "/api/browser-scan-save") {
+      if (request.method !== "POST") {
+        return json({ ok: false, error: "METHOD_NOT_ALLOWED" }, 405, headers);
+      }
+      if (!env.MARKET_FEED_RELAY) {
+        return json({ ok: false, error: "MARKET_FEED_RELAY_NOT_CONFIGURED" }, 503, headers);
+      }
+      let raw = "";
+      let payload;
+      try {
+        raw = await request.text();
+        if (new TextEncoder().encode(raw).byteLength > 100000) {
+          return json({ ok: false, error: "BACKGROUND_SCAN_TOO_LARGE" }, 413, headers);
+        }
+        payload = JSON.parse(raw);
+      } catch {
+        return json({ ok: false, error: "BACKGROUND_SCAN_INVALID_JSON" }, 400, headers);
+      }
+      const safeSnapshot = sanitizeStoredBackgroundScan(payload);
+      if (!safeSnapshot) {
+        return json({ ok: false, error: "BACKGROUND_SCAN_SCHEMA_INVALID" }, 400, headers);
+      }
+      const relay = env.MARKET_FEED_RELAY.get(
+        env.MARKET_FEED_RELAY.idFromName("upstox-six-index-feed-v1")
+      );
+      const saveResponse = await relay.fetch("https://market-feed-relay.internal/internal/scanner/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(safeSnapshot)
+      });
+      const saved = await saveResponse.json().catch(() => ({}));
+      if (!saveResponse.ok) {
+        return json({ ok: false, error: saved.error || "BROWSER_SCAN_SAVE_FAILED" }, saveResponse.status, headers);
+      }
+      return json({
+        ok: true,
+        source: "BROWSER",
+        generatedAt: safeSnapshot.generatedAt,
+        signalCount: safeSnapshot.signalCount
+      }, 200, { ...headers, "Cache-Control": "no-store" });
     }
 
     if (url.pathname === "/api/background-signals") {
