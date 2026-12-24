@@ -26,6 +26,35 @@
     });
   }
 
+  function trendBasedRewardRisk(side, context, fallback) {
+    const diagnostics = context?.biasDiagnostics;
+    const rsi = Number(context?.rsi);
+    const adx = Number(diagnostics?.adx);
+    if (!context || !diagnostics || !Number.isFinite(rsi) || !Number.isFinite(adx)) {
+      return { rewardRisk: fallback, score: null, maxScore: 10, method: "BASE_RISK_MULTIPLE" };
+    }
+
+    const bullish = side === "BULLISH";
+    const checks = [
+      bullish ? diagnostics.closeAboveEma20 === true : diagnostics.closeBelowEma20 === true,
+      bullish ? diagnostics.ema20AboveEma50 === true : diagnostics.ema20BelowEma50 === true,
+      bullish ? rsi >= 56 && rsi <= 68 : rsi <= 44 && rsi >= 32,
+      bullish ? diagnostics.macdBullish === true : diagnostics.macdBearish === true,
+      adx >= 20,
+      adx >= 25,
+      adx >= 30,
+      context.futuresAligned === true,
+      context.futuresVolumeOK === true,
+      context.breadthAligned === true
+    ];
+    const score = checks.filter(Boolean).length;
+    const rewardRisk = score >= 9 ? 2.5
+      : score >= 8 ? 2.25
+        : score >= 6 ? 2
+          : score >= 5 ? 1.75 : Math.max(1.5, fallback);
+    return { rewardRisk, score, maxScore: checks.length, method: "TREND_STRENGTH_CONFIRMED" };
+  }
+
   function analyze(rawCandles, side, options = {}) {
     const interval = Number(options.interval || 5);
     const now = Number.isFinite(options.now) ? options.now : Date.now();
@@ -65,7 +94,9 @@
     if (setup.length < 20) return { valid: false, reason: "PRICE_ACTION_HISTORY_NOT_READY" };
     const tolerance = Number(options.tolerancePct ?? 0.15) / 100;
     const maxRiskPct = Number(options.maxRiskPct ?? 1);
-    const rewardRisk = Number(options.rewardRisk ?? 1.5);
+    const baseRewardRisk = Number(options.rewardRisk ?? 1.5);
+    const targetProfile = trendBasedRewardRisk(side, options.trendContext, baseRewardRisk);
+    const rewardRisk = targetProfile.rewardRisk;
 
     // Previous-session levels come from the independently validated 5-minute
     // cash-session history. When supplied, do not trade against a breached level
@@ -131,6 +162,9 @@
       return {
         valid: true, side, level, entry, stopLoss, target,
         riskPct: Number(riskPct.toFixed(3)), rewardRisk,
+        targetStrengthScore: targetProfile.score,
+        targetStrengthMax: targetProfile.maxScore,
+        targetMethod: targetProfile.method,
         reason: side === "BULLISH" ? "BREAKOUT_RETEST_CONFIRMED" : "BREAKDOWN_RETEST_CONFIRMED"
       };
     }
