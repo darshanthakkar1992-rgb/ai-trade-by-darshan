@@ -118,6 +118,15 @@ test("Live Signals labels early exits by realized profit, loss or breakeven", ()
 });
 
 
+test("background validation heading stays neutral while dashboard-active skips are shown", () => {
+  assert.match(html, /BACKGROUND SIGNAL VALIDATION/);
+  assert.doesNotMatch(html, /BACKGROUND SIGNAL VALIDATION • APP CLOSED/);
+  assert.match(html, /WAIT • DASHBOARD ACTIVE/);
+  assert.match(sw, /ai-trade-darshan-v217/);
+  assert.equal(publicHtml, html, "root and Worker HTML must stay synchronized");
+  assert.equal(publicSw, sw, "root and Worker service workers must stay synchronized");
+});
+
 test("raw multi-index scanner is kept inside advanced diagnostics, not Dashboard or Chart", () => {
   assert.ok(layout.includes('move("#multiIndexScannerPanel", "dashboardDiagnosticsMount")'));
   assert.ok(!layout.includes("dashboardScannerMount"), "normal Dashboard must not mount the raw scanner");
