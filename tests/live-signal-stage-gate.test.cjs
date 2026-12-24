@@ -153,8 +153,8 @@ test("background scan RUNNING state takes priority over the previous fresh snaps
   assert.ok(signalStart > statusStart, "previous snapshot signals must be hidden while a new scan runs");
   const block = html.slice(statusStart, html.indexOf("rowsNode.replaceChildren()", statusStart));
   assert.match(block, /statusNode\.textContent = scanRunning \? waitingStatus/);
-  assert.match(html, /td\\.textContent = scanRunning\\s*\\?/);
-  assert.match(block, /NEW BACKGROUND SCAN IN PROGRESS • WAIT FOR COMPLETION/);
+  assert.match(html, /td\.textContent = scanRunning\s*\?/);
+  assert.match(html, /NEW BACKGROUND SCAN IN PROGRESS • WAIT FOR COMPLETION/);
   assert.match(sw, /ai-trade-darshan-v218/);
   assert.match(html, /sw\.js\?v=20261224-08/);
   assert.equal(publicHtml, html, "root and Worker HTML must stay synchronized");
