@@ -530,10 +530,27 @@
     return { points, percent, previousClose };
   }
 
+  function getDailyChangeTone(change, dailyChangeReady) {
+    const points = Number(change?.points);
+    if (dailyChangeReady !== true || !Number.isFinite(points)) return "waiting";
+    // Match the two-decimal value shown in the Overview change badge.
+    const displayedPoints = Number(points.toFixed(2));
+    return displayedPoints > 0 ? "positive" :
+      displayedPoints < 0 ? "negative" : "neutral";
+  }
+
   function makeSparkline(candles, tone) {
     const values = (Array.isArray(candles) ? candles : [])
       .slice(-14).map(item => Number(item.close)).filter(Number.isFinite);
-    if (values.length < 2) return '<span class="dashboard-spark-empty">—</span>';
+    const colorTone = ["positive", "negative", "neutral"].includes(tone) ? tone : "waiting";
+    const label = colorTone === "positive" ? "Daily change above previous close" :
+      colorTone === "negative" ? "Daily change below previous close" :
+      colorTone === "neutral" ? "Daily change is 0.00 versus previous close" :
+      "Daily change unavailable; waiting for verified previous close";
+    if (values.length < 2) {
+      return '<span class="dashboard-spark-empty ' + colorTone +
+        '" role="img" aria-label="' + label + '">—</span>';
+    }
     const min = Math.min(...values), max = Math.max(...values);
     const range = max - min || 1;
     const points = values.map((value, index) => {
@@ -541,12 +558,8 @@
       const y = 30 - ((value - min) / range) * 26;
       return x.toFixed(1) + "," + y.toFixed(1);
     }).join(" ");
-    const direction = values[values.length - 1] > values[0] ? "positive" :
-      values[values.length - 1] < values[0] ? "negative" : "neutral";
     const area = "2,33 " + points + " 98,33";
-    const label = direction === "positive" ? "Bullish recent price movement" :
-      direction === "negative" ? "Bearish recent price movement" : "Flat recent price movement";
-    return '<svg class="dashboard-spark ' + direction + '" viewBox="0 0 100 34" role="img" aria-label="' + label + '">' +
+    return '<svg class="dashboard-spark ' + colorTone + '" viewBox="0 0 100 34" role="img" aria-label="' + label + '">' +
       '<polygon points="' + area + '" fill="currentColor" opacity=".10"/>' +
       '<polyline points="' + points + '" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   }
@@ -839,16 +852,19 @@
       const hasChange = Number.isFinite(item.change?.points) && Number.isFinite(item.change?.percent);
       const pointsValue = hasChange ? Number(item.change.points) : NaN;
       const percentValue = hasChange ? Number(item.change.percent) : NaN;
+      const displayedPointsValue = hasChange ? Number(pointsValue.toFixed(2)) : NaN;
+      const displayedPercentValue = hasChange ? Number(percentValue.toFixed(2)) : NaN;
       const pointsText = hasChange
-        ? (pointsValue > 0 ? "+" : pointsValue < 0 ? "-" : "") +
-          Math.abs(pointsValue).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " pts"
+        ? (displayedPointsValue > 0 ? "+" : displayedPointsValue < 0 ? "-" : "") +
+          Math.abs(displayedPointsValue).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " pts"
         : "-- pts";
       const pctText = hasChange
-        ? (percentValue > 0 ? "+" : percentValue < 0 ? "-" : "") +
-          Math.abs(percentValue).toFixed(2) + "%"
+        ? (displayedPercentValue > 0 ? "+" : displayedPercentValue < 0 ? "-" : "") +
+          Math.abs(displayedPercentValue).toFixed(2) + "%"
         : "--%";
-      const tone = hasChange ? pointsValue >= 0 ? "positive" : "negative" :
-        item.trend === "BEARISH" ? "negative" : item.trend === "BULLISH" ? "positive" : "neutral";
+      // The Overview chart symbol and change badge follow this index's own
+      // verified daily move versus its exchange previous close, not candle bias.
+      const tone = getDailyChangeTone(item.change, item.dailyChangeReady === true && hasChange);
       const signalClass = item.signal === "BUY CE" ? "signal-ce" :
         item.signal === "BUY PE" ? "signal-pe" : "signal-wait";
       const trendText = item.state === "LOADING" ? "LOADING" :

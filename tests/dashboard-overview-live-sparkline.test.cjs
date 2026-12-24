@@ -8,6 +8,15 @@ const vm = require("node:vm");
 const source = fs.readFileSync("dashboard-layout.js", "utf8");
 const script = fs.readFileSync("script.js", "utf8");
 
+function loadDailySparklineHelpers() {
+  const start = source.indexOf("function getDailyChangeTone(");
+  const end = source.indexOf("function getScannerRows(", start);
+  assert.ok(start >= 0 && end > start, "daily-change sparkline helpers must exist");
+  const context = {};
+  vm.runInNewContext(source.slice(start, end), context);
+  return context;
+}
+
 function loadSparklineHistory() {
   const start = source.indexOf("function dashboardLiveSparklineCandles(");
   const end = source.indexOf("function freshIndexQuote(", start);
@@ -16,6 +25,30 @@ function loadSparklineHistory() {
   vm.runInNewContext(source.slice(start, end), context);
   return context;
 }
+
+test("Market Overview chart symbols use each index's verified daily change, not candle direction", () => {
+  const { getDailyChangeTone, makeSparkline } = loadDailySparklineHelpers();
+  assert.equal(getDailyChangeTone({points: 12.34}, true), "positive");
+  assert.equal(getDailyChangeTone({points: -12.34}, true), "negative");
+  assert.equal(getDailyChangeTone({points: 0}, true), "neutral");
+  assert.equal(getDailyChangeTone({points: 0.004}, true), "neutral",
+    "a value displayed as 0.00 points is yellow");
+  assert.equal(getDailyChangeTone({points: -0.004}, true), "neutral",
+    "a value displayed as 0.00 points is yellow");
+  assert.equal(getDailyChangeTone({points: 12.34}, false), "waiting",
+    "unverified daily comparisons stay grey instead of using technical trend");
+
+  const candlesFalling = [{close: 100}, {close: 98}];
+  const green = makeSparkline(candlesFalling, "positive");
+  assert.match(green, /class="dashboard-spark positive"/,
+    "a falling mini-chart keeps its green daily-change colour when the index is above previous close");
+  const red = makeSparkline([{close: 98}, {close: 100}], "negative");
+  assert.match(red, /class="dashboard-spark negative"/);
+  const yellow = makeSparkline([{close: 98}, {close: 100}], "neutral");
+  assert.match(yellow, /class="dashboard-spark neutral"/);
+  assert.match(source, /getDailyChangeTone\(item\.change, item\.dailyChangeReady === true && hasChange\)/,
+    "each Overview card passes its own verified daily change into the sparkline tone");
+});
 
 test("live Overview sparklines accumulate distinct validated ticks even without candle history", () => {
   const context = loadSparklineHistory();
