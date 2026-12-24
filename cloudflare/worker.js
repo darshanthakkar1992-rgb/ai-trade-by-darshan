@@ -892,8 +892,29 @@ export class MarketFeedRelay {
       }, 200);
     }
     if (request.method === "POST" && internalUrl.pathname === "/internal/scanner/client-heartbeat") {
-      await this.state.storage.put("dashboardHeartbeatAt", Date.now());
-      return json({ ok: true, receivedAt: new Date().toISOString() }, 200);
+      let payload;
+      try { payload = await request.json(); }
+      catch { return json({ ok: false, error: "INVALID_BROWSER_SCANNER_HEARTBEAT" }, 400); }
+      const clientId = String(payload?.clientId || "");
+      if (!/^[A-Za-z0-9_-]{16,80}$/.test(clientId)) {
+        return json({ ok: false, error: "INVALID_BROWSER_SCANNER_CLIENT_ID" }, 400);
+      }
+      const now = Date.now();
+      const currentLease = await this.state.storage.get("browserScannerLease");
+      if (currentLease && Number(currentLease.expiresAt) > now &&
+          currentLease.clientId !== clientId) {
+        return json({
+          ok: true, scannerOwner: false,
+          leaseExpiresAt: new Date(Number(currentLease.expiresAt)).toISOString()
+        }, 200);
+      }
+      const expiresAt = now + BACKGROUND_BROWSER_HEARTBEAT_TTL_MS;
+      await this.state.storage.put("browserScannerLease", { clientId, expiresAt });
+      await this.state.storage.put("dashboardHeartbeatAt", now);
+      return json({
+        ok: true, scannerOwner: true,
+        leaseExpiresAt: new Date(expiresAt).toISOString()
+      }, 200);
     }
     if (request.method === "POST" && internalUrl.pathname === "/internal/scanner/claim") {
       const now = Date.now();
@@ -926,6 +947,14 @@ export class MarketFeedRelay {
         payload = JSON.parse(raw);
       } catch {
         return json({ ok: false, error: "BACKGROUND_SCAN_INVALID_JSON" }, 400);
+      }
+      if (payload?.source === "BROWSER") {
+        const clientId = String(payload.browserClientId || "");
+        const lease = await this.state.storage.get("browserScannerLease");
+        if (!/^[A-Za-z0-9_-]{16,80}$/.test(clientId) ||
+            lease?.clientId !== clientId || Number(lease?.expiresAt) <= now) {
+          return json({ ok: false, error: "BROWSER_SCANNER_LEASE_NOT_OWNED" }, 409);
+        }
       }
       const safeSnapshot = sanitizeStoredBackgroundScan(payload);
       if (!safeSnapshot) return json({ ok: false, error: "BACKGROUND_SCAN_SCHEMA_INVALID" }, 400);
@@ -1547,11 +1576,17 @@ async function handleWorkerRequest(request, env, ctx) {
       const relay = env.MARKET_FEED_RELAY.get(
         env.MARKET_FEED_RELAY.idFromName("upstox-six-index-feed-v1")
       );
+      let payload;
+      try { payload = await request.json(); }
+      catch { return json({ ok: false, error: "INVALID_BROWSER_SCANNER_HEARTBEAT" }, 400, headers); }
       const response = await relay.fetch("https://market-feed-relay.internal/internal/scanner/client-heartbeat", {
-        method: "POST"
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ clientId: payload?.clientId })
       });
+      const ownership = await response.json().catch(() => ({}));
       if (!response.ok) return json({ ok: false, error: "BACKGROUND_HEARTBEAT_FAILED" }, 503, headers);
-      return json({ ok: true }, 200, { ...headers, "Cache-Control": "no-store" });
+      return json(ownership, 200, { ...headers, "Cache-Control": "no-store" });
     }
 
     if (url.pathname === "/api/browser-scan-save") {
@@ -1579,10 +1614,19 @@ async function handleWorkerRequest(request, env, ctx) {
       const relay = env.MARKET_FEED_RELAY.get(
         env.MARKET_FEED_RELAY.idFromName("upstox-six-index-feed-v1")
       );
+      const browserClientId = String(payload.browserClientId || "");
+      if (payload.source !== "BROWSER" || !/^[A-Za-z0-9_-]{16,80}$/.test(browserClientId)) {
+        return json({ ok: false, error: "BROWSER_SCANNER_ID_REQUIRED" }, 400, headers);
+      }
+      const browserSnapshot = {
+        ...safeSnapshot,
+        source: "BROWSER",
+        browserClientId
+      };
       const saveResponse = await relay.fetch("https://market-feed-relay.internal/internal/scanner/save", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(safeSnapshot)
+        body: JSON.stringify(browserSnapshot)
       });
       const saved = await saveResponse.json().catch(() => ({}));
       if (!saveResponse.ok) {
