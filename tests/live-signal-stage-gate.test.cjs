@@ -114,5 +114,5 @@ test("Live Signals labels early exits by realized profit, loss or breakeven", ()
   assert.match(layout, /\["P&L", data\.pnl\]/);
   assert.match(layout, /pnl: event\.pnl/);
   assert.match(layout, /exitReason: event\.exitReason/);
-  assert.match(layout, /\\["EXIT TRIGGER", data\\.exitReason\\]/);
+  assert.match(layout, /\["EXIT TRIGGER", data\.exitReason\]/);
 });
