@@ -29,7 +29,8 @@ test("all historical and intraday candle endpoint pairs use bounded fetch calls"
   assert.ok(!worker.includes("fetch(intradayUrl,"));
   assert.ok((worker.match(/fetchHistoricalCandleCached\(historicalUrl,/g) || []).length >= 3);
   assert.ok((worker.split("fetchUpstream(historicalUrl,").length - 1) >= 1);
-  assert.ok(worker.split("fetchUpstream(intradayUrl,").length - 1 + worker.split("fetchIntradayCandleCached(intradayUrl,").length - 1 >= 4);
+  assert.ok(worker.split("fetchUpstream(intradayUrl,").length - 1 >= 3);
+  assert.ok(worker.includes("intradayCandleCacheTtlSeconds(Number(interval))"));
   assert.ok(worker.includes("async function fetchHistoricalCandleCached(input, init = {}, timeoutMs = 15000)"));
 });
 
@@ -53,11 +54,12 @@ test("bundled dashboard assets are served by the Worker after authentication, wi
   assert.ok(!worker.includes("const asset = await fetchUpstream(new Request(assetUrl.toString()"));
 });
 
-test("historical Upstox candle responses are cached while intraday responses remain fresh", () => {
+test("historical Upstox candle responses retain long caching and intraday cache uses timeframe completion", () => {
   assert.ok(worker.includes("function fetchHistoricalCandleCached(input, init = {}, timeoutMs = 15000)"));
   assert.ok(worker.includes('headers.set("Cache-Control", "public, max-age=900")'));
-  assert.ok(worker.includes("fetchIntradayCandleCached(intradayUrl, { headers: authHeaders })"));
-  assert.ok(worker.includes('headers.set("Cache-Control", "public, max-age=15")'));
+  assert.ok(worker.includes("async function fetchIntradayCandleCached(input, init = {}, timeoutMs = 15000, cacheTtlSeconds = 15)"));
+  assert.ok(worker.includes('headers.set("Cache-Control", "public, max-age=" + safeTtl)'));
+  assert.ok(worker.includes("intradayCandleCacheTtlSeconds(Number(interval))"));
 });
 
 
