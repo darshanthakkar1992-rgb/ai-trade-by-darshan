@@ -42,6 +42,44 @@ const bearishObjectRows = bearishRows.map(([timestamp, open, high, low, close]) 
   ({ timestamp, open, high, low, close })
 );
 assert.deepEqual(analyze(bearishObjectRows, "BEARISH"), bearish);
+
+// Live scanner target selection must expand with verified trend strength,
+// while a merely qualifying directional bias retains the conservative floor.
+const strongBullContext = {
+  rsi: 63,
+  biasDiagnostics: {
+    closeAboveEma20: true, ema20AboveEma50: true, macdBullish: true, adx: 32
+  },
+  futuresAligned: true, futuresVolumeOK: true, breadthAligned: true
+};
+const strongBullish = analyze(bullishRows, "BULLISH", { trendContext: strongBullContext });
+assert.equal(strongBullish.valid, true, JSON.stringify(strongBullish));
+assert.equal(strongBullish.rewardRisk, 2.5);
+assert.ok(strongBullish.target - strongBullish.entry > bullish.target - bullish.entry);
+
+const moderateBullish = analyze(bullishRows, "BULLISH", {
+  trendContext: {
+    rsi: 57,
+    biasDiagnostics: {
+      closeAboveEma20: true, ema20AboveEma50: true, macdBullish: true, adx: 20
+    },
+    futuresAligned: false, futuresVolumeOK: false, breadthAligned: false
+  }
+});
+assert.equal(moderateBullish.rewardRisk, 1.75);
+
+const strongBearContext = {
+  rsi: 38,
+  biasDiagnostics: {
+    closeBelowEma20: true, ema20BelowEma50: true, macdBearish: true, adx: 31
+  },
+  futuresAligned: true, futuresVolumeOK: true, breadthAligned: true
+};
+const strongBearish = analyze(bearishRows, "BEARISH", { trendContext: strongBearContext });
+assert.equal(strongBearish.valid, true, JSON.stringify(strongBearish));
+assert.equal(strongBearish.rewardRisk, 2.5);
+assert.ok(bearish.entry - bearish.target < strongBearish.entry - strongBearish.target);
+
 assert.equal(analyze(candles("BULLISH"), "BEARISH").valid, false);
 assert.equal(analyze([], "BULLISH").reason, "PRICE_ACTION_HISTORY_NOT_READY");
 const timed = candles("BULLISH");
