@@ -540,8 +540,8 @@ test("live mode can monitor saved paper positions while new paper entries stay d
 test("paper exit receives only fresh matching-candle nearest-futures VWAP", () => {
   const originalEvaluate = marketMath.evaluatePaperExit;
   const observed = [];
-  marketMath.evaluatePaperExit = (_position, _candle, indicators) => {
-    observed.push(indicators.vwap);
+  marketMath.evaluatePaperExit = (_position, _candle, indicators, options) => {
+    observed.push({ vwap: indicators.vwap, requireFreshVwap: options?.requireFreshVwap === true });
     return { action: "HOLD", reason: null, adverseBars: 0 };
   };
   try {
@@ -566,15 +566,17 @@ test("paper exit receives only fresh matching-candle nearest-futures VWAP", () =
       vwapByCandle: [{ timestamp: candleAt, vwap: 100.5 }]
     };
     updateUnderlyingState(makePosition(), row, now, fresh);
-    assert.equal(observed[0], 100.5,
+    assert.equal(observed[0].vwap, 100.5,
       "a fresh VWAP for the exact same completed futures candle must reach the exit evaluator");
+    assert.equal(observed[0].requireFreshVwap, true,
+      "the paper monitor must require VWAP before confirming a reversal");
 
     const stale = {
       ...fresh,
       receivedAt: new Date(now - 180000).toISOString()
     };
     updateUnderlyingState(makePosition(), row, now, stale);
-    assert.equal(observed[1], undefined,
+    assert.equal(observed[1].vwap, undefined,
       "a stale futures snapshot must not contribute a VWAP reversal vote");
 
     const mismatched = {
@@ -582,7 +584,7 @@ test("paper exit receives only fresh matching-candle nearest-futures VWAP", () =
       vwapByCandle: [{ timestamp: new Date(candleStamp - 5 * 60000).toISOString(), vwap: 100.5 }]
     };
     updateUnderlyingState(makePosition(), row, now, mismatched);
-    assert.equal(observed[2], undefined,
+    assert.equal(observed[2].vwap, undefined,
       "VWAP from a different candle must not be applied to the spot candle");
   } finally {
     marketMath.evaluatePaperExit = originalEvaluate;
