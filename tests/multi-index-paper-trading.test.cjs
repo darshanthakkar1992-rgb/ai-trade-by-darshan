@@ -274,8 +274,13 @@ test("underlying early exit needs two consecutive completed five-minute reversal
       open: close + 0.2, high: close + 0.5, low: close - 0.5, close
     };
   });
-  const row = { candles: bars };
-  const first = updateUnderlyingState(position, row, now);
+  const row = { index: "NIFTY", interval: 5, candles: bars };
+  const firstVwap = {
+    status: "FUTURES VWAP READY",
+    receivedAt: new Date(now).toISOString(),
+    vwapByCandle: [{ timestamp: bars.at(-1).timestamp, vwap: 100 }]
+  };
+  const first = updateUnderlyingState(position, row, now, firstVwap);
   assert.equal(first, false);
   assert.equal(position.adverseBars, 1);
   const close = 95.2;
@@ -284,7 +289,12 @@ test("underlying early exit needs two consecutive completed five-minute reversal
     open: close + 0.2, high: close + 0.5, low: close - 0.5, close
   };
   row.candles = [...bars, next];
-  const second = updateUnderlyingState(position, row, now + 5 * 60000);
+  const secondVwap = {
+    status: "FUTURES VWAP READY",
+    receivedAt: new Date(now + 5 * 60000).toISOString(),
+    vwapByCandle: [{ timestamp: next.timestamp, vwap: 100 }]
+  };
+  const second = updateUnderlyingState(position, row, now + 5 * 60000, secondVwap);
   assert.equal(second, true);
   assert.equal(position.adverseBars, 2);
   assert.equal(position.pendingExitReason, "EARLY_EXIT");
