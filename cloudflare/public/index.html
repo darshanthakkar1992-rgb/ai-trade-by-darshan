@@ -834,6 +834,21 @@
     }
   }
 
+  async function sendBackgroundHeartbeat() {
+    if (document.visibilityState !== "visible") return;
+    try {
+      await fetch("/api/background-scan-heartbeat", {
+        method: "POST", cache: "no-store", credentials: "same-origin"
+      });
+    } catch (_) {}
+  }
+
+  sendBackgroundHeartbeat();
+  window.setInterval(sendBackgroundHeartbeat, 30000);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") sendBackgroundHeartbeat();
+  });
+
   refreshBackgroundSignals();
   window.setInterval(() => {
     if (document.visibilityState === "visible") refreshBackgroundSignals();
