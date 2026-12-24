@@ -508,3 +508,51 @@ test("option lot P&L refuses missing, fractional or invalid official lot sizes",
   assert.equal(calculateOptionLotPnl(100, 120, 50, 0).available, false);
   assert.equal(calculateOptionLotPnl(0, 120, 50, 1).available, false);
 });
+
+
+test("paper exit ignores a normal bullish pullback while bearish CE/PE thesis remains intact", () => {
+  const { evaluatePaperExit } = require("../market-math.js");
+  const position = { side: "BEARISH", entry: 100, target: 90, stopLoss: 105, adverseBars: 0 };
+  const result = evaluatePaperExit(position,
+    { open: 100, high: 102, low: 99, close: 101 },
+    { e9: 100.5, e20: 101, rsi: 49, macd: { hist: -0.2 } });
+  assert.equal(result.action, "HOLD");
+  assert.equal(result.reason, null);
+  assert.equal(result.adverseBars, 0);
+});
+
+test("paper exit requires two consecutive fully confirmed adverse candles for EARLY EXIT", () => {
+  const { evaluatePaperExit } = require("../market-math.js");
+  const position = { side: "BEARISH", entry: 100, target: 90, stopLoss: 105, adverseBars: 0 };
+  const adverse = { open: 100, high: 102, low: 99, close: 101 };
+  const indicators = { e9: 100.5, e20: 100.4, rsi: 60, macd: { hist: 0.1 } };
+  const first = evaluatePaperExit(position, adverse, indicators);
+  assert.equal(first.action, "HOLD");
+  assert.equal(first.adverseBars, 1);
+  const second = evaluatePaperExit({ ...position, adverseBars: first.adverseBars }, adverse, indicators);
+  assert.equal(second.action, "EXIT");
+  assert.equal(second.reason, "EARLY_EXIT");
+});
+
+test("paper exit resets reversal confirmation after a non-adverse candle", () => {
+  const { evaluatePaperExit } = require("../market-math.js");
+  const position = { side: "BEARISH", entry: 100, target: 90, stopLoss: 105, adverseBars: 1 };
+  const neutral = evaluatePaperExit(position,
+    { open: 100, high: 101, low: 98, close: 99 },
+    { e9: 100, e20: 100.5, rsi: 48, macd: { hist: -0.1 } });
+  assert.equal(neutral.action, "HOLD");
+  assert.equal(neutral.adverseBars, 0);
+});
+
+test("paper exit applies the same confirmed-reversal rule to bullish positions", () => {
+  const { evaluatePaperExit } = require("../market-math.js");
+  const position = { side: "BULLISH", entry: 100, target: 110, stopLoss: 95, adverseBars: 0 };
+  const adverse = { open: 100, high: 101, low: 98, close: 99 };
+  const indicators = { e9: 99.5, e20: 99.6, rsi: 40, macd: { hist: -0.1 } };
+  const first = evaluatePaperExit(position, adverse, indicators);
+  assert.equal(first.action, "HOLD");
+  assert.equal(first.adverseBars, 1);
+  const second = evaluatePaperExit({ ...position, adverseBars: first.adverseBars }, adverse, indicators);
+  assert.equal(second.action, "EXIT");
+  assert.equal(second.reason, "EARLY_EXIT");
+});
