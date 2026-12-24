@@ -15,6 +15,12 @@ test("one browser tab owns the live scanner lease across devices", () => {
   assert.ok(worker.includes('scannerOwner: true'));
   assert.ok(worker.includes("currentLease.clientId !== clientId"));
   assert.ok(worker.includes("BACKGROUND_BROWSER_HEARTBEAT_TTL_MS"));
+  assert.ok(worker.includes("withScannerCoordinationLock(callback)"));
+  const heartbeat = worker.slice(
+    worker.indexOf('internalUrl.pathname === "/internal/scanner/client-heartbeat"'),
+    worker.indexOf('internalUrl.pathname === "/internal/scanner/claim"')
+  );
+  assert.ok(heartbeat.includes("this.withScannerCoordinationLock"));
 });
 
 test("scheduled background scan yields while a browser scanner lease is fresh", () => {
@@ -25,6 +31,9 @@ test("scheduled background scan yields while a browser scanner lease is fresh", 
   const scheduled = worker.indexOf("async function runScheduledBackgroundSignalScan");
   const skipBlock = worker.indexOf('if (reason !== "BROWSER_ACTIVE")', scheduled);
   assert.ok(skipBlock > scheduled);
+  const claimBlock = worker.slice(claim, worker.indexOf('internalUrl.pathname === "/internal/scanner/save"', claim));
+  assert.ok(claimBlock.includes("this.withScannerCoordinationLock"),
+    "browser heartbeat and cron claim must use the same atomic coordination queue");
 });
 
 test("only the browser lease owner can persist the browser scan snapshot", () => {
@@ -36,6 +45,9 @@ test("only the browser lease owner can persist the browser scan snapshot", () =>
   const authGate = worker.indexOf("const authenticated = await hasValidSession");
   assert.ok(publicSave > authGate, "browser snapshot save must stay behind owner authentication");
   assert.ok(worker.includes("sanitizeStoredBackgroundScan(payload)"));
+  const saveBlock = worker.slice(save, worker.indexOf('internalUrl.pathname === "/internal/scanner/status"', save));
+  assert.ok(saveBlock.includes("this.withScannerCoordinationLock"),
+    "saving a browser snapshot must serialize with lease ownership changes");
 });
 
 test("browser scanner heartbeats before starting REST scans and publishes compact snapshots", () => {
@@ -47,6 +59,8 @@ test("browser scanner heartbeats before starting REST scans and publishes compac
   assert.match(scanner, /if \(scannerMode !== "live" \|\| !browserScanOwner\) return/);
   assert.match(scanner, /if \(scannerMode === "live" && browserScanOwner && modeGeneration === generation\) refresh\(\)/);
   assert.ok(scanner.includes("BROWSER_SCANNER_CLIENT_ID"));
+  assert.ok(scanner.includes("root.crypto?.randomUUID()"),
+    "each page instance must have a unique scanner owner ID");
   assert.ok(scanner.includes('source: "BROWSER"'));
   assert.ok(scanner.includes("browserClientId: BROWSER_SCANNER_CLIENT_ID"));
   assert.ok(scanner.includes("startHistorical()"));
