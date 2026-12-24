@@ -357,7 +357,7 @@
     return out.sort((a,b)=>Date.parse(a.timestamp)-Date.parse(b.timestamp));
   }
 
-  function detectConfirmedRsiDivergence(bars) {
+  function detectConfirmedRsiDivergence(bars, enteredAt = 0) {
     if(!Array.isArray(bars)||bars.length<20)return null;
     const closes=bars.map(x=>Number(x.close));
     const rsis=closes.map((_,i)=>i<14?null:math?.rsi?.(closes.slice(0,i+1),14)??null);
@@ -418,7 +418,7 @@
       const last15=fifteenBars[fifteenBars.length-1];
       const completed15=last15?._lastFiveMinuteStamp===candle._stamp && Date.parse(last15.timestamp)>=enteredAt;
       const closes15=fifteenBars.map(x=>x.close);
-      const divergence=completed15?detectConfirmedRsiDivergence(fifteenBars):null;
+      const divergence=completed15?detectConfirmedRsiDivergence(fifteenBars,enteredAt):null;
       const ema9_15=math?.ema?.(closes15,9);
       const ema20_15=math?.ema?.(closes15,20);
       const vwap15=candleVwap?Number(candleVwap.vwap):null;
@@ -1003,7 +1003,7 @@
       interval: Number(item.candidate.interval), queuedAt: item.queuedAt, status: item.status
     })),
     expirePendingCandidates,
-    buildPosition, isFreshQuote, updateUnderlyingState, completedStatus,
+    buildPosition, isFreshQuote, updateUnderlyingState, completedStatus, detectConfirmedRsiDivergence, aggregateCompleted15mBars,
     getWalletSnapshot, initialWalletBalance: INITIAL_WALLET_BALANCE
   });
   root.MultiIndexPaperTrading = api;

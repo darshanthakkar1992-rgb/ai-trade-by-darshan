@@ -293,6 +293,23 @@ test("candidate must have complete-candle risk plan within one-percent risk and 
     { price: 25755, receivedAt: now }, now).available, false);
 });
 
+test("RSI divergence requires a second swing formed after entry and rejects stale pivots", () => {
+  const { detectConfirmedRsiDivergence } = require("../multi-index-paper-trading.js");
+  const start = Date.parse("2026-12-24T03:45:00.000Z");
+  const bars = Array.from({ length: 30 }, (_, i) => {
+    const base = 100 + Math.sin(i / 2) * 2;
+    return {
+      timestamp: new Date(start + i * 15 * 60000).toISOString(),
+      open: base, high: base + 1, low: base - 1, close: base
+    };
+  });
+  // No divergence should be accepted when all confirmed swing points predate entry.
+  const entryAfterAll = Date.parse(bars[20].timestamp) + 1;
+  assert.equal(detectConfirmedRsiDivergence(bars, entryAfterAll), null);
+  // Old divergence pivots are not allowed to linger and trigger much later.
+  assert.equal(detectConfirmedRsiDivergence(bars, Date.parse(bars[27].timestamp)), null);
+});
+
 test("five-minute pullbacks alone do not trigger Early Exit without RSI divergence and completed 15-minute reversal", () => {
   const position={side:"BULLISH",underlyingEntry:100,underlyingStopLoss:90,underlyingTarget:115,adverseBars:0,
     entryTime:new Date(now-60*60000).toISOString(),lastUnderlyingCandleAt:new Date(now-10*60000).toISOString()};
