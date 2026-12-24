@@ -111,6 +111,7 @@
   const logo = header.querySelector(".logo");
   if (logo) {
     logo.innerHTML = '<svg class="dashboard-market-icon" viewBox="0 0 72 64" role="img" aria-label="Market trend waiting" focusable="false"><path d="M6 55h9V40H6zm16 0h9V29h-9zm16 0h9V19h-9zm16 0h9V9h-9z" fill="currentColor"/><path d="M8 33 26 18l12 7L61 5" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M49 6h13v13" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    logo.style.color = "#8494a8";
   }
   const brandTagline = header.querySelector(".brand p");
   if (brandTagline) brandTagline.textContent = "Smart Analysis • Smart Signals";
@@ -759,7 +760,6 @@
     }
   }
 
-  updateDashboardMarketLogo([]);
 
   function renderDashboardCards() {
     const host = byId("dashboardIndexCards");
