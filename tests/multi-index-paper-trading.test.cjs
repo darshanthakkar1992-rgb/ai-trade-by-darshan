@@ -293,46 +293,17 @@ test("candidate must have complete-candle risk plan within one-percent risk and 
     { price: 25755, receivedAt: now }, now).available, false);
 });
 
-test("underlying early exit needs two consecutive completed five-minute reversal candles", () => {
-  const position = {
-    side: "BULLISH", underlyingEntry: 100, underlyingStopLoss: 90,
-    underlyingTarget: 115, adverseBars: 0,
-    entryTime: new Date(now - 60 * 60000).toISOString(),
-    lastUnderlyingCandleAt: new Date(now - 10 * 60000).toISOString()
-  };
-  const bars = Array.from({ length: 60 }, (_, i) => {
-    const close = 100 - i * 0.08;
-    return {
-      timestamp: new Date(now - (60 - i) * 5 * 60000).toISOString(),
-      open: close + 0.2, high: close + 0.5, low: close - 0.5, close
-    };
-  });
-  const row = { index: "NIFTY", interval: 5, candles: bars };
-  const firstVwap = {
-    status: "FUTURES VWAP READY",
-    receivedAt: new Date(now).toISOString(),
-    vwapByCandle: [{ timestamp: bars.at(-1).timestamp, vwap: 100 }]
-  };
-  const first = updateUnderlyingState(position, row, now, firstVwap);
-  assert.equal(first, false);
-  assert.equal(position.adverseBars, 1);
-  const close = 95.2;
-  const next = {
-    timestamp: new Date(now).toISOString(),
-    open: close + 0.2, high: close + 0.5, low: close - 0.5, close
-  };
-  row.candles = [...bars, next];
-  const secondVwap = {
-    status: "FUTURES VWAP READY",
-    receivedAt: new Date(now + 5 * 60000).toISOString(),
-    vwapByCandle: [{ timestamp: next.timestamp, vwap: 100 }]
-  };
-  const second = updateUnderlyingState(position, row, now + 5 * 60000, secondVwap);
-  assert.equal(second, true);
-  assert.equal(position.adverseBars, 2);
-  assert.equal(position.pendingExitReason, "EARLY_EXIT");
+test("five-minute pullbacks alone do not trigger Early Exit without RSI divergence and completed 15-minute reversal", () => {
+  const position={side:"BULLISH",underlyingEntry:100,underlyingStopLoss:90,underlyingTarget:115,adverseBars:0,
+    entryTime:new Date(now-60*60000).toISOString(),lastUnderlyingCandleAt:new Date(now-10*60000).toISOString()};
+  const bars=Array.from({length:60},(_,i)=>{const close=100-i*.08;return{
+    timestamp:new Date(now-(60-i)*5*60000).toISOString(),open:close+.2,high:close+.5,low:close-.5,close};});
+  const row={index:"NIFTY",interval:5,candles:bars};
+  const futures={status:"FUTURES VWAP READY",receivedAt:new Date(now).toISOString(),
+    vwapByCandle:bars.map(bar=>({timestamp:bar.timestamp,vwap:100}))};
+  assert.equal(updateUnderlyingState(position,row,now,futures),false);
+  assert.equal(position.pendingExitReason,undefined);
 });
-
 
 test("underlying exit ignores a five-minute candle that began before paper entry", () => {
   const entryTime = new Date(now - 2 * 60000).toISOString();
