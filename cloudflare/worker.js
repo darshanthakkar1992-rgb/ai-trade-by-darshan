@@ -760,8 +760,8 @@ export class MarketFeedRelay {
       const validKeys = Array.isArray(keys) && keys.length === 6 &&
         new Set(keys).size === 6 &&
         keys.every(key => typeof key === "string" &&
-          (/^NSE_INDEX\\|[A-Za-z0-9 _-]{2,80}$/.test(key) ||
-           /^BSE_INDEX\\|[A-Za-z0-9 _-]{2,80}$/.test(key))) &&
+          ((key.startsWith("NSE_INDEX|") && /^[A-Za-z0-9 _-]{2,80}$/.test(key.slice(10))) ||
+           (key.startsWith("BSE_INDEX|") && /^[A-Za-z0-9 _-]{2,80}$/.test(key.slice(10))))) &&
         keys.filter(key => key.startsWith("NSE_INDEX|")).length === 4 &&
         keys.filter(key => key.startsWith("BSE_INDEX|")).length === 2;
       if (!validKeys) return json({ ok: false, error: "INVALID_COLLECTOR_INSTRUMENT_SET" }, 400);
@@ -1075,8 +1075,8 @@ export default {
     }
 
 
-    // Private owner authentication. Only the login endpoint is public; every
-    // dashboard asset, health route and market-data API requires a signed session.
+    // Private owner authentication. Login and operational-only assistant health
+    // are public; dashboard assets and all market-data APIs require a signed session.
     if (url.pathname === "/api/auth/login") {
       if (request.method !== "POST") {
         return json({ ok: false, error: "METHOD_NOT_ALLOWED" }, 405, headers);
@@ -1162,6 +1162,14 @@ export default {
       });
     }
 
+    // Public assistant endpoint is deliberately limited to operational status.
+    // It never returns prices, candles, option-chain rows, signals or credentials.
+    if (url.pathname === "/api/assistant/health") {
+      if (request.method !== "GET") return json({ ok: false, error: "METHOD_NOT_ALLOWED" }, 405, headers);
+      const health = await getAssistantServiceHealth(env);
+      return json(health, 200, { ...headers, "Cache-Control": "no-store" });
+    }
+
     const authenticated = await hasValidSession(request, env);
     if (!authenticated) {
       if (url.pathname === "/" || url.pathname === "/index.html") {
@@ -1179,14 +1187,6 @@ export default {
       });
     }
 
-
-    // Public assistant endpoint is deliberately limited to operational status.
-    // It never returns prices, candles, option-chain rows, signals or credentials.
-    if (url.pathname === "/api/assistant/health") {
-      if (request.method !== "GET") return json({ ok: false, error: "METHOD_NOT_ALLOWED" }, 405, headers);
-      const health = await getAssistantServiceHealth(env);
-      return json(health, 200, { ...headers, "Cache-Control": "no-store" });
-    }
 
     // Authenticated browser-to-Worker WebSocket. The Durable Object owns the
     // Upstox connection so a backgrounded browser tab cannot stop market intake.
