@@ -1,3 +1,5 @@
+import { handleAssistantMcpRequest, sanitizeAssistantHealth } from "./assistant-mcp.mjs";
+
 /**
  * AI TRADE BY DARSHAN — Cloudflare Worker
  * Read-only Upstox market-data proxy. Never places orders.
@@ -451,6 +453,44 @@ async function loadExchangeInstrumentMaster(exchange) {
 }
 
 
+// Resolve the six supported index instruments from the official exchange masters.
+// Never hardcode a guessed Upstox instrument key into the unattended collector.
+const BACKGROUND_INDEX_DEFINITIONS = [
+  { id: "NIFTY", exchange: "NSE", aliases: ["Nifty 50", "NIFTY 50"] },
+  { id: "BANKNIFTY", exchange: "NSE", aliases: ["Nifty Bank", "NIFTY BANK", "BANKNIFTY"] },
+  { id: "FINNIFTY", exchange: "NSE", aliases: ["Nifty Financial Services", "NIFTY FIN SERVICE", "FINNIFTY"] },
+  { id: "MIDCPNIFTY", exchange: "NSE", aliases: ["Nifty Midcap Select", "NIFTY MID SELECT", "MIDCPNIFTY"] },
+  { id: "SENSEX", exchange: "BSE", aliases: ["SENSEX", "BSE SENSEX"] },
+  { id: "BANKEX", exchange: "BSE", aliases: ["BANKEX", "BSE BANKEX"] }
+];
+
+async function resolveBackgroundIndexKeys() {
+  const [nseRows, bseRows] = await Promise.all([
+    loadExchangeInstrumentMaster("NSE"),
+    loadExchangeInstrumentMaster("BSE")
+  ]);
+  const byExchange = { NSE: nseRows, BSE: bseRows };
+  const normalize = value => String(value || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const resolved = [];
+  for (const index of BACKGROUND_INDEX_DEFINITIONS) {
+    const aliases = new Set(index.aliases.map(normalize));
+    const matches = byExchange[index.exchange].filter(row =>
+      String(row?.segment || "").toUpperCase() === index.exchange + "_INDEX" &&
+      typeof row?.instrument_key === "string" &&
+      [row.trading_symbol, row.name, row.short_name, row.underlying_symbol]
+        .some(value => aliases.has(normalize(value)))
+    );
+    if (matches.length !== 1) {
+      throw new Error(index.id + (matches.length ? "_INSTRUMENT_AMBIGUOUS" : "_INSTRUMENT_NOT_FOUND"));
+    }
+    resolved.push(matches[0].instrument_key);
+  }
+  if (new Set(resolved).size !== BACKGROUND_INDEX_DEFINITIONS.length) {
+    throw new Error("BACKGROUND_INDEX_INSTRUMENT_KEYS_NOT_UNIQUE");
+  }
+  return resolved;
+}
+
 const AUTH_COOKIE = "ATBD_SESSION";
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
@@ -688,20 +728,65 @@ export class MarketFeedRelay {
     this.keysLoaded = false;
     this.feedLeaseUntil = 0;
     this.upstreamConnectedAt = 0;
+    this.collectorEnabled = false;
+    this.lastMessageAt = 0;
+    this.lastPersistedMessageAt = 0;
   }
 
   async loadKeys() {
     if (this.keysLoaded) return;
-    const [stored, savedLease] = await Promise.all([
+    const [stored, savedLease, savedCollector, savedMessageAt] = await Promise.all([
       this.state.storage.get("instrumentKeys"),
-      this.state.storage.get("feedLeaseUntil")
+      this.state.storage.get("feedLeaseUntil"),
+      this.state.storage.get("collectorEnabled"),
+      this.state.storage.get("lastFeedMessageAt")
     ]);
     this.instrumentKeys = Array.isArray(stored) ? stored : [];
     this.feedLeaseUntil = Number(savedLease) || 0;
+    this.collectorEnabled = savedCollector === true;
+    this.lastMessageAt = Number(savedMessageAt) || 0;
+    this.lastPersistedMessageAt = this.lastMessageAt;
     this.keysLoaded = true;
   }
 
   async fetch(request) {
+    const internalUrl = new URL(request.url);
+    if (request.method === "POST" && internalUrl.pathname === "/internal/collector/start") {
+      await this.loadKeys();
+      let payload;
+      try { payload = await request.json(); }
+      catch { return json({ ok: false, error: "INVALID_COLLECTOR_REQUEST" }, 400); }
+      const keys = payload?.instrumentKeys;
+      const validKeys = Array.isArray(keys) && keys.length === 6 &&
+        new Set(keys).size === 6 &&
+        keys.every(key => typeof key === "string" &&
+          (/^NSE_INDEX\\|[A-Za-z0-9 _-]{2,80}$/.test(key) ||
+           /^BSE_INDEX\\|[A-Za-z0-9 _-]{2,80}$/.test(key))) &&
+        keys.filter(key => key.startsWith("NSE_INDEX|")).length === 4 &&
+        keys.filter(key => key.startsWith("BSE_INDEX|")).length === 2;
+      if (!validKeys) return json({ ok: false, error: "INVALID_COLLECTOR_INSTRUMENT_SET" }, 400);
+      this.instrumentKeys = [...keys];
+      this.collectorEnabled = true;
+      await this.state.storage.put("instrumentKeys", this.instrumentKeys);
+      await this.state.storage.put("collectorEnabled", true);
+      try {
+        await this.ensureUpstream();
+        this.sendSubscription(this.instrumentKeys);
+      } catch {
+        // The alarm retry path keeps the private collector recoverable.
+      }
+      await this.scheduleFeedMaintenance();
+      return json({ ok: true, collectorEnabled: true, indexCount: 6 }, 200);
+    }
+    if (request.method === "GET" && internalUrl.pathname === "/internal/collector/status") {
+      await this.loadKeys();
+      const lastMessageAgeMs = this.lastMessageAt > 0 ? Math.max(0, Date.now() - this.lastMessageAt) : null;
+      return json({
+        enabled: this.collectorEnabled,
+        connected: Boolean(this.upstreamSocket && this.upstreamSocket.readyState === WebSocket.OPEN),
+        lastMessageAgeMs
+      }, 200);
+    }
     if (request.method !== "GET" ||
         request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
       return new Response("WebSocket upgrade required", { status: 426 });
@@ -763,7 +848,7 @@ export class MarketFeedRelay {
   }
 
   async scheduleFeedMaintenance() {
-    if (this.feedLeaseUntil > Date.now() && this.instrumentKeys.length) {
+    if ((this.collectorEnabled || this.feedLeaseUntil > Date.now()) && this.instrumentKeys.length) {
       // Keep the server-side Upstox intake alive after a browser tab disconnects.
       // Recycle before Cloudflare's 15-minute outbound-WebSocket keepalive window.
       const recycleAt = this.upstreamConnectedAt
@@ -810,7 +895,7 @@ export class MarketFeedRelay {
         (this.upstreamSocket.readyState === WebSocket.OPEN ||
          this.upstreamSocket.readyState === WebSocket.CONNECTING)) return;
     if (!this.instrumentKeys.length) return;
-    if (this.state.getWebSockets().length === 0 && this.feedLeaseUntil <= Date.now()) return;
+    if (this.state.getWebSockets().length === 0 && this.feedLeaseUntil <= Date.now() && !this.collectorEnabled) return;
 
     this.connecting = (async () => {
       if (!this.env.UPSTOX_ACCESS_TOKEN) throw new Error("UPSTOX_TOKEN_NOT_CONFIGURED");
@@ -845,8 +930,16 @@ export class MarketFeedRelay {
         // Recycle before the 15-minute outbound-connection keepalive window ends.
         await this.state.storage.setAlarm(this.upstreamConnectedAt + 14 * 60 * 1000);
       });
-      upstream.addEventListener("message", event => {
+      upstream.addEventListener("message", async event => {
         if (this.upstreamSocket !== upstream) return;
+        // Record only a throttled transport heartbeat. Do not persist or expose
+        // raw/normalised market data through the assistant endpoint.
+        const now = Date.now();
+        this.lastMessageAt = now;
+        if (now - this.lastPersistedMessageAt >= 30000) {
+          this.lastPersistedMessageAt = now;
+          try { await this.state.storage.put("lastFeedMessageAt", now); } catch (_) {}
+        }
         const clients = this.state.getWebSockets();
         for (const client of clients) {
           try {
@@ -861,7 +954,7 @@ export class MarketFeedRelay {
         this.upstreamSocket = null;
         this.subscribedKeys.clear();
         this.upstreamConnectedAt = 0;
-        if (this.state.getWebSockets().length || this.feedLeaseUntil > Date.now()) {
+        if (this.state.getWebSockets().length || this.feedLeaseUntil > Date.now() || this.collectorEnabled) {
           await this.state.storage.setAlarm(Date.now() + 10000);
         } else {
           await this.state.storage.setAlarm(Date.now() + 60000);
@@ -875,8 +968,8 @@ export class MarketFeedRelay {
     })().catch(async error => {
       this.upstreamSocket = null;
       this.subscribedKeys.clear();
-      if (this.state.getWebSockets().length || this.feedLeaseUntil > Date.now()) {
-        // Keep retrying for an active server-side lease even with no browser clients.
+      if (this.state.getWebSockets().length || this.feedLeaseUntil > Date.now() || this.collectorEnabled) {
+        // Keep retrying for an active server-side lease or background collector even with no browser clients.
         // The bounded delay avoids an Upstox authorization storm.
         await this.state.storage.setAlarm(Date.now() + 60000);
       }
@@ -891,7 +984,7 @@ export class MarketFeedRelay {
     await this.loadKeys();
     const hasClients = this.state.getWebSockets().length > 0;
     const leaseActive = this.feedLeaseUntil > Date.now();
-    if (!hasClients && !leaseActive) {
+    if (!hasClients && !leaseActive && !this.collectorEnabled) {
       const old = this.upstreamSocket;
       this.upstreamSocket = null;
       this.subscribedKeys.clear();
@@ -916,10 +1009,66 @@ export class MarketFeedRelay {
   }
 }
 
+async function getAssistantServiceHealth(env) {
+  let collectorEnabled = false;
+  let connected = false;
+  let recentActivity = false;
+  try {
+    if (env.MARKET_FEED_RELAY) {
+      const relay = env.MARKET_FEED_RELAY.get(
+        env.MARKET_FEED_RELAY.idFromName("upstox-six-index-feed-v1")
+      );
+      const response = await relay.fetch("https://market-feed-relay.internal/internal/collector/status");
+      if (response.ok) {
+        const status = await response.json();
+        collectorEnabled = status?.enabled === true;
+        connected = status?.connected === true;
+        recentActivity = Number.isFinite(Number(status?.lastMessageAgeMs)) &&
+          Number(status.lastMessageAgeMs) >= 0 && Number(status.lastMessageAgeMs) <= 120000;
+      }
+    }
+  } catch {
+    // The public assistant health surface fails closed to UNKNOWN.
+  }
+  return sanitizeAssistantHealth({
+    serviceStatus: "RUNNING",
+    backgroundCollector: collectorEnabled ? "RUNNING" : "WAITING",
+    upstreamConnection: connected ? "CONNECTED" : "DISCONNECTED",
+    feedActivity: recentActivity ? "RECENT" : "STALE_OR_NOT_RECEIVED",
+    signalEngine: "BROWSER_ONLY"
+  });
+}
+
+async function startBackgroundFeedCollector(env) {
+  if (!env.UPSTOX_ACCESS_TOKEN || !env.MARKET_FEED_RELAY) return;
+  const instrumentKeys = await resolveBackgroundIndexKeys();
+  const relay = env.MARKET_FEED_RELAY.get(
+    env.MARKET_FEED_RELAY.idFromName("upstox-six-index-feed-v1")
+  );
+  const response = await relay.fetch("https://market-feed-relay.internal/internal/collector/start", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ instrumentKeys })
+  });
+  if (!response.ok) throw new Error("BACKGROUND_FEED_COLLECTOR_START_FAILED");
+}
+
 export default {
   async fetch(request, env, ctx) {
     const headers = corsHeaders(request, env);
     const url = new URL(request.url);
+
+    if (url.pathname === "/mcp") {
+      const mcpHeaders = {
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Allow-Methods": "POST, OPTIONS",
+        "Access-Control-Allow-Headers": "Content-Type, Accept, MCP-Protocol-Version",
+        "Cache-Control": "no-store",
+        "Vary": "Origin"
+      };
+      if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: mcpHeaders });
+      return handleAssistantMcpRequest(request, () => getAssistantServiceHealth(env));
+    }
 
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers });
@@ -1030,6 +1179,14 @@ export default {
       });
     }
 
+
+    // Public assistant endpoint is deliberately limited to operational status.
+    // It never returns prices, candles, option-chain rows, signals or credentials.
+    if (url.pathname === "/api/assistant/health") {
+      if (request.method !== "GET") return json({ ok: false, error: "METHOD_NOT_ALLOWED" }, 405, headers);
+      const health = await getAssistantServiceHealth(env);
+      return json(health, 200, { ...headers, "Cache-Control": "no-store" });
+    }
 
     // Authenticated browser-to-Worker WebSocket. The Durable Object owns the
     // Upstox connection so a backgrounded browser tab cannot stop market intake.
@@ -2918,5 +3075,8 @@ export default {
         error: "UPSTREAM_UNAVAILABLE"
       }, 502, headers);
     }
+  },
+  scheduled(_controller, env, ctx) {
+    ctx.waitUntil(startBackgroundFeedCollector(env));
   }
 };
