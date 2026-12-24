@@ -115,10 +115,14 @@ test("background collector is scheduled and remains active without browser clien
   assert.match(worker, /this\.state\.getWebSockets\(\)\.length === 0 && this\.feedLeaseUntil <= Date\.now\(\) && !this\.collectorEnabled/);
 });
 
-test("public assistant MCP and health surfaces do not bypass owner-gated market data routes", () => {
+test("public assistant health is before auth while market-data routes remain protected", () => {
   const worker = fs.readFileSync("cloudflare/worker.js", "utf8");
-  assert.match(worker, /url\.pathname === "\/mcp"/);
-  assert.match(worker, /url\.pathname === "\/api\/assistant\/health"/);
-  assert.match(worker, /if \(!authenticated\)/);
+  const healthRoute = worker.indexOf('if (url.pathname === "/api/assistant/health")');
+  const authGate = worker.indexOf("const authenticated = await hasValidSession");
+  const marketDataRoute = worker.indexOf('if (url.pathname === "/api/index-candles")');
+  assert.ok(healthRoute >= 0 && authGate > healthRoute, "assistant health must be before owner auth");
+  assert.ok(marketDataRoute > authGate, "market-data routes must remain behind owner auth");
+  assert.match(worker, /url\\.pathname === "\\/mcp"/);
+  assert.match(worker, /if \\(!authenticated\\)/);
   assert.match(worker, /Public assistant endpoint is deliberately limited to operational status/);
 });
