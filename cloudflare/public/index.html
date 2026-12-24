@@ -335,7 +335,7 @@
       <tbody id="backgroundSignalRows"><tr><td colspan="5" style="padding:10px;text-align:center">No background scan saved yet.</td></tr></tbody>
     </table>
   </div>
-  <p style="margin:9px 0 0;color:#ffd58a;font-size:10px">Runs after this dashboard has been inactive for 90 seconds. A fresh heartbeat pauses background scans. BUY CE / BUY PE expires after 120 seconds; expired signals are automatically changed to WAIT. No broker orders are placed.</p>
+  <p style="margin:9px 0 0;color:#ffd58a;font-size:10px">Background validation runs on the server every 2 minutes, even while this dashboard is open. BUY CE / BUY PE expires after 120 seconds; expired signals are automatically changed to WAIT. No broker orders are placed.</p>
 </section>
 
 <section class="panel" id="multiIndexPaperPanel" style="margin:12px 0;padding:14px;border:1px solid #294563;border-radius:12px;background:#0b1e33">
@@ -783,7 +783,7 @@
       const scanReason = payload.scanStatus?.reason || "";
       const waitingStatus = scanState === "FAILED" ? "WAIT • BACKGROUND SCAN FAILED" :
         scanState === "RUNNING" ? "WAIT • BACKGROUND SCAN RUNNING" :
-        scanState === "SKIPPED" && scanReason === "BROWSER_ACTIVE" ? "WAIT • DASHBOARD ACTIVE" :
+        scanState === "SKIPPED" && scanReason === "BROWSER_ACTIVE" ? "WAIT • SERVER SCAN REFRESH PENDING" :
         scanState === "SKIPPED" && scanReason === "LEGACY_BROWSER_SESSION" ? "WAIT • OLD DASHBOARD SESSION" :
         scanState === "SKIPPED" && scanReason === "SCAN_ALREADY_RUNNING" ? "WAIT • SCAN ALREADY RUNNING" :
         payload.message === "BACKGROUND_SCAN_NOT_COMPLETED" ? "WAIT • FIRST BACKGROUND SCAN PENDING" :
