@@ -51,6 +51,7 @@ on:
       - "scripts/inspect-official-weight-sources.mjs"
       - "scripts/prepare-nse-weights.mjs"
       - "scripts/audit-cloudflare-access.mjs"
+      - "scripts/verify-assistant-readiness.mjs"
       - ".github/workflows/validate-js.yml"
       - ".github/workflows/deploy-cloudflare-worker.yml"
   pull_request:
@@ -99,6 +100,7 @@ on:
       - "scripts/inspect-official-weight-sources.mjs"
       - "scripts/prepare-nse-weights.mjs"
       - "scripts/audit-cloudflare-access.mjs"
+      - "scripts/verify-assistant-readiness.mjs"
       - ".github/workflows/validate-js.yml"
       - ".github/workflows/deploy-cloudflare-worker.yml"
 
@@ -144,6 +146,8 @@ jobs:
         run: node --check scripts/prepare-nse-weights.mjs
       - name: Check private authentication audit
         run: node --check scripts/audit-cloudflare-access.mjs
+      - name: Check assistant readiness smoke test
+        run: node --check scripts/verify-assistant-readiness.mjs
       - name: Audit private authentication configuration
         run: node scripts/audit-cloudflare-access.mjs
       - name: Audit bundled private app assets
