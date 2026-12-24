@@ -75,7 +75,12 @@ export async function handleAssistantMcpRequest(request, getHealth) {
   if (message.method.startsWith("notifications/")) {
     return new Response(null, {
       status: 202,
-      headers: { "Cache-Control": "no-store" }
+      headers: {
+        "Cache-Control": "no-store",
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Allow-Methods": "POST, OPTIONS",
+        "Access-Control-Allow-Headers": "Content-Type, Accept, MCP-Protocol-Version"
+      }
     });
   }
 
