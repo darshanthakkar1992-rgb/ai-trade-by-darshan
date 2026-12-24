@@ -984,7 +984,20 @@ export class MarketFeedRelay {
     await this.loadKeys();
     const hasClients = this.state.getWebSockets().length > 0;
     const leaseActive = this.feedLeaseUntil > Date.now();
-    if (!hasClients && !leaseActive && !this.collectorEnabled) {
+    if (!hasClients && !leaseActive) {
+      if (this.collectorEnabled) {
+        if (!this.instrumentKeys.length) return;
+        // The unattended collector has its own durable lifetime, independent
+        // of the short browser-session lease.
+        const old = this.upstreamSocket;
+        this.upstreamSocket = null;
+        this.subscribedKeys.clear();
+        this.upstreamConnectedAt = 0;
+        if (old) { try { old.close(1000, "Scheduled collector refresh"); } catch (_) {} }
+        try { await this.ensureUpstream(); }
+        catch { /* ensureUpstream schedules the bounded retry alarm */ }
+        return;
+      }
       const old = this.upstreamSocket;
       this.upstreamSocket = null;
       this.subscribedKeys.clear();
