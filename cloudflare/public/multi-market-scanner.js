@@ -31,21 +31,11 @@
   let browserSnapshotSaveInFlight = false;
   let browserScanOwner = false;
   const BROWSER_HEARTBEAT_INTERVAL_MS = 30000;
-  const BROWSER_SCANNER_CLIENT_KEY = "ai-trade-by-darshan-browser-scanner-client-v1";
-  function getBrowserScannerClientId() {
-    try {
-      const existing = root.sessionStorage?.getItem(BROWSER_SCANNER_CLIENT_KEY);
-      if (typeof existing === "string" && /^[A-Za-z0-9_-]{16,80}$/.test(existing)) return existing;
-      const next = typeof root.crypto?.randomUUID === "function"
-        ? root.crypto.randomUUID()
-        : "browser-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 14);
-      root.sessionStorage?.setItem(BROWSER_SCANNER_CLIENT_KEY, next);
-      return next;
-    } catch (_) {
-      return "browser-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 14);
-    }
-  }
-  const BROWSER_SCANNER_CLIENT_ID = getBrowserScannerClientId();
+  // A new page instance gets a new owner ID so duplicated tabs cannot inherit
+  // the same sessionStorage identity and both poll the market simultaneously.
+  const BROWSER_SCANNER_CLIENT_ID = typeof root.crypto?.randomUUID === "function"
+    ? root.crypto.randomUUID()
+    : "browser-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 14);
   let running = false;
   let scannerMode = "idle";
   let modeGeneration = 0;
