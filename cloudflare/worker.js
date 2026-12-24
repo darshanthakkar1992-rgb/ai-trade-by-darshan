@@ -833,6 +833,19 @@ export class MarketFeedRelay {
     this.collectorEnabled = false;
     this.lastMessageAt = 0;
     this.lastPersistedMessageAt = 0;
+    this.scannerCoordinationTail = Promise.resolve();
+  }
+
+  async withScannerCoordinationLock(callback) {
+    const previous = this.scannerCoordinationTail;
+    let release;
+    this.scannerCoordinationTail = new Promise(resolve => { release = resolve; });
+    await previous;
+    try {
+      return await callback();
+    } finally {
+      release();
+    }
   }
 
   async loadKeys() {
@@ -892,56 +905,60 @@ export class MarketFeedRelay {
       }, 200);
     }
     if (request.method === "POST" && internalUrl.pathname === "/internal/scanner/client-heartbeat") {
-      let payload;
-      try { payload = await request.json(); }
-      catch { return json({ ok: false, error: "INVALID_BROWSER_SCANNER_HEARTBEAT" }, 400); }
-      const clientId = String(payload?.clientId || "");
-      if (!/^[A-Za-z0-9_-]{16,80}$/.test(clientId)) {
-        return json({ ok: false, error: "INVALID_BROWSER_SCANNER_CLIENT_ID" }, 400);
-      }
-      const now = Date.now();
-      const serverScanLockUntil = Number(await this.state.storage.get("backgroundSignalScanLockUntil")) || 0;
-      if (serverScanLockUntil > now) {
+      return this.withScannerCoordinationLock(async () => {
+        let payload;
+        try { payload = await request.json(); }
+        catch { return json({ ok: false, error: "INVALID_BROWSER_SCANNER_HEARTBEAT" }, 400); }
+        const clientId = String(payload?.clientId || "");
+        if (!/^[A-Za-z0-9_-]{16,80}$/.test(clientId)) {
+          return json({ ok: false, error: "INVALID_BROWSER_SCANNER_CLIENT_ID" }, 400);
+        }
+        const now = Date.now();
+        const serverScanLockUntil = Number(await this.state.storage.get("backgroundSignalScanLockUntil")) || 0;
+        if (serverScanLockUntil > now) {
+          return json({
+            ok: true, scannerOwner: false,
+            reason: "SERVER_SCAN_ACTIVE",
+            serverScanLockUntil: new Date(serverScanLockUntil).toISOString()
+          }, 200);
+        }
+        const currentLease = await this.state.storage.get("browserScannerLease");
+        if (currentLease && Number(currentLease.expiresAt) > now &&
+            currentLease.clientId !== clientId) {
+          return json({
+            ok: true, scannerOwner: false,
+            leaseExpiresAt: new Date(Number(currentLease.expiresAt)).toISOString()
+          }, 200);
+        }
+        const expiresAt = now + BACKGROUND_BROWSER_HEARTBEAT_TTL_MS;
+        await this.state.storage.put("browserScannerLease", { clientId, expiresAt });
+        await this.state.storage.put("dashboardHeartbeatAt", now);
         return json({
-          ok: true, scannerOwner: false,
-          reason: "SERVER_SCAN_ACTIVE",
-          serverScanLockUntil: new Date(serverScanLockUntil).toISOString()
+          ok: true, scannerOwner: true,
+          leaseExpiresAt: new Date(expiresAt).toISOString()
         }, 200);
-      }
-      const currentLease = await this.state.storage.get("browserScannerLease");
-      if (currentLease && Number(currentLease.expiresAt) > now &&
-          currentLease.clientId !== clientId) {
-        return json({
-          ok: true, scannerOwner: false,
-          leaseExpiresAt: new Date(Number(currentLease.expiresAt)).toISOString()
-        }, 200);
-      }
-      const expiresAt = now + BACKGROUND_BROWSER_HEARTBEAT_TTL_MS;
-      await this.state.storage.put("browserScannerLease", { clientId, expiresAt });
-      await this.state.storage.put("dashboardHeartbeatAt", now);
-      return json({
-        ok: true, scannerOwner: true,
-        leaseExpiresAt: new Date(expiresAt).toISOString()
-      }, 200);
+      });
     }
     if (request.method === "POST" && internalUrl.pathname === "/internal/scanner/claim") {
-      const now = Date.now();
-      const lockUntil = Number(await this.state.storage.get("backgroundSignalScanLockUntil")) || 0;
-      if (lockUntil > now) {
-        return json({ ok: false, reason: "SCAN_ALREADY_RUNNING" }, 409);
-      }
-      const dashboardHeartbeatAt = Number(await this.state.storage.get("dashboardHeartbeatAt")) || 0;
-      const dashboardHeartbeatAgeMs = now - dashboardHeartbeatAt;
-      if (dashboardHeartbeatAgeMs >= 0 &&
-          dashboardHeartbeatAgeMs <= BACKGROUND_BROWSER_HEARTBEAT_TTL_MS) {
-        return json({ ok: false, reason: "BROWSER_ACTIVE", heartbeatAgeMs: dashboardHeartbeatAgeMs }, 409);
-      }
-      const nextLockUntil = Date.now() + BACKGROUND_SCAN_LOCK_MS;
-      await this.state.storage.put("backgroundSignalScanLockUntil", nextLockUntil);
-      await this.state.storage.put("latestBackgroundScanStatus", {
-        status: "RUNNING", reason: null, attemptedAt: new Date(now).toISOString()
+      return this.withScannerCoordinationLock(async () => {
+        const now = Date.now();
+        const lockUntil = Number(await this.state.storage.get("backgroundSignalScanLockUntil")) || 0;
+        if (lockUntil > now) {
+          return json({ ok: false, reason: "SCAN_ALREADY_RUNNING" }, 409);
+        }
+        const dashboardHeartbeatAt = Number(await this.state.storage.get("dashboardHeartbeatAt")) || 0;
+        const dashboardHeartbeatAgeMs = now - dashboardHeartbeatAt;
+        if (dashboardHeartbeatAgeMs >= 0 &&
+            dashboardHeartbeatAgeMs <= BACKGROUND_BROWSER_HEARTBEAT_TTL_MS) {
+          return json({ ok: false, reason: "BROWSER_ACTIVE", heartbeatAgeMs: dashboardHeartbeatAgeMs }, 409);
+        }
+        const nextLockUntil = now + BACKGROUND_SCAN_LOCK_MS;
+        await this.state.storage.put("backgroundSignalScanLockUntil", nextLockUntil);
+        await this.state.storage.put("latestBackgroundScanStatus", {
+          status: "RUNNING", reason: null, attemptedAt: new Date(now).toISOString()
+        });
+        return json({ ok: true, claimed: true, lockUntil: nextLockUntil }, 200);
       });
-      return json({ ok: true, claimed: true, lockUntil: nextLockUntil }, 200);
     }
     if (request.method === "POST" && internalUrl.pathname === "/internal/scanner/save") {
       const now = Date.now();
