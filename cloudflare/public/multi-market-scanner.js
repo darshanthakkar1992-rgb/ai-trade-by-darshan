@@ -33,9 +33,17 @@
   const BROWSER_HEARTBEAT_INTERVAL_MS = 30000;
   // A new page instance gets a new owner ID so duplicated tabs cannot inherit
   // the same sessionStorage identity and both poll the market simultaneously.
-  const BROWSER_SCANNER_CLIENT_ID = typeof root.crypto?.randomUUID === "function"
-    ? root.crypto.randomUUID()
-    : "browser-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 14);
+  // Create it lazily from the browser heartbeat handler: this module is also
+  // loaded by the Worker, where global-scope random generation is forbidden.
+  let browserScannerClientId = null;
+  function getBrowserScannerClientId() {
+    if (!browserScannerClientId) {
+      browserScannerClientId = typeof root.crypto?.randomUUID === "function"
+        ? root.crypto.randomUUID()
+        : "browser-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 14);
+    }
+    return browserScannerClientId;
+  }
   let running = false;
   let scannerMode = "idle";
   let modeGeneration = 0;
@@ -63,7 +71,7 @@
         method: "POST",
         cache: "no-store",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ clientId: BROWSER_SCANNER_CLIENT_ID })
+        body: JSON.stringify({ clientId: getBrowserScannerClientId() })
       }, 8000);
       if (!response.ok) throw new Error("BROWSER_SCAN_HEARTBEAT_HTTP_" + response.status);
       const payload = await response.json().catch(() => ({}));
@@ -164,7 +172,7 @@
       );
       const snapshot = {
         source: "BROWSER",
-        browserClientId: BROWSER_SCANNER_CLIENT_ID,
+        browserClientId: getBrowserScannerClientId(),
         schemaVersion: 1,
         ok: true,
         status: "COMPLETED",
