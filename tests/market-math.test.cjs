@@ -556,3 +556,18 @@ test("paper exit applies the same confirmed-reversal rule to bullish positions",
   assert.equal(second.action, "EXIT");
   assert.equal(second.reason, "EARLY_EXIT");
 });
+
+
+test("paper early reversal defers when fresh futures VWAP is required but missing", () => {
+  const { evaluatePaperExit } = require("../market-math.js");
+  const position = { side: "BEARISH", entry: 100, target: 90, stopLoss: 110, adverseBars: 1 };
+  const adverse = { open: 100, high: 102, low: 99, close: 101 };
+  const indicators = { e9: 100.5, e20: 100.4, rsi: 60, macd: { hist: 0.1 } };
+  const missing = evaluatePaperExit(position, adverse, indicators, { requireFreshVwap: true });
+  assert.equal(missing.action, "HOLD");
+  assert.equal(missing.adverseBars, 1,
+    "missing VWAP must not reset or increment the completed-candle reversal streak");
+  const fresh = evaluatePaperExit(position, adverse, { ...indicators, vwap: 100 }, { requireFreshVwap: true });
+  assert.equal(fresh.action, "EXIT");
+  assert.equal(fresh.reason, "EARLY_EXIT");
+});
