@@ -323,6 +323,21 @@
   </div>
 </section>
 
+<section class="panel" id="backgroundSignalPanel" style="margin:12px 0;padding:14px;border:1px solid #294563;border-radius:12px;background:#0b1e33">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+    <h2 style="margin:0;font-size:15px;color:#d8eaff">BACKGROUND SIGNAL VALIDATION • APP CLOSED</h2>
+    <strong id="backgroundScanStatus" style="font-size:11px;color:#ffb52e">WAITING FOR BACKGROUND SCAN</strong>
+  </div>
+  <p id="backgroundScanUpdatedAt" style="margin:8px 0;color:#9eb6ce;font-size:11px">Last background scan: --</p>
+  <div style="overflow-x:auto">
+    <table style="width:100%;border-collapse:collapse;font-size:11px;color:#d8eaff;text-align:left">
+      <thead style="background:#10243b;color:#9eb6ce"><tr><th style="padding:8px">INDEX</th><th>TF</th><th>SIGNAL</th><th>CONTRACT</th><th>ENTRY / SL / TARGET</th></tr></thead>
+      <tbody id="backgroundSignalRows"><tr><td colspan="5" style="padding:10px;text-align:center">No background scan saved yet.</td></tr></tbody>
+    </table>
+  </div>
+  <p style="margin:9px 0 0;color:#ffd58a;font-size:10px">Runs only while this dashboard has no connected browser session. BUY CE / BUY PE expires after 120 seconds; expired signals are automatically changed to WAIT. No broker orders are placed.</p>
+</section>
+
 <section class="panel" id="multiIndexPaperPanel" style="margin:12px 0;padding:14px;border:1px solid #294563;border-radius:12px;background:#0b1e33">
   <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
     <h2 style="margin:0;font-size:15px;color:#d8eaff">SIX-INDEX OPTION PAPER POSITIONS</h2>
@@ -734,6 +749,100 @@
 })();
  
 
+/* PRIVATE BACKGROUND SIGNAL SNAPSHOT */
+(function () {
+  const statusNode = document.getElementById("backgroundScanStatus");
+  const updatedNode = document.getElementById("backgroundScanUpdatedAt");
+  const rowsNode = document.getElementById("backgroundSignalRows");
+  if (!statusNode || !updatedNode || !rowsNode) return;
+
+  function cell(row, value) {
+    const node = document.createElement("td");
+    node.textContent = value == null || value === "" ? "--" : String(value);
+    node.style.padding = "8px 6px";
+    node.style.borderTop = "1px solid #294563";
+    row.appendChild(node);
+  }
+
+  function price(value) {
+    const n = Number(value);
+    return Number.isFinite(n) ? n.toLocaleString("en-IN", { maximumFractionDigits: 2 }) : "--";
+  }
+
+  async function refreshBackgroundSignals() {
+    try {
+      const response = await fetch("/api/background-signals", {
+        method: "GET", cache: "no-store", credentials: "same-origin"
+      });
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      const payload = await response.json();
+      if (payload?.ok !== true) throw new Error(payload?.error || "BACKGROUND_SCAN_UNAVAILABLE");
+
+      const fresh = payload.fresh === true;
+      statusNode.textContent = fresh
+        ? (Number(payload.signalCount) || 0) + " FRESH SIGNAL(S) • " +
+          (Number(payload.summary?.buyCe) || 0) + " BUY CE • " +
+          (Number(payload.summary?.buyPe) || 0) + " BUY PE"
+        : payload.message === "BACKGROUND_SCAN_NOT_COMPLETED"
+          ? "WAIT • BACKGROUND SCAN NOT COMPLETED"
+          : "WAIT • VALIDATION EXPIRED";
+      statusNode.style.color = fresh && Number(payload.signalCount) > 0 ? "#19e65c" : "#ffb52e";
+      updatedNode.textContent = "Last background scan: " +
+        (payload.generatedAt ? new Date(payload.generatedAt).toLocaleString("en-IN") : "--");
+
+      rowsNode.replaceChildren();
+      const signals = fresh && Array.isArray(payload.signals) ? payload.signals : [];
+      if (!signals.length) {
+        const tr = document.createElement("tr");
+        const td = document.createElement("td");
+        td.colSpan = 5;
+        td.style.padding = "10px";
+        td.style.textAlign = "center";
+        td.textContent = fresh ? "NO FRESH BUY CE / BUY PE SIGNAL" :
+          payload.message === "BACKGROUND_SCAN_NOT_COMPLETED"
+            ? "WAITING FOR FIRST BACKGROUND SCAN" : "OLD SIGNAL LOCKED • WAIT FOR FRESH VALIDATION";
+        tr.appendChild(td);
+        rowsNode.appendChild(tr);
+        return;
+      }
+
+      for (const signal of signals) {
+        const tr = document.createElement("tr");
+        const plan = signal.optionAnalysis?.underlyingPlan || {};
+        const riskText = "E " + price(plan.entry) + " / SL " + price(plan.stopLoss) +
+          " / T " + price(plan.target);
+        cell(tr, signal.index);
+        cell(tr, Number(signal.interval) + "m");
+        cell(tr, signal.signalStatus);
+        cell(tr, signal.selectedContract);
+        cell(tr, riskText);
+        rowsNode.appendChild(tr);
+      }
+    } catch (error) {
+      statusNode.textContent = "BACKGROUND STATUS UNAVAILABLE";
+      statusNode.style.color = "#ffb52e";
+      updatedNode.textContent = "Check your signed-in dashboard connection.";
+      rowsNode.replaceChildren();
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = 5;
+      td.style.padding = "10px";
+      td.style.textAlign = "center";
+      td.textContent = String(error?.message || error).slice(0, 100);
+      tr.appendChild(td);
+      rowsNode.appendChild(tr);
+    }
+  }
+
+  refreshBackgroundSignals();
+  window.setInterval(() => {
+    if (document.visibilityState === "visible") refreshBackgroundSignals();
+  }, 15000);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") refreshBackgroundSignals();
+  });
+})();
+
 /* APP INSTALL */
 
 let installPrompt = null;
@@ -765,7 +874,7 @@ window.addEventListener("appinstalled", () => {
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js?v=20261224-05")
+    navigator.serviceWorker.register("./sw.js?v=20261224-06")
       .catch(error => {
         console.warn("Service worker unavailable:", error);
       });
