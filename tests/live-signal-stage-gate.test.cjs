@@ -96,16 +96,16 @@ test("Cloudflare public dashboard assets match the root dashboard assets", () =>
 test("Live Signals labels early exits by realized profit, loss or breakeven", () => {
   assert.equal(layout, publicLayout, "root and Worker dashboard layouts must stay byte-for-byte synchronized");
   const start = layout.indexOf("function earlyExitTitle(item) {");
-  const end = layout.indexOf("\\n  function makeLiveSignalCard(data)", start);
+  const end = layout.indexOf("\n  function makeLiveSignalCard(data)", start);
   assert.ok(start >= 0 && end > start, "early exit outcome formatter must exist");
   const source = layout.slice(start, end);
   const sandbox = {};
-  vm.runInNewContext(source + "\\nglobalThis.earlyExitTitle = earlyExitTitle;", sandbox);
+  vm.runInNewContext(source + "\nglobalThis.earlyExitTitle = earlyExitTitle;", sandbox);
   assert.equal(sandbox.earlyExitTitle({ grossPnl: 178.75, points: 2.75 }), "EARLY EXIT • PROFIT");
   assert.equal(sandbox.earlyExitTitle({ grossPnl: -178.75, points: -2.75 }), "EARLY EXIT • LOSS");
   assert.equal(sandbox.earlyExitTitle({ grossPnl: 0, points: 0 }), "EARLY EXIT • BREAKEVEN");
   assert.equal(sandbox.earlyExitTitle({ grossPnl: null, points: 2.75 }), "EARLY EXIT • PROFIT");
   assert.equal(sandbox.earlyExitTitle({ grossPnl: null, points: null }), "EARLY EXIT");
-  assert.match(layout, /\\["P&L", data\\.pnl\\]/);
-  assert.match(layout, /pnl: event\\.pnl/);
+  assert.match(layout, /\["P&L", data\.pnl\]/);
+  assert.match(layout, /pnl: event\.pnl/);
 });
