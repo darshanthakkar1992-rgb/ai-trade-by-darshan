@@ -18,8 +18,7 @@
   const MAX_PENDING_AGE_MS = 45000;
   // Keep all six index signals visible, but reserve only one global paper slot.
   const MAX_OPEN_POSITIONS = 1;
-  const PREMIUM_STOP_PCT = 20;
-  const TARGET_R = 1.5;
+  const PREMIUM_EMERGENCY_STOP_PCT = 20;
   const INITIAL_WALLET_BALANCE = 100000;
   const math = root.MarketMath || (typeof require === "function" ? require("./market-math.js") : null);
 
@@ -263,11 +262,40 @@
     }
 
     const entryPremium = ask;
-    const premiumRisk = entryPremium * PREMIUM_STOP_PCT / 100;
-    const targetPremium = entryPremium + premiumRisk * TARGET_R;
-    const stopLossPremium = entryPremium - premiumRisk;
-    if (![targetPremium, stopLossPremium].every(Number.isFinite) || stopLossPremium <= 0) {
-      return { available: false, transient: false, reason: "PREMIUM_RISK_PLAN_INVALID" };
+    const projection = math?.projectOptionPremiumLevels?.({
+      side,
+      entryPremium,
+      spot,
+      targetSpot: underlyingTarget,
+      stopSpot: underlyingStopLoss,
+      delta: contract.delta,
+      gamma: contract.gamma,
+      greeksSpot: contract.greeksSpot,
+      greeksReceivedAt: contract.greeksReceivedAt,
+      now,
+      maxGreekAgeMs: 120000,
+      maxSpotGapPct: 0.25
+    });
+    if (!projection?.available) {
+      const reason = projection?.reason || "OPTION_TARGET_PROJECTION_NOT_READY";
+      const transient = [
+        "OPTION_GREEKS_STALE_OR_UNVERIFIED",
+        "OPTION_GREEKS_SPOT_REFERENCE_STALE"
+      ].includes(reason);
+      return { available: false, transient, reason };
+    }
+    const targetPremium = projection.targetPremium;
+    const stopLossPremium = Math.max(
+      entryPremium * (1 - PREMIUM_EMERGENCY_STOP_PCT / 100),
+      projection.stopLossPremium
+    );
+    const premiumRisk = entryPremium - stopLossPremium;
+    const premiumRewardRisk = premiumRisk > 0
+      ? (targetPremium - entryPremium) / premiumRisk : NaN;
+    if (![targetPremium, stopLossPremium, premiumRewardRisk].every(Number.isFinite) ||
+        stopLossPremium <= 0 || stopLossPremium >= entryPremium ||
+        targetPremium <= entryPremium || premiumRewardRisk < 1.5) {
+      return { available: false, reason: "OPTION_PREMIUM_REWARD_RISK_BELOW_1_5" };
     }
     return {
       available: true,
@@ -283,6 +311,13 @@
         signalCandleAt: candidate.lastCandleAt,
         candidateKey: candidateKey(candidate),
         entryPremium, targetPremium, stopLossPremium,
+        premiumRewardRisk: Number(premiumRewardRisk.toFixed(2)),
+        targetMethod: projection.method,
+        targetGreeksReceivedAt: projection.greeksReceivedAt,
+        targetGreeksSpot: projection.greeksSpot,
+        targetReferenceSpot: projection.spotReference,
+        targetUnderlyingLevel: projection.targetSpot,
+        stopUnderlyingLevel: projection.stopSpot,
         lastBid: bid, lastAsk: ask, lastLtp: ltp,
         lastQuoteAt: quote.timestamp,
         quoteStatus: "LIVE BID • ASK VERIFIED",
