@@ -961,6 +961,7 @@ export class MarketFeedRelay {
       });
     }
     if (request.method === "POST" && internalUrl.pathname === "/internal/scanner/save") {
+      return this.withScannerCoordinationLock(async () => {
       const now = Date.now();
       // Do not discard a completed read-only scan just because the dashboard
       // became active while it was running. The UI hides snapshots while RUNNING
@@ -994,6 +995,7 @@ export class MarketFeedRelay {
         generatedAt: safeSnapshot.generatedAt,
         signalCount: safeSnapshot.signalCount
       }, 200);
+      });
     }
     if (request.method === "POST" && internalUrl.pathname === "/internal/scanner/status") {
       let payload;
