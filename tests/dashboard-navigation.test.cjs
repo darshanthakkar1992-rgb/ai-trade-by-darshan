@@ -302,12 +302,11 @@ test("Market Overview quote prefetch runs alongside status verification and is d
 });
 
 
-test("Signal Accuracy shows profit, loss, break-even, overall accuracy and closed count", () => {
+test("Signal Accuracy displays only profit, loss and overall accuracy percentages", () => {
   assert.match(layout, /id="dashboardProfitPct"/);
   assert.match(layout, /id="dashboardLossPct"/);
-  assert.match(layout, /id="dashboardBreakEvenPct"/);
   assert.match(layout, /id="dashboardAccuracyPct"/);
-  assert.match(layout, /id="dashboardClosedSignals"/);
+  assert.doesNotMatch(layout, /dashboardBreakEvenPct|dashboardClosedSignals|Break-even %|Closed Signals/);
   assert.match(layout, /getAccuracySummary\?\.\(\)/);
   assert.match(layout, /overallAccuracyPercent/);
   assert.match(styles, /dashboard-accuracy-grid\{display:grid;grid-template-columns:repeat\(auto-fit,minmax\(105px,1fr\)\)/);

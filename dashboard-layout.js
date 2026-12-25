@@ -134,9 +134,7 @@
           '<div class="dashboard-accuracy-grid">' +
             '<div><small>Profit %</small><strong id="dashboardProfitPct">--</strong></div>' +
             '<div><small>Loss %</small><strong id="dashboardLossPct">--</strong></div>' +
-            '<div><small>Break-even %</small><strong id="dashboardBreakEvenPct">--</strong></div>' +
-            '<div><small>Overall Accuracy</small><strong id="dashboardAccuracyPct">--</strong></div>' +
-            '<div><small>Closed Signals</small><strong id="dashboardClosedSignals">0</strong></div>' +
+            '<div><small>Overall Accuracy %</small><strong id="dashboardAccuracyPct">--</strong></div>' +
           '</div>' +
         '</section>' +
       '</section>' +
@@ -994,9 +992,7 @@
     const formatPercent = value => Number.isFinite(value) ? value.toFixed(1) + "%" : "--";
     byId("dashboardProfitPct").textContent = formatPercent(summary?.profitPercent);
     byId("dashboardLossPct").textContent = formatPercent(summary?.lossPercent);
-    byId("dashboardBreakEvenPct").textContent = formatPercent(summary?.breakEvenPercent);
     byId("dashboardAccuracyPct").textContent = formatPercent(summary?.overallAccuracyPercent);
-    byId("dashboardClosedSignals").textContent = String(summary?.totalClosedSignals ?? 0);
   }
 
 
