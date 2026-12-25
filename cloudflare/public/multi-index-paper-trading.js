@@ -493,6 +493,45 @@
     };
   }
 
+  function getIndexPerformanceSummary(index, trades = state.history) {
+    const selectedIndex = String(index || "").trim().toUpperCase();
+    if (!INDEXES.includes(selectedIndex)) return null;
+
+    let wins = 0;
+    let losses = 0;
+    let breakEvenTrades = 0;
+    let netPoints = 0;
+    const rows = Array.isArray(trades) ? trades : [];
+
+    for (const item of rows) {
+      if (String(item?.index || "").toUpperCase() !== selectedIndex) continue;
+      const entry = finite(item?.entryPremium);
+      const exit = finite(item?.exitPremium);
+      if (entry == null || entry <= 0 || exit == null || exit <= 0) continue;
+
+      const recordedPoints = item?.points == null ? null : finite(item.points);
+      const points = recordedPoints == null ? exit - entry : recordedPoints;
+      if (!Number.isFinite(points)) continue;
+
+      netPoints += points;
+      if (points > 0.005) wins++;
+      else if (points < -0.005) losses++;
+      else breakEvenTrades++;
+    }
+
+    const totalClosedTrades = wins + losses + breakEvenTrades;
+    return {
+      index: selectedIndex,
+      totalClosedTrades,
+      wins,
+      losses,
+      breakEvenTrades,
+      winRatePercent: totalClosedTrades
+        ? Number((wins / totalClosedTrades * 100).toFixed(1)) : null,
+      netPoints: totalClosedTrades ? Number(netPoints.toFixed(2)) : null
+    };
+  }
+
   function completedStatus(item) {
     const reason = String(item?.reason || "");
     if (reason === "TARGET" || reason === "UNDERLYING_TARGET") return "TARGET HIT";
@@ -1038,7 +1077,7 @@
     getPosition: index => state.positions[index] ? { ...state.positions[index] } : null,
     getPositions: () => Object.values(state.positions).map(item => ({ ...item })),
     getHistory: () => state.history.map(item => ({ ...item })),
-    getAccuracySummary,
+    getAccuracySummary, getIndexPerformanceSummary,
     getSignalAudit: () => state.signalAudit.map(item => ({ ...item })),
     getPendingCandidates: () => [...pending.values()].map(item => ({
       key: item.key, index: item.candidate.index,
