@@ -305,7 +305,7 @@ test("Market Overview quote prefetch runs alongside status verification and is d
 
 
 test("Dashboard Overall Performance aggregates all six indices and displays only three accuracy percentages", () => {
-  assert.match(layout, /<h3>Overall Performance<\\/h3>/);
+  assert.match(layout, /<h3>Overall Performance<\/h3>/);
   assert.match(layout, /All six indices • Closed paper trades/);
   assert.match(layout, /id="dashboardProfitPct"/);
   assert.match(layout, /id="dashboardLossPct"/);
@@ -314,10 +314,10 @@ test("Dashboard Overall Performance aggregates all six indices and displays only
   const accuracyStart = layout.indexOf("function renderAccuracy()");
   const accuracyEnd = layout.indexOf("function tradeTypeForInterval", accuracyStart);
   const accuracyBody = layout.slice(accuracyStart, accuracyEnd);
-  assert.match(accuracyBody, /getAccuracySummary\\?\\.\\(\\)/);
+  assert.match(accuracyBody, /getAccuracySummary\?\.\(\)/);
   assert.doesNotMatch(accuracyBody, /getIndexPerformanceSummary/);
   assert.match(layout, /overallAccuracyPercent/);
-  assert.match(styles, /dashboard-accuracy-grid\\{display:grid;grid-template-columns:repeat\\(auto-fit,minmax\\(105px,1fr\\)\\)/);
+  assert.match(styles, /dashboard-accuracy-grid\{display:grid;grid-template-columns:repeat\(auto-fit,minmax\(105px,1fr\)\)/);
 });
 
 test("Paper Trading shows one index-wise performance table for all six indices", () => {
