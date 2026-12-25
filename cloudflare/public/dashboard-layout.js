@@ -134,7 +134,9 @@
           '<div class="dashboard-accuracy-grid">' +
             '<div><small>Profit %</small><strong id="dashboardProfitPct">--</strong></div>' +
             '<div><small>Loss %</small><strong id="dashboardLossPct">--</strong></div>' +
-            '<div><small>Accuracy</small><strong id="dashboardAccuracyPct">--</strong></div>' +
+            '<div><small>Break-even %</small><strong id="dashboardBreakEvenPct">--</strong></div>' +
+            '<div><small>Overall Accuracy</small><strong id="dashboardAccuracyPct">--</strong></div>' +
+            '<div><small>Closed Signals</small><strong id="dashboardClosedSignals">0</strong></div>' +
           '</div>' +
         '</section>' +
       '</section>' +
@@ -988,20 +990,13 @@
   }
 
   function renderAccuracy() {
-    const trades = window.MultiIndexPaperTrading?.getHistory?.() || [];
-    const valid = trades.filter(item => item && item.grossPnl != null &&
-      Number.isFinite(Number(item.grossPnl)) && Number.isFinite(Number(item.entryPremium)) &&
-      Number(item.entryPremium) > 0 && Number(item.lotSize) > 0);
-    const capital = valid.reduce((sum, item) => sum + Number(item.entryPremium) * Number(item.lotSize), 0);
-    const wins = valid.filter(item => Number(item.grossPnl) > 0);
-    const losses = valid.filter(item => Number(item.grossPnl) < 0);
-    const profit = wins.reduce((sum, item) => sum + Number(item.grossPnl), 0);
-    const loss = Math.abs(losses.reduce((sum, item) => sum + Number(item.grossPnl), 0));
-    byId("dashboardProfitPct").textContent = capital > 0 ? (profit / capital * 100).toFixed(1) + "%" : "--";
-    byId("dashboardLossPct").textContent = capital > 0 ? (loss / capital * 100).toFixed(1) + "%" : "--";
-    const decided = wins.length + losses.length;
-    byId("dashboardAccuracyPct").textContent = decided
-      ? (wins.length / decided * 100).toFixed(1) + "%" : "--";
+    const summary = window.MultiIndexPaperTrading?.getAccuracySummary?.() || null;
+    const formatPercent = value => Number.isFinite(value) ? value.toFixed(1) + "%" : "--";
+    byId("dashboardProfitPct").textContent = formatPercent(summary?.profitPercent);
+    byId("dashboardLossPct").textContent = formatPercent(summary?.lossPercent);
+    byId("dashboardBreakEvenPct").textContent = formatPercent(summary?.breakEvenPercent);
+    byId("dashboardAccuracyPct").textContent = formatPercent(summary?.overallAccuracyPercent);
+    byId("dashboardClosedSignals").textContent = String(summary?.totalClosedSignals ?? 0);
   }
 
 
