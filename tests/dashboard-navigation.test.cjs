@@ -353,3 +353,33 @@ test("Paper Trading shows one index-wise performance table for all six indices",
   assert.doesNotMatch(layout, /dashboardLegacyMetricsMount/);
   assert.match(styles, /dashboard-index-performance-table/);
 });
+
+
+test("Each index detail shows its own completed paper signal history with entry, target, SL and exit details", () => {
+  const detailStart = layout.indexOf('id="dashboardIndexDetail"');
+  const signalsStart = layout.indexOf('id="view-signals"');
+  const detailMarkup = layout.slice(detailStart, signalsStart);
+  assert.match(detailMarkup, /id="dashboardIndexSignalHistory"/);
+  assert.match(detailMarkup, /id="dashboardSignalHistoryCards"/);
+  assert.match(layout, /function renderIndexSignalHistory\(index\)/);
+  assert.match(layout, /filter\(item => item && item\.index === index\)/);
+  assert.match(layout, /makeField\("ENTRY PREMIUM"/);
+  assert.match(layout, /makeField\("TARGET"/);
+  assert.match(layout, /makeField\("STOP LOSS"/);
+  assert.match(layout, /makeField\("ACTUAL EXIT"/);
+  assert.match(layout, /makeField\("EXIT REASON"/);
+  assert.match(layout, /makeField\("RESULT"/);
+  assert.match(layout, /renderIndexSignalHistory\(index\)/);
+  assert.match(paperTrading, /entryPremium: position\.entryPremium, targetPremium: position\.targetPremium/);
+  assert.match(paperTrading, /stopLossPremium: position\.stopLossPremium, exitPremium, points/);
+  assert.match(paperTrading, /reason, entryTime: position\.entryTime, exitTime:/);
+});
+
+test("Per-index signal history styles are responsive and both deployments share identical UI assets", () => {
+  assert.match(styles, /\.dashboard-signal-history-fields\{display:grid/);
+  assert.match(styles, /@media\(max-width:640px\)\{\.dashboard-signal-history-fields/);
+  assert.match(html, /styles\.css\?v=20261225-05/);
+  assert.match(html, /dashboard-layout\.js\?v=20261225-07/);
+  assert.match(fs.readFileSync("cloudflare/public/dashboard-layout.js", "utf8"), /dashboardIndexSignalHistory/);
+  assert.match(fs.readFileSync("cloudflare/public/index.html", "utf8"), /styles\.css\?v=20261225-05/);
+});
