@@ -73,8 +73,8 @@ test("HTML, service worker and versioned signal assets stay synchronized", () =>
   assert.match(html, /multi-index-paper-trading\.js\?v=20261225-05/);
   assert.match(html, /script\.js\?v=20261223-09/);
   assert.match(html, /styles\.css\?v=20261225-04/);
-  assert.match(html, /dashboard-layout\.js\?v=20261225-05/);
-  assert.match(sw, /ai-trade-darshan-v224/);
+  assert.match(html, /dashboard-layout\.js\?v=20261225-06/);
+  assert.match(sw, /ai-trade-darshan-v225/);
   for (const asset of [
     "./multi-index-option-engine.js?v=20261222-13",
     "./market-math.js?v=20261223-01",
@@ -82,7 +82,7 @@ test("HTML, service worker and versioned signal assets stay synchronized", () =>
     "./multi-index-paper-trading.js?v=20261225-05",
     "./script.js?v=20261223-09",
     "./styles.css?v=20261225-04",
-    "./dashboard-layout.js?v=20261225-05"
+    "./dashboard-layout.js?v=20261225-06"
   ]) assert.ok(sw.includes(asset), "service worker is missing " + asset);
 });
 
@@ -123,16 +123,17 @@ test("background validation heading stays neutral and legacy browser-active stat
   assert.match(html, /BACKGROUND SIGNAL VALIDATION/);
   assert.doesNotMatch(html, /BACKGROUND SIGNAL VALIDATION • APP CLOSED/);
   assert.match(html, /WAIT • SERVER SCAN REFRESH PENDING/);
-  assert.match(sw, /ai-trade-darshan-v224/);
+  assert.match(sw, /ai-trade-darshan-v225/);
   assert.equal(publicHtml, html, "root and Worker HTML must stay synchronized");
   assert.equal(publicSw, sw, "root and Worker service workers must stay synchronized");
 });
 
-test("raw multi-index scanner is kept inside advanced diagnostics, not Dashboard or Chart", () => {
+test("background validation and raw scanner diagnostics are mounted only on Dashboard", () => {
   assert.ok(layout.includes('move("#multiIndexScannerPanel", "dashboardDiagnosticsMount")'));
-  assert.ok(!layout.includes("dashboardScannerMount"), "normal Dashboard must not mount the raw scanner");
+  assert.ok(layout.includes('move("#backgroundSignalPanel", "dashboardDiagnosticsMount")'));
   assert.ok(layout.includes('<div id="dashboardDiagnosticsMount"></div>'));
-  assert.ok(layout.includes('<details class="dashboard-advanced"><summary>Advanced feed and scanner diagnostics</summary>'));
+  assert.ok(!layout.includes('<div id="dashboardDiagnosticsMount"></div></details>'),
+    "scanner diagnostics must not be nested under Live Signals");
   assert.ok(layout.includes('window.MultiIndexScanner?.renderLatest?.()'),
     "moving the scanner must not disable its diagnostic refresh");
   assert.equal(layout, publicLayout, "root and Worker scanner layout must remain synchronized");
@@ -155,7 +156,7 @@ test("background scan RUNNING state takes priority over the previous fresh snaps
   assert.match(block, /statusNode\.textContent = scanRunning \? waitingStatus/);
   assert.match(html, /td\.textContent = scanRunning\s*\?/);
   assert.match(html, /NEW BACKGROUND SCAN IN PROGRESS • WAIT FOR COMPLETION/);
-  assert.match(sw, /ai-trade-darshan-v224/);
+  assert.match(sw, /ai-trade-darshan-v225/);
   assert.match(html, /sw\.js\?v=20261224-08/);
   assert.equal(publicHtml, html, "root and Worker HTML must stay synchronized");
   assert.equal(publicSw, sw, "root and Worker service workers must stay synchronized");

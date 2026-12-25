@@ -77,10 +77,19 @@ test("chart and overview mounts belong to index detail; the Option Chain stays o
   assert.match(layout, /const mount = byId\("dashboardOptionStorageMount"\)/);
 });
 
-test("Live Signals remains a separate tab for live signal cards and diagnostics", () => {
-  assert.match(layout, /data-view="signals"/);
-  assert.match(layout, /id="dashboardSignalCards"/);
-  assert.match(layout, /Advanced feed and scanner diagnostics/);
+test("Background validation diagnostics appear only on Dashboard, not in other tabs", () => {
+  const dashboardStart = layout.indexOf('id="view-dashboard"');
+  const signalsStart = layout.indexOf('id="view-signals"');
+  const ordersStart = layout.indexOf('id="view-orders"');
+  const paperStart = layout.indexOf('id="view-paper"');
+  const historyStart = layout.indexOf('id="view-history"');
+  const dashboardMarkup = layout.slice(dashboardStart, signalsStart);
+  const otherTabMarkup = layout.slice(signalsStart, historyStart);
+  assert.match(dashboardMarkup, /id="dashboardDiagnosticsMount"/);
+  assert.doesNotMatch(otherTabMarkup, /dashboardDiagnosticsMount|Background Signal Validation|Advanced feed and scanner diagnostics/);
+  assert.match(layout, /move\("#multiIndexScannerPanel", "dashboardDiagnosticsMount"\)/);
+  assert.match(layout, /move\("#backgroundSignalPanel", "dashboardDiagnosticsMount"\)/);
+  assert.match(layout, /window\.MultiIndexScanner\?\.renderLatest\?\.\(\)/);
 });
 
 
