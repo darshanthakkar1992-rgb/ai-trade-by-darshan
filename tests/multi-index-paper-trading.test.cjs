@@ -358,8 +358,8 @@ test("completed order status keeps Target, SL and Early Exit as separate reasons
   assert.equal(completedStatus({ reason: "TARGET", points: 34.6 }), "TARGET HIT");
   assert.equal(completedStatus({ reason: "UNDERLYING_TARGET", points: 3.9 }), "TARGET HIT");
   assert.equal(completedStatus({ reason: "STOP_LOSS", points: -23.5 }), "SL HIT");
-  assert.equal(completedStatus({ reason: "UNDERLYING_STOP_LOSS", points: 3.9 }), "SL HIT");
-  assert.equal(completedStatus({ reason: "UNDERLYING_STOP_LOSS", points: -3.9 }), "SL HIT");
+  assert.equal(completedStatus({ reason: "UNDERLYING_STOP_LOSS", points: 3.9 }), "EARLY EXIT • PROFIT");
+  assert.equal(completedStatus({ reason: "UNDERLYING_STOP_LOSS", points: -3.9 }), "EARLY EXIT • LOSS");
   assert.equal(completedStatus({ reason: "EARLY_EXIT", points: 3.9 }), "EARLY EXIT • PROFIT");
   assert.equal(completedStatus({ reason: "EARLY_EXIT", points: -3.9 }), "EARLY EXIT • LOSS");
   assert.equal(completedStatus({ reason: "EARLY_EXIT", points: 0 }), "EARLY EXIT");
