@@ -90,7 +90,9 @@ test("Orders shows only NO ACTIVE ORDERS before any paper trade exists", () => {
   assert.match(layout, /getHistory\?\.\(\)/);
   assert.match(layout, /if \(empty\) empty\.hidden = hasActiveOrders/);
   assert.match(layout, /multiPanel\.hidden = !hasActiveOrders && !hasMultiHistory/);
-  assert.match(layout, /legacyPanel\.hidden = legacyCount === 0/);
+  assert.match(layout, /legacyRows = byId\("paperJournalRows"\)/);
+  assert.match(layout, /legacyPanel\.hidden = !hasLegacyHistory/);
+  assert.doesNotMatch(layout, /legacyCount = Number\.parseInt\(byId\("paperTradeCount"/);
 });
 
 test("Orders active and completed sections are hidden independently when empty", () => {
@@ -310,4 +312,12 @@ test("Signal Accuracy displays only profit, loss and overall accuracy percentage
   assert.match(layout, /getAccuracySummary\?\.\(\)/);
   assert.match(layout, /overallAccuracyPercent/);
   assert.match(styles, /dashboard-accuracy-grid\{display:grid;grid-template-columns:repeat\(auto-fit,minmax\(105px,1fr\)\)/);
+});
+
+
+test("NIFTY Paper Performance uses NIFTY-only closed trades from the six-index journal", () => {
+  assert.match(layout, /function renderNiftyPaperPerformance\(\)/);
+  assert.match(layout, /getIndexPerformanceSummary\?\.\("NIFTY"\)/);
+  assert.match(layout, /renderNiftyPaperPerformance\(\)/);
+  assert.match(layout, /Current NIFTY results • Six-Index paper journal/);
 });
