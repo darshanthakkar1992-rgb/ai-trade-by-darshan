@@ -300,3 +300,15 @@ test("Market Overview quote prefetch runs alongside status verification and is d
   assert.match(body, /applyAllIndexLiveQuotePayload\(pending\)/);
   assert.match(script, /coveragePendingOverviewPayload/);
 });
+
+
+test("Signal Accuracy shows profit, loss, break-even, overall accuracy and closed count", () => {
+  assert.match(layout, /id="dashboardProfitPct"/);
+  assert.match(layout, /id="dashboardLossPct"/);
+  assert.match(layout, /id="dashboardBreakEvenPct"/);
+  assert.match(layout, /id="dashboardAccuracyPct"/);
+  assert.match(layout, /id="dashboardClosedSignals"/);
+  assert.match(layout, /getAccuracySummary\?\.\(\)/);
+  assert.match(layout, /overallAccuracyPercent/);
+  assert.match(styles, /dashboard-accuracy-grid\{display:grid;grid-template-columns:repeat\(auto-fit,minmax\(105px,1fr\)\)/);
+});
