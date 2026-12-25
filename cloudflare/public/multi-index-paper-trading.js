@@ -58,6 +58,29 @@
     return stamp != null && now - stamp >= -30000 && now - stamp <= maxAgeMs;
   }
 
+  function getOpenPositionDisplay(position, now = Date.now()) {
+    const entryPremium = finite(position?.entryPremium);
+    const lotSize = finite(position?.lotSize);
+    const quoteFresh = isFreshQuote({ timestamp: position?.lastQuoteAt }, now);
+    const bid = quoteFresh ? finite(position?.lastBid) : null;
+    const ltp = quoteFresh ? finite(position?.lastLtp) : null;
+    const grossPnl = entryPremium != null && entryPremium > 0 &&
+      lotSize != null && lotSize > 0 && bid != null && bid > 0
+      ? Number(((bid - entryPremium) * lotSize).toFixed(2)) : null;
+    const changePercent = entryPremium != null && entryPremium > 0 && bid != null && bid > 0
+      ? Number(((bid - entryPremium) / entryPremium * 100).toFixed(2)) : null;
+    return {
+      index: String(position?.index || "").toUpperCase(),
+      entryPremium,
+      lotSize,
+      ltp: ltp != null && ltp > 0 ? ltp : null,
+      grossPnl,
+      changePercent,
+      quoteFresh,
+      manualExitPending: position?.pendingExitReason === "MANUAL_EXIT"
+    };
+  }
+
   function getSpotSnapshot(index) {
     try {
       return typeof root.AITradeGetIndexPrice === "function"
@@ -318,7 +341,7 @@
         targetReferenceSpot: projection.spotReference,
         targetUnderlyingLevel: projection.targetSpot,
         stopUnderlyingLevel: projection.stopSpot,
-        lastBid: bid, lastAsk: ask, lastLtp: ltp,
+        lastBid: bid, lastBidQty: bidQty, lastAsk: ask, lastLtp: ltp,
         lastQuoteAt: quote.timestamp,
         quoteStatus: "LIVE BID • ASK VERIFIED",
         underlyingEntry, underlyingStopLoss, underlyingTarget,
@@ -539,6 +562,7 @@
 
   function completedStatus(item) {
     const reason = String(item?.reason || "");
+    if (reason === "MANUAL_EXIT") return "MANUAL EXIT";
     if (reason === "TARGET" || reason === "UNDERLYING_TARGET") return "TARGET HIT";
     if (reason === "STOP_LOSS") return "SL HIT";
     if (reason === "MARKET_CLOSE" || reason === "UNDERLYING_MARKET_CLOSE") return "MARKET CLOSE";
@@ -668,12 +692,11 @@
     ].map(id => root.document.getElementById(id));
     if (walletFields.some(isElementVisible)) renderWallet();
 
-    const openBody = root.document.getElementById("multiIndexPaperOpenRows");
+    const openCards = root.document.getElementById("multiIndexPaperOpenCards");
     const historyBody = root.document.getElementById("multiIndexPaperHistoryRows");
-    const openVisible = isElementVisible(openBody);
+    const openVisible = isElementVisible(openCards);
     const historyVisible = isElementVisible(historyBody);
-    // Progress callbacks can arrive throughout a 60-feed scan. Avoid rebuilding
-    // hidden orders tables; activateView() calls render() when the user opens them.
+    // Avoid rebuilding hidden Orders content during background scanner updates.
     if (!openVisible && !historyVisible) return;
 
     const statusNode = root.document.getElementById("multiIndexPaperStatus");
@@ -697,20 +720,80 @@
     if (pnlNode && isElementVisible(pnlNode)) pnlNode.textContent = state.history.length
       ? (totalPnl > 0 ? "+" : "") + money(totalPnl) : "--";
 
-    if (openBody && openVisible) {
-      openBody.replaceChildren();
-      if (!positions.length) emptyRow(openBody, 8, "No active six-index paper positions.");
+    if (openCards && openVisible) {
+      openCards.replaceChildren();
       for (const item of positions.sort((a, b) => INDEXES.indexOf(a.index) - INDEXES.indexOf(b.index))) {
-        const row = root.document.createElement("tr");
-        addCell(row, item.index);
-        addCell(row, "BUY " + item.optionType + " • " + item.interval + "m");
-        addCell(row, item.symbol || (item.strikePrice + " " + item.optionType));
-        addCell(row, money(item.entryPremium));
-        addCell(row, money(item.targetPremium));
-        addCell(row, money(item.stopLossPremium));
-        addCell(row, money(item.lastBid));
-        addCell(row, item.status || "PAPER MONITORING");
-        openBody.appendChild(row);
+        const display = getOpenPositionDisplay(item);
+        const card = root.document.createElement("article");
+        card.className = "paper-open-position-card";
+        card.dataset.index = item.index;
+
+        const heading = root.document.createElement("div");
+        heading.className = "paper-open-position-heading";
+        const contract = root.document.createElement("strong");
+        contract.className = "paper-open-position-contract";
+        const expiry = String(item.expiry || "");
+        const expiryLabel = /^\d{4}-\d{2}-\d{2}$/.test(expiry)
+          ? new Date(expiry + "T00:00:00Z").toLocaleDateString("en-GB", {
+            day: "2-digit", month: "short", year: "2-digit", timeZone: "UTC"
+          })
+          : "";
+        contract.textContent = item.symbol || [
+          item.index, expiryLabel, item.strikePrice, item.optionType
+        ].filter(Boolean).join(" ");
+        const pnl = root.document.createElement("strong");
+        pnl.className = "paper-open-position-pnl";
+        const pnlValue = display.grossPnl;
+        pnl.dataset.direction = pnlValue == null ? "unknown"
+          : pnlValue > 0.005 ? "positive" : pnlValue < -0.005 ? "negative" : "flat";
+        pnl.textContent = pnlValue == null ? "--"
+          : (pnlValue > 0.005 ? "+₹" : pnlValue < -0.005 ? "-₹" : "₹") + money(Math.abs(pnlValue));
+        heading.append(contract, pnl);
+
+        const detail = root.document.createElement("div");
+        detail.className = "paper-open-position-details";
+        const average = root.document.createElement("span");
+        average.textContent = "1 Lot • Avg. " + (display.entryPremium == null ? "--" : "₹" + money(display.entryPremium));
+        const ltp = root.document.createElement("span");
+        const percent = display.changePercent == null ? "--"
+          : (display.changePercent > 0 ? "+" : "") + display.changePercent.toFixed(2) + "%";
+        ltp.textContent = "LTP " + (display.ltp == null ? "--" : "₹" + money(display.ltp)) +
+          " (" + percent + ")";
+        ltp.className = display.changePercent == null ? "is-unavailable"
+          : display.changePercent > 0.005 ? "is-positive"
+            : display.changePercent < -0.005 ? "is-negative" : "is-flat";
+        detail.append(average, ltp);
+
+        const footer = root.document.createElement("div");
+        footer.className = "paper-open-position-footer";
+        const badges = root.document.createElement("div");
+        badges.className = "paper-open-position-badges";
+        const side = root.document.createElement("span");
+        side.className = "paper-open-position-side";
+        side.textContent = "BUY";
+        const paper = root.document.createElement("span");
+        paper.className = "paper-open-position-paper-tag";
+        paper.textContent = "PAPER";
+        const lot = root.document.createElement("span");
+        lot.className = "paper-open-position-lot-size";
+        lot.textContent = "(1 Lot = " + (display.lotSize == null ? "--" : String(display.lotSize)) + ")";
+        badges.append(side, paper, lot);
+
+        const exit = root.document.createElement("button");
+        exit.type = "button";
+        exit.className = "paper-open-position-exit";
+        exit.textContent = display.manualExitPending ? "EXIT REQUESTED" : "EXIT PAPER AT MARKET";
+        exit.disabled = !started || display.manualExitPending;
+        exit.title = !started
+          ? "Switch to LIVE mode to request a paper exit"
+          : display.manualExitPending
+            ? "Waiting for a fresh executable bid to close this paper position"
+            : "Close this paper position using a fresh executable option bid; no broker order is sent";
+        exit.addEventListener("click", () => { requestManualExit(item.index); });
+        footer.append(badges, exit);
+
+        card.append(heading, detail, footer);
+        openCards.appendChild(card);
       }
     }
     if (historyBody && historyVisible) {
@@ -941,6 +1024,7 @@
           continue;
         }
         position.lastBid = bid;
+        position.lastBidQty = bidQty;
         position.lastAsk = finite(quote.askPrice);
         position.lastLtp = finite(quote.lastPrice);
         position.lastQuoteAt = quote.timestamp;
@@ -973,6 +1057,19 @@
       quoteInFlight = false;
       render();
     }
+  }
+
+  function requestManualExit(index) {
+    const selectedIndex = String(index || "").trim().toUpperCase();
+    const position = state.positions[selectedIndex];
+    if (!position || !started || position.pendingExitReason) return false;
+    position.pendingExitReason = "MANUAL_EXIT";
+    position.status = "PAPER EXIT REQUESTED • WAITING FOR FRESH BID";
+    lastStatus = "PAPER EXIT REQUESTED • " + selectedIndex;
+    persist();
+    render();
+    refreshQuotes();
+    return true;
   }
 
   function onScanProgress(rows, meta = {}) {
@@ -1075,7 +1172,7 @@
   render();
 
   const api = Object.freeze({
-    start, stop, onScanProgress, refreshQuotes, render, importLegacy,
+    start, stop, onScanProgress, refreshQuotes, render, importLegacy, requestManualExit, getOpenPositionDisplay,
     isElementVisible,
     isEnabled: () => started,
     isEntryEnabled: () => started && allowNewEntries,
