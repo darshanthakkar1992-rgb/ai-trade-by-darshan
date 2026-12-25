@@ -624,6 +624,34 @@ test("paper exit receives only fresh matching-candle nearest-futures VWAP", () =
 });
 
 
+test("open position card values use a fresh executable bid and one-lot P&L", () => {
+  const display = paperTrading.getOpenPositionDisplay({
+    index: "NIFTY", entryPremium: 100, lotSize: 65,
+    lastBid: 104, lastLtp: 104.25,
+    lastQuoteAt: new Date(now).toISOString()
+  }, now);
+  assert.equal(display.index, "NIFTY");
+  assert.equal(display.entryPremium, 100);
+  assert.equal(display.lotSize, 65);
+  assert.equal(display.ltp, 104.25);
+  assert.equal(display.grossPnl, 260);
+  assert.equal(display.changePercent, 4);
+  assert.equal(display.quoteFresh, true);
+
+  const stale = paperTrading.getOpenPositionDisplay({
+    index: "NIFTY", entryPremium: 100, lotSize: 65,
+    lastBid: 104, lastLtp: 104.25,
+    lastQuoteAt: new Date(now - 10 * 60 * 1000).toISOString()
+  }, now);
+  assert.equal(stale.grossPnl, null);
+  assert.equal(stale.ltp, null);
+  assert.equal(stale.quoteFresh, false);
+});
+
+test("manual paper exit is classified separately from automatic stop and target exits", () => {
+  assert.equal(paperTrading.completedStatus({ reason: "MANUAL_EXIT" }), "MANUAL EXIT");
+});
+
 test("accuracy summary calculates profitable, losing and break-even shares from all closed trades", () => {
   const summary = paperTrading.getAccuracySummary([
     { entryPremium: 105.25, exitPremium: 108.00, lotSize: 50, grossPnl: null },

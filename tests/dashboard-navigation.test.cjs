@@ -9,6 +9,7 @@ const html = fs.readFileSync("index.html", "utf8");
 const styles = fs.readFileSync("styles.css", "utf8");
 const script = fs.readFileSync("script.js", "utf8");
 const scanner = fs.readFileSync("multi-market-scanner.js", "utf8");
+const paperTrading = fs.readFileSync("multi-index-paper-trading.js", "utf8");
 
 test("Dashboard keeps index card DOM stable during periodic quote updates", () => {
   assert.match(layout, /const dashboardCardNodes = new Map\(\)/);
@@ -93,6 +94,15 @@ test("Orders shows only NO ACTIVE ORDERS before any paper trade exists", () => {
   assert.match(layout, /legacyRows = byId\("paperJournalRows"\)/);
   assert.match(layout, /legacyPanel\.hidden = !hasLegacyHistory/);
   assert.doesNotMatch(layout, /legacyCount = Number\.parseInt\(byId\("paperTradeCount"/);
+});
+
+test("Open paper positions render as compact live-P&L cards rather than a wide table", () => {
+  assert.match(html, /id="multiIndexPaperOpenCards"/);
+  assert.doesNotMatch(html, /id="multiIndexPaperOpenRows"/);
+  assert.match(paperTrading, /multiIndexPaperOpenCards/);
+  assert.match(paperTrading, /requestManualExit/);
+  assert.match(styles, /paper-open-position-card/);
+  assert.match(styles, /paper-open-position-pnl/);
 });
 
 test("Orders active and completed sections are hidden independently when empty", () => {
