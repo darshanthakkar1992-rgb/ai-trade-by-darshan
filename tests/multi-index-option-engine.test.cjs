@@ -418,7 +418,7 @@ const mismatch = { ...bullishChain, expectedSpot: 26000 };
 assert.equal(globalThis.MultiIndexOptionEngine.summarizeChain(mismatch).valid, false);
 
 const mixedExpiry = { ...bullishChain, data: bullishChain.data.map((row, i) =>
-  i ? { ...row, expiry: "2027-01-01" } : row) };
+  i ? { ...row, expiry: nextExpiry } : row) };
 assert.equal(globalThis.MultiIndexOptionEngine.summarizeChain(mixedExpiry).reason, "OPTION_EXPIRY_MISMATCH");
 
 const missingOi = { ...bullishChain, data: bullishChain.data.map((row, i) =>
