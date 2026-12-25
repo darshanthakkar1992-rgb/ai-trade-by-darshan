@@ -321,7 +321,7 @@ test("Paper Trading shows one index-wise performance table for all six indices",
   assert.match(layout, /function renderIndexPerformance\(\)/);
   assert.match(layout, /INDEXES\.map\(index => getSummary\(index\)\)/);
   assert.match(layout, /renderIndexPerformance\(\)/);
-  assert.doesNotMatch(layout, /renderNiftyPaperPerformance|Current NIFTY results/);
+  assert.doesNotMatch(layout, /renderNiftyPaperPerformance|NIFTY Paper Performance/);
   assert.match(layout, /PROFIT %/);
   assert.match(layout, /LOSS %/);
   assert.match(layout, /OVERALL ACCURACY/);
