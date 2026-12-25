@@ -130,7 +130,7 @@
           '<div class="dashboard-previous-levels-grid" id="dashboardPreviousDayLevels"></div>' +
         '</section>' +
         '<section class="dashboard-accuracy-panel">' +
-          '<div class="dashboard-subheading"><h3>Signal Accuracy</h3><span>Closed paper trades only</span></div>' +
+          '<div class="dashboard-subheading"><h3>Overall Performance</h3><span>All six indices • Closed paper trades</span></div>' +
           '<div class="dashboard-accuracy-grid">' +
             '<div><small>Profit %</small><strong id="dashboardProfitPct">--</strong></div>' +
             '<div><small>Loss %</small><strong id="dashboardLossPct">--</strong></div>' +
