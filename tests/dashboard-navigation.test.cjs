@@ -95,6 +95,14 @@ test("Orders shows only NO ACTIVE ORDERS before any paper trade exists", () => {
   assert.doesNotMatch(layout, /legacyCount = Number\.parseInt\(byId\("paperTradeCount"/);
 });
 
+test("Open paper positions render as compact live-P&L cards rather than a wide table", () => {
+  assert.match(html, /id="multiIndexPaperOpenCards"/);
+  assert.doesNotMatch(html, /id="multiIndexPaperOpenRows"/);
+  assert.match(layout, /multiIndexPaperOpenCards/);
+  assert.match(styles, /paper-open-position-card/);
+  assert.match(styles, /paper-open-position-pnl/);
+});
+
 test("Orders active and completed sections are hidden independently when empty", () => {
   assert.match(layout, /dashboard-active-orders-block/);
   assert.match(layout, /dashboard-completed-orders-block/);
