@@ -123,7 +123,7 @@ test("background validation heading stays neutral and legacy browser-active stat
   assert.match(html, /BACKGROUND SIGNAL VALIDATION/);
   assert.doesNotMatch(html, /BACKGROUND SIGNAL VALIDATION • APP CLOSED/);
   assert.match(html, /WAIT • SERVER SCAN REFRESH PENDING/);
-  assert.match(sw, /ai-trade-darshan-v225/);
+  assert.match(sw, /ai-trade-darshan-v226/);
   assert.equal(publicHtml, html, "root and Worker HTML must stay synchronized");
   assert.equal(publicSw, sw, "root and Worker service workers must stay synchronized");
 });
@@ -156,7 +156,7 @@ test("background scan RUNNING state takes priority over the previous fresh snaps
   assert.match(block, /statusNode\.textContent = scanRunning \? waitingStatus/);
   assert.match(html, /td\.textContent = scanRunning\s*\?/);
   assert.match(html, /NEW BACKGROUND SCAN IN PROGRESS • WAIT FOR COMPLETION/);
-  assert.match(sw, /ai-trade-darshan-v225/);
+  assert.match(sw, /ai-trade-darshan-v226/);
   assert.match(html, /sw\.js\?v=20261224-08/);
   assert.equal(publicHtml, html, "root and Worker HTML must stay synchronized");
   assert.equal(publicSw, sw, "root and Worker service workers must stay synchronized");
