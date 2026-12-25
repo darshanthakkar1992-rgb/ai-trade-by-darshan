@@ -181,7 +181,16 @@
         '<p class="paper-wallet-device-note">Wallet and paper history are stored in this browser on this device for now. Phone and PC balances do not sync yet. No broker orders are placed.</p>' +
       '</section>' +
       '<section class="paper-performance-panel"><div class="dashboard-subheading"><h3>Six-Index Paper Performance</h3><span>Closed and open paper positions</span></div><div id="dashboardMultiIndexMetricsMount"></div></section>' +
-      '<section class="paper-performance-panel"><div class="dashboard-subheading"><h3>NIFTY Paper Performance</h3><span>Current NIFTY results • Six-Index paper journal</span></div><div id="dashboardLegacyMetricsMount"></div></section>' +
+      '<section class="paper-performance-panel">' +
+        '<div class="dashboard-subheading"><h3>Index-wise Paper Performance</h3><span>All six indices • Closed paper trades</span></div>' +
+        '<div class="dashboard-index-performance-wrap">' +
+          '<table class="dashboard-index-performance-table">' +
+            '<thead><tr><th>INDEX</th><th>CLOSED TRADES</th><th>PROFIT %</th><th>LOSS %</th><th>OVERALL ACCURACY</th><th>NET POINTS*</th><th>WINS • LOSSES</th></tr></thead>' +
+            '<tbody id="dashboardIndexPerformanceRows"><tr><td colspan="7">No completed six-index paper trades recorded yet.</td></tr></tbody>' +
+          '</table>' +
+        '</div>' +
+        '<p class="dashboard-index-performance-note">*Net Points are option-premium points per unit. Break-even trades are excluded from Overall Accuracy.</p>' +
+      '</section>' +
     '</section>' +
     '<section class="dashboard-view" id="view-history" data-view-panel="history" hidden>' +
       '<div class="dashboard-section-head"><div><h2>History</h2><p>Demo events and recorded app activity</p></div><span class="dashboard-preview-tag">ACTIVITY</span></div>' +
@@ -237,11 +246,6 @@
   if (multiIndexMetrics) {
     multiIndexMetrics.classList.add("paper-performance-grid");
     byId("dashboardMultiIndexMetricsMount")?.appendChild(multiIndexMetrics);
-  }
-  const legacyMetrics = byId("paperTradeCount")?.parentElement?.parentElement;
-  if (legacyMetrics) {
-    legacyMetrics.classList.add("paper-performance-grid");
-    byId("dashboardLegacyMetricsMount")?.appendChild(legacyMetrics);
   }
 
   const diagnostics = document.createElement("div");
@@ -311,7 +315,7 @@
     if (statusHeader) statusHeader.textContent = "COMPLETED STATUS";
     const note = legacyOrderPanel.querySelector("p");
     if (note) note.textContent =
-      "Archived NIFTY legacy paper records saved in this browser. Current NIFTY results are summarized on the Paper Trading page. No real broker orders.";
+      "Archived NIFTY legacy paper records saved in this browser. Index-wise performance is summarized on the Paper Trading page. No real broker orders.";
   }
 
   const indexBoard = byId("indexBoard");
@@ -1296,24 +1300,51 @@
     }
   }
 
-  function renderNiftyPaperPerformance() {
-    const summary = window.MultiIndexPaperTrading?.getIndexPerformanceSummary?.("NIFTY");
-    if (!summary) return;
+  let indexPerformanceSignature = "";
+
+  function renderIndexPerformance() {
+    const body = byId("dashboardIndexPerformanceRows");
+    const getSummary = window.MultiIndexPaperTrading?.getIndexPerformanceSummary;
+    if (!body || typeof getSummary !== "function") return;
+
+    const summaries = INDEXES.map(index => getSummary(index));
+    const signature = JSON.stringify(summaries);
+    if (signature === indexPerformanceSignature && body.children.length === INDEXES.length) return;
 
     const formatPercent = value => Number.isFinite(value) ? value.toFixed(1) + "%" : "--";
     const formatPoints = value => Number.isFinite(value)
       ? (value > 0 ? "+" : "") + value.toFixed(2) : "--";
-    const fields = {
-      paperTradeCount: String(summary.totalClosedTrades),
-      paperWinRate: formatPercent(summary.winRatePercent),
-      paperNetPoints: formatPoints(summary.netPoints),
-      paperWinLoss: summary.totalClosedTrades
-        ? summary.wins + " W • " + summary.losses + " L" : "--"
-    };
-    for (const [id, value] of Object.entries(fields)) {
-      const node = byId(id);
-      if (node) node.textContent = value;
+    const fragment = document.createDocumentFragment();
+
+    for (const summary of summaries) {
+      if (!summary) continue;
+      const row = document.createElement("tr");
+      row.dataset.index = summary.index;
+      const hasTrades = summary.totalClosedTrades > 0;
+      const values = [
+        summary.index,
+        String(summary.totalClosedTrades),
+        hasTrades ? formatPercent(summary.profitPercent) : "--",
+        hasTrades ? formatPercent(summary.lossPercent) : "--",
+        hasTrades ? formatPercent(summary.overallAccuracyPercent) : "--",
+        hasTrades ? formatPoints(summary.netPoints) : "--",
+        summary.wins + " W • " + summary.losses + " L"
+      ];
+
+      values.forEach((value, index) => {
+        const cell = document.createElement("td");
+        cell.textContent = value;
+        if (index === 5 && hasTrades && Number.isFinite(summary.netPoints)) {
+          cell.dataset.direction = summary.netPoints > 0 ? "positive"
+            : summary.netPoints < 0 ? "negative" : "flat";
+        }
+        row.appendChild(cell);
+      });
+      fragment.appendChild(row);
     }
+
+    body.replaceChildren(fragment);
+    indexPerformanceSignature = signature;
   }
 
   function renderOrdersState() {
@@ -1353,7 +1384,7 @@
     if (!byId("view-signals")?.hidden) renderLiveSignalCards();
     if (!byId("view-paper")?.hidden) {
       renderWallet();
-      renderNiftyPaperPerformance();
+      renderIndexPerformance();
     }
     if (!byId("view-orders")?.hidden) renderOrdersState();
     // Settings are synchronized on open or on a user selection, not every poll.

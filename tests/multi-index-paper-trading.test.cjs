@@ -673,8 +673,30 @@ test("NIFTY performance summary filters the six-index journal and calculates its
     wins: 1,
     losses: 1,
     breakEvenTrades: 1,
-    winRatePercent: 33.3,
+    profitPercent: 33.3,
+    lossPercent: 33.3,
+    overallAccuracyPercent: 50,
     netPoints: -5
   });
   assert.equal(paperTrading.getIndexPerformanceSummary("UNKNOWN", []), null);
+});
+
+
+test("per-index performance exposes all six independently-filtered index summaries", () => {
+  const trades = [
+    { index: "NIFTY", entryPremium: 100, exitPremium: 110 },
+    { index: "BANKNIFTY", entryPremium: 100, exitPremium: 90 },
+    { index: "FINNIFTY", entryPremium: 100, exitPremium: 100 },
+    { index: "MIDCPNIFTY", entryPremium: 100, exitPremium: 120 },
+    { index: "SENSEX", entryPremium: 100, exitPremium: 95 },
+    { index: "BANKEX", entryPremium: 100, exitPremium: 105 }
+  ];
+  const indexes = ["NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "SENSEX", "BANKEX"];
+  const summaries = indexes.map(index => paperTrading.getIndexPerformanceSummary(index, trades));
+
+  assert.deepEqual(summaries.map(item => item.index), indexes);
+  assert.deepEqual(summaries.map(item => item.totalClosedTrades), [1, 1, 1, 1, 1, 1]);
+  assert.deepEqual(summaries.map(item => item.profitPercent), [100, 0, 0, 100, 0, 100]);
+  assert.deepEqual(summaries.map(item => item.lossPercent), [0, 100, 0, 0, 100, 0]);
+  assert.deepEqual(summaries.map(item => item.overallAccuracyPercent), [100, 0, null, 100, 0, 100]);
 });

@@ -1355,3 +1355,18 @@ body.ui-light #dashboardOptionChainModal #optionChainPanel{background:transparen
 
 
 /* Live paper positions are visible when the user switches to LIVE mode. */
+
+
+/* Six-index paper performance breakdown stays readable on desktop and mobile. */
+.dashboard-index-performance-wrap{width:100%;overflow-x:auto}
+.dashboard-index-performance-table{width:100%;min-width:790px;border-collapse:collapse;color:var(--dashboard-text);font-size:11px;text-align:right}
+.dashboard-index-performance-table th,.dashboard-index-performance-table td{padding:10px 9px;border-bottom:1px solid var(--dashboard-line);white-space:nowrap;font-variant-numeric:tabular-nums}
+.dashboard-index-performance-table th{color:var(--dashboard-muted);font-size:9px;font-weight:900;letter-spacing:.25px}
+.dashboard-index-performance-table th:first-child,.dashboard-index-performance-table td:first-child{text-align:left;font-weight:900}
+.dashboard-index-performance-table tbody tr:last-child td{border-bottom:0}
+.dashboard-index-performance-table td[data-direction="positive"]{color:#07864c;font-weight:900}
+.dashboard-index-performance-table td[data-direction="negative"]{color:#d63848;font-weight:900}
+.dashboard-index-performance-table td[data-direction="flat"]{color:var(--dashboard-muted)}
+.dashboard-index-performance-note{margin:9px 0 0;color:var(--dashboard-muted);font-size:10px;line-height:1.4}
+body.ui-dark .dashboard-index-performance-table td[data-direction="positive"]{color:#42d58d}
+body.ui-dark .dashboard-index-performance-table td[data-direction="negative"]{color:#ff7180}

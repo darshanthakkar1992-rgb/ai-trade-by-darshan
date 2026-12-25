@@ -520,14 +520,19 @@
     }
 
     const totalClosedTrades = wins + losses + breakEvenTrades;
+    const decisiveTrades = wins + losses;
+    const percent = count => totalClosedTrades
+      ? Number((count / totalClosedTrades * 100).toFixed(1)) : null;
     return {
       index: selectedIndex,
       totalClosedTrades,
       wins,
       losses,
       breakEvenTrades,
-      winRatePercent: totalClosedTrades
-        ? Number((wins / totalClosedTrades * 100).toFixed(1)) : null,
+      profitPercent: percent(wins),
+      lossPercent: percent(losses),
+      overallAccuracyPercent: decisiveTrades
+        ? Number((wins / decisiveTrades * 100).toFixed(1)) : null,
       netPoints: totalClosedTrades ? Number(netPoints.toFixed(2)) : null
     };
   }

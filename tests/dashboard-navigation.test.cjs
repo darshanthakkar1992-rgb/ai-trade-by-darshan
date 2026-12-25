@@ -315,9 +315,17 @@ test("Signal Accuracy displays only profit, loss and overall accuracy percentage
 });
 
 
-test("NIFTY Paper Performance uses NIFTY-only closed trades from the six-index journal", () => {
-  assert.match(layout, /function renderNiftyPaperPerformance\(\)/);
-  assert.match(layout, /getIndexPerformanceSummary\?\.\("NIFTY"\)/);
-  assert.match(layout, /renderNiftyPaperPerformance\(\)/);
-  assert.match(layout, /Current NIFTY results • Six-Index paper journal/);
+test("Paper Trading shows one index-wise performance table for all six indices", () => {
+  assert.match(layout, /Index-wise Paper Performance/);
+  assert.match(layout, /id="dashboardIndexPerformanceRows"/);
+  assert.match(layout, /function renderIndexPerformance\(\)/);
+  assert.match(layout, /INDEXES\.map\(index => getSummary\(index\)\)/);
+  assert.match(layout, /renderIndexPerformance\(\)/);
+  assert.doesNotMatch(layout, /renderNiftyPaperPerformance|NIFTY Paper Performance/);
+  assert.match(layout, /PROFIT %/);
+  assert.match(layout, /LOSS %/);
+  assert.match(layout, /OVERALL ACCURACY/);
+  assert.match(layout, /NET POINTS/);
+  assert.doesNotMatch(layout, /dashboardLegacyMetricsMount/);
+  assert.match(styles, /dashboard-index-performance-table/);
 });
