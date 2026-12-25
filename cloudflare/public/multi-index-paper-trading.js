@@ -640,10 +640,14 @@
     const positions = Object.values(state.positions);
     if (statusNode && isElementVisible(statusNode)) statusNode.textContent = lastStatus;
     if (openNode && isElementVisible(openNode)) openNode.textContent = String(positions.length);
-    if (closedNode && isElementVisible(closedNode)) closedNode.textContent = String(state.history.length);
-    const wins = state.history.filter(item => Number(item.points) > 0).length;
-    if (winNode && isElementVisible(winNode)) winNode.textContent = state.history.length
-      ? (wins / state.history.length * 100).toFixed(1) + "%" : "--";
+    const accuracy = getAccuracySummary();
+    if (closedNode && isElementVisible(closedNode)) {
+      closedNode.textContent = String(accuracy.totalClosedSignals);
+    }
+    if (winNode && isElementVisible(winNode)) {
+      winNode.textContent = accuracy.overallAccuracyPercent == null
+        ? "--" : accuracy.overallAccuracyPercent.toFixed(1) + "%";
+    }
     const totalPnl = state.history.reduce((sum, item) =>
       sum + (Number.isFinite(Number(item.grossPnl)) ? Number(item.grossPnl) : 0), 0);
     if (pnlNode && isElementVisible(pnlNode)) pnlNode.textContent = state.history.length
