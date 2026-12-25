@@ -181,7 +181,7 @@
         '<p class="paper-wallet-device-note">Wallet and paper history are stored in this browser on this device for now. Phone and PC balances do not sync yet. No broker orders are placed.</p>' +
       '</section>' +
       '<section class="paper-performance-panel"><div class="dashboard-subheading"><h3>Six-Index Paper Performance</h3><span>Closed and open paper positions</span></div><div id="dashboardMultiIndexMetricsMount"></div></section>' +
-      '<section class="paper-performance-panel"><div class="dashboard-subheading"><h3>NIFTY Legacy Paper Performance</h3><span>Existing NIFTY paper journal</span></div><div id="dashboardLegacyMetricsMount"></div></section>' +
+      '<section class="paper-performance-panel"><div class="dashboard-subheading"><h3>NIFTY Paper Performance</h3><span>Current NIFTY results • Six-Index paper journal</span></div><div id="dashboardLegacyMetricsMount"></div></section>' +
     '</section>' +
     '<section class="dashboard-view" id="view-history" data-view-panel="history" hidden>' +
       '<div class="dashboard-section-head"><div><h2>History</h2><p>Demo events and recorded app activity</p></div><span class="dashboard-preview-tag">ACTIVITY</span></div>' +
@@ -311,7 +311,7 @@
     if (statusHeader) statusHeader.textContent = "COMPLETED STATUS";
     const note = legacyOrderPanel.querySelector("p");
     if (note) note.textContent =
-      "Completed NIFTY paper orders saved in this browser. Detailed profit and loss metrics are on the Paper Trading page. No real broker orders.";
+      "Archived NIFTY legacy paper records saved in this browser. Current NIFTY results are summarized on the Paper Trading page. No real broker orders.";
   }
 
   const indexBoard = byId("indexBoard");
@@ -1296,11 +1296,32 @@
     }
   }
 
+  function renderNiftyPaperPerformance() {
+    const summary = window.MultiIndexPaperTrading?.getIndexPerformanceSummary?.("NIFTY");
+    if (!summary) return;
+
+    const formatPercent = value => Number.isFinite(value) ? value.toFixed(1) + "%" : "--";
+    const formatPoints = value => Number.isFinite(value)
+      ? (value > 0 ? "+" : "") + value.toFixed(2) : "--";
+    const fields = {
+      paperTradeCount: String(summary.totalClosedTrades),
+      paperWinRate: formatPercent(summary.winRatePercent),
+      paperNetPoints: formatPoints(summary.netPoints),
+      paperWinLoss: summary.totalClosedTrades
+        ? summary.wins + " W • " + summary.losses + " L" : "--"
+    };
+    for (const [id, value] of Object.entries(fields)) {
+      const node = byId(id);
+      if (node) node.textContent = value;
+    }
+  }
+
   function renderOrdersState() {
     if (byId("view-orders")?.hidden) return;
     const positions = window.MultiIndexPaperTrading?.getPositions?.() || [];
     const multiHistory = window.MultiIndexPaperTrading?.getHistory?.() || [];
-    const legacyCount = Number.parseInt(byId("paperTradeCount")?.textContent || "0", 10) || 0;
+    const legacyRows = byId("paperJournalRows");
+    const hasLegacyHistory = Boolean(legacyRows && Array.from(legacyRows.children).some(row => row.querySelectorAll("td").length >= 6));
     const hasActiveOrders = positions.length > 0;
     const hasMultiHistory = multiHistory.length > 0;
 
@@ -1317,7 +1338,7 @@
     if (completedBlock) completedBlock.hidden = !hasMultiHistory;
 
     const legacyPanel = byId("paperJournalPanel");
-    if (legacyPanel) legacyPanel.hidden = legacyCount === 0;
+    if (legacyPanel) legacyPanel.hidden = !hasLegacyHistory;
 
     // With no open position, show NO ACTIVE ORDERS. If there are no past trades,
     // this is the only content inside the Orders view; completed records stay below when present.
@@ -1330,7 +1351,10 @@
       renderAccuracy();
     }
     if (!byId("view-signals")?.hidden) renderLiveSignalCards();
-    if (!byId("view-paper")?.hidden) renderWallet();
+    if (!byId("view-paper")?.hidden) {
+      renderWallet();
+      renderNiftyPaperPerformance();
+    }
     if (!byId("view-orders")?.hidden) renderOrdersState();
     // Settings are synchronized on open or on a user selection, not every poll.
   }
