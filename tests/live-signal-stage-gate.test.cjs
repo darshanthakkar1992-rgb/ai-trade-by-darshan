@@ -128,11 +128,12 @@ test("background validation heading stays neutral and legacy browser-active stat
   assert.equal(publicSw, sw, "root and Worker service workers must stay synchronized");
 });
 
-test("raw multi-index scanner is kept inside advanced diagnostics, not Dashboard or Chart", () => {
+test("background validation and raw scanner diagnostics are mounted only on Dashboard", () => {
   assert.ok(layout.includes('move("#multiIndexScannerPanel", "dashboardDiagnosticsMount")'));
-  assert.ok(!layout.includes("dashboardScannerMount"), "normal Dashboard must not mount the raw scanner");
+  assert.ok(layout.includes('move("#backgroundSignalPanel", "dashboardDiagnosticsMount")'));
   assert.ok(layout.includes('<div id="dashboardDiagnosticsMount"></div>'));
-  assert.ok(layout.includes('<details class="dashboard-advanced"><summary>Advanced feed and scanner diagnostics</summary>'));
+  assert.ok(!layout.includes('<div id="dashboardDiagnosticsMount"></div></details>'),
+    "scanner diagnostics must not be nested under Live Signals");
   assert.ok(layout.includes('window.MultiIndexScanner?.renderLatest?.()'),
     "moving the scanner must not disable its diagnostic refresh");
   assert.equal(layout, publicLayout, "root and Worker scanner layout must remain synchronized");
