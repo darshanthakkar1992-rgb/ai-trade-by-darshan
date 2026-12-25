@@ -150,6 +150,10 @@
         '<div id="dashboardModeMount"></div>' +
         '<div id="dashboardInstallMount"></div>' +
         '<div id="dashboardChartMount"></div>' +
+        '<section class="dashboard-signal-history" id="dashboardIndexSignalHistory" aria-live="polite">' +
+          '<div class="dashboard-subheading"><h3 id="dashboardSignalHistoryTitle">NIFTY SIGNAL HISTORY</h3><span>Completed paper signals • Latest first</span></div>' +
+          '<div id="dashboardSignalHistoryCards" class="dashboard-signal-history-list"></div>' +
+        '</section>' +
         '<div id="dashboardOverviewMount"></div>' +
         '<div id="dashboardOptionMount"></div>' +
       '</section>' +
@@ -412,6 +416,7 @@
 
   function openIndexDetail(index) {
     closeOptionChain();
+    renderIndexSignalHistory(index);
     const selector = byId("indexSelect");
     if (selector && INDEXES.includes(index)) {
       selector.value = index;
@@ -426,6 +431,82 @@
       window.dispatchEvent(new Event("resize"));
       byId("dashboardIndexDetail")?.scrollIntoView({ behavior: "auto", block: "start" });
     });
+  }
+
+  function renderIndexSignalHistory(index) {
+    const host = byId("dashboardSignalHistoryCards");
+    const title = byId("dashboardSignalHistoryTitle");
+    if (!host || !INDEXES.includes(index)) return;
+    if (title) title.textContent = index + " SIGNAL HISTORY";
+    host.replaceChildren();
+    const history = (window.MultiIndexPaperTrading?.getHistory?.() || [])
+      .filter(item => item && item.index === index)
+      .sort((a, b) => Date.parse(b.exitTime || b.entryTime || 0) - Date.parse(a.exitTime || a.entryTime || 0));
+    if (!history.length) {
+      const empty = document.createElement("p");
+      empty.className = "dashboard-signal-history-empty";
+      empty.textContent = "No completed paper signal history for " + index + " yet.";
+      host.appendChild(empty);
+      return;
+    }
+    const dateTime = value => {
+      const stamp = Date.parse(value || "");
+      return Number.isFinite(stamp)
+        ? new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" }).format(new Date(stamp))
+        : "--";
+    };
+    const premium = value => Number.isFinite(Number(value)) && Number(value) > 0
+      ? "₹" + Number(value).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      : "--";
+    const makeField = (label, value) => {
+      const field = document.createElement("div");
+      field.className = "dashboard-signal-history-field";
+      const caption = document.createElement("small");
+      caption.textContent = label;
+      const amount = document.createElement("strong");
+      amount.textContent = value == null || value === "" ? "--" : String(value);
+      field.append(caption, amount);
+      return field;
+    };
+    for (const item of history) {
+      const card = document.createElement("article");
+      card.className = "dashboard-signal-history-card";
+      const reason = String(item.reason || "").toUpperCase();
+      const early = reason.includes("EARLY_EXIT") || reason.startsWith("UNDERLYING_");
+      const outcome = early ? "EARLY EXIT" : reason === "TARGET" ? "TARGET HIT" :
+        reason === "STOP_LOSS" ? "SL HIT" : reason.replaceAll("_", " ") || "EXIT RECORDED";
+      const pnlValue = item.grossPnl == null ? Number(item.points) : Number(item.grossPnl);
+      const pnlText = Number.isFinite(pnlValue)
+        ? (pnlValue > 0 ? "+₹" : pnlValue < 0 ? "-₹" : "₹") +
+          Math.abs(pnlValue).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) +
+          (item.grossPnl == null ? " • premium points" : " • gross P&L")
+        : "--";
+      const heading = document.createElement("div");
+      heading.className = "dashboard-signal-history-card-head";
+      const name = document.createElement("strong");
+      name.textContent = "BUY " + String(item.optionType || item.side || "--") + " • " +
+        (item.symbol || item.strikePrice || "CONTRACT");
+      const status = document.createElement("span");
+      status.className = "dashboard-signal-history-status" + (early ? " is-early" : reason === "STOP_LOSS" ? " is-loss" : " is-result");
+      status.textContent = outcome;
+      heading.append(name, status);
+      const meta = document.createElement("p");
+      meta.className = "dashboard-signal-history-meta";
+      meta.textContent = "Expiry: " + (item.expiry || "--") + " • Entry: " + dateTime(item.entryTime) +
+        " • Exit: " + dateTime(item.exitTime);
+      const fields = document.createElement("div");
+      fields.className = "dashboard-signal-history-fields";
+      fields.append(
+        makeField("ENTRY PREMIUM", premium(item.entryPremium)),
+        makeField("TARGET", premium(item.targetPremium)),
+        makeField("STOP LOSS", premium(item.stopLossPremium)),
+        makeField("ACTUAL EXIT", premium(item.exitPremium)),
+        makeField("EXIT REASON", early ? (reason.replaceAll("_", " ") || "EARLY EXIT") : outcome),
+        makeField("RESULT", pnlText)
+      );
+      card.append(heading, meta, fields);
+      host.appendChild(card);
+    }
   }
 
   function closeOptionChain() {
