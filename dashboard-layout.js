@@ -315,7 +315,7 @@
     if (statusHeader) statusHeader.textContent = "COMPLETED STATUS";
     const note = legacyOrderPanel.querySelector("p");
     if (note) note.textContent =
-      "Archived NIFTY legacy paper records saved in this browser. Current NIFTY results are summarized on the Paper Trading page. No real broker orders.";
+      "Archived NIFTY legacy paper records saved in this browser. Index-wise performance is summarized on the Paper Trading page. No real broker orders.";
   }
 
   const indexBoard = byId("indexBoard");
