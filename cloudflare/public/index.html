@@ -19,7 +19,7 @@
 <title>AI TRADE BY DARSHAN</title>
 
 <link rel="manifest" href="./manifest.json">
-<link rel="stylesheet" href="./styles.css?v=20261225-03">
+<link rel="stylesheet" href="./styles.css?v=20261225-04">
 
 <style>
 .signal-card[hidden],
@@ -360,12 +360,7 @@
     <div style="background:#10243b;padding:9px;border-radius:8px"><small style="color:#9eb6ce">GROSS P&amp;L • 1 LOT</small><strong id="multiIndexPaperNetPnl" style="display:block;color:#fff">--</strong></div>
   </div>
   <h3 style="margin:12px 0 7px;font-size:12px;color:#9eb6ce">ACTIVE POSITIONS • FRESH BID MONITOR</h3>
-  <div style="overflow-x:auto">
-    <table style="width:100%;border-collapse:collapse;font-size:11px;color:#d8eaff;text-align:right">
-      <thead><tr style="color:#9eb6ce"><th>INDEX</th><th>SIDE / TF</th><th>CONTRACT</th><th>ENTRY → BID</th><th>TARGET</th><th>SL</th><th>LAST BID</th><th>STATUS</th></tr></thead>
-      <tbody id="multiIndexPaperOpenRows"><tr><td colspan="8" style="text-align:center;padding:12px">No active six-index paper positions.</td></tr></tbody>
-    </table>
-  </div>
+  <div id="multiIndexPaperOpenCards" class="paper-open-position-list" aria-live="polite"></div>
   <h3 style="margin:14px 0 7px;font-size:12px;color:#9eb6ce">MULTI-INDEX PAPER JOURNAL</h3>
   <div style="overflow-x:auto">
     <table style="width:100%;border-collapse:collapse;font-size:11px;color:#d8eaff;text-align:right">
@@ -721,7 +716,7 @@
 <script defer src="./multi-index-price-action.js?v=20261222-12"></script>
 <script defer src="./multi-index-breadth.js?v=20261216-11"></script>
 <script defer src="./multi-index-option-engine.js?v=20261222-13"></script>
-<script defer src="./multi-index-paper-trading.js?v=20261225-04"></script>
+<script defer src="./multi-index-paper-trading.js?v=20261225-05"></script>
 <script defer src="./multi-market-scanner.js?v=20261224-03"></script>
 <script defer src="./market-calendar.js?v=20261216-19"></script>
 <script defer src="./script.js?v=20261223-09"></script>
