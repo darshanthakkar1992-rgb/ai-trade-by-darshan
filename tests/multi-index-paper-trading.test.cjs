@@ -645,6 +645,26 @@ test("accuracy summary calculates profitable, losing and break-even shares from 
   });
 });
 
+test("overall accuracy summary aggregates closed trades across all six indices", () => {
+  const trades = [
+    { index: "NIFTY", entryPremium: 100, exitPremium: 110 },
+    { index: "BANKNIFTY", entryPremium: 100, exitPremium: 90 },
+    { index: "FINNIFTY", entryPremium: 100, exitPremium: 105 },
+    { index: "MIDCPNIFTY", entryPremium: 100, exitPremium: 100 },
+    { index: "SENSEX", entryPremium: 100, exitPremium: 95 },
+    { index: "BANKEX", entryPremium: 100, exitPremium: 100 },
+    { index: "NIFTY", entryPremium: 100, exitPremium: null }
+  ];
+  const summary = paperTrading.getAccuracySummary(trades);
+  assert.equal(summary.totalClosedSignals, 6);
+  assert.equal(summary.profitableTrades, 2);
+  assert.equal(summary.losingTrades, 2);
+  assert.equal(summary.breakEvenTrades, 2);
+  assert.equal(summary.profitPercent, 33.3);
+  assert.equal(summary.lossPercent, 33.3);
+  assert.equal(summary.overallAccuracyPercent, 50);
+});
+
 test("accuracy summary treats break-even separately and reports no accuracy without decisive trades", () => {
   const summary = paperTrading.getAccuracySummary([
     { entryPremium: 100, exitPremium: 100, lotSize: 50 },
