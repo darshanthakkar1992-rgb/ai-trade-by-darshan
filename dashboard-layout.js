@@ -477,9 +477,11 @@
         reason === "STOP_LOSS" ? "SL HIT" : reason.replaceAll("_", " ") || "EXIT RECORDED";
       const pnlValue = item.grossPnl == null ? Number(item.points) : Number(item.grossPnl);
       const pnlText = Number.isFinite(pnlValue)
-        ? (pnlValue > 0 ? "+₹" : pnlValue < 0 ? "-₹" : "₹") +
-          Math.abs(pnlValue).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) +
-          (item.grossPnl == null ? " • premium points" : " • gross P&L")
+        ? (item.grossPnl == null
+          ? (pnlValue > 0 ? "+" : pnlValue < 0 ? "-" : "") +
+            Math.abs(pnlValue).toFixed(2) + " pts"
+          : (pnlValue > 0 ? "+₹" : pnlValue < 0 ? "-₹" : "₹") +
+            Math.abs(pnlValue).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " gross P&L")
         : "--";
       const heading = document.createElement("div");
       heading.className = "dashboard-signal-history-card-head";
