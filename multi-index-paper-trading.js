@@ -459,10 +459,10 @@
   function completedStatus(item) {
     const reason = String(item?.reason || "");
     if (reason === "TARGET" || reason === "UNDERLYING_TARGET") return "TARGET HIT";
-    if (reason === "STOP_LOSS" || reason === "UNDERLYING_STOP_LOSS") return "SL HIT";
+    if (reason === "STOP_LOSS") return "SL HIT";
     if (reason === "MARKET_CLOSE" || reason === "UNDERLYING_MARKET_CLOSE") return "MARKET CLOSE";
     if (reason === "SESSION_RECOVERY_EXIT") return "SESSION EXIT";
-    if (reason === "EARLY_EXIT") {
+    if (reason === "EARLY_EXIT" || reason === "UNDERLYING_STOP_LOSS") {
       const points = finite(item?.points);
       if (points == null || points === 0) return "EARLY EXIT";
       return points > 0 ? "EARLY EXIT • PROFIT" : "EARLY EXIT • LOSS";
