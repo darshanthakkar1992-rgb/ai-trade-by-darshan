@@ -622,3 +622,37 @@ test("paper exit receives only fresh matching-candle nearest-futures VWAP", () =
     marketMath.evaluatePaperExit = originalEvaluate;
   }
 });
+
+
+test("accuracy summary calculates profitable, losing and break-even shares from all closed trades", () => {
+  const summary = paperTrading.getAccuracySummary([
+    { entryPremium: 105.25, exitPremium: 108.00, lotSize: 50, grossPnl: null },
+    { entryPremium: 117.65, exitPremium: 110.80, lotSize: 50, grossPnl: null },
+    { entryPremium: 121.15, exitPremium: 114.00, lotSize: 50, grossPnl: null },
+    { entryPremium: 117.40, exitPremium: 121.30, lotSize: 50, grossPnl: null },
+    { entryPremium: 100.00, exitPremium: 100.00, lotSize: 50, grossPnl: 0 },
+    { entryPremium: 100.00, exitPremium: null, lotSize: 50 }
+  ]);
+  assert.deepEqual(summary, {
+    totalClosedSignals: 5,
+    profitableTrades: 2,
+    losingTrades: 2,
+    breakEvenTrades: 1,
+    profitPercent: 40,
+    lossPercent: 40,
+    breakEvenPercent: 20,
+    overallAccuracyPercent: 50
+  });
+});
+
+test("accuracy summary treats break-even separately and reports no accuracy without decisive trades", () => {
+  const summary = paperTrading.getAccuracySummary([
+    { entryPremium: 100, exitPremium: 100, lotSize: 50 },
+    { entryPremium: 150, exitPremium: 150.004, lotSize: 50 }
+  ]);
+  assert.equal(summary.totalClosedSignals, 2);
+  assert.equal(summary.profitPercent, 0);
+  assert.equal(summary.lossPercent, 0);
+  assert.equal(summary.breakEvenPercent, 100);
+  assert.equal(summary.overallAccuracyPercent, null);
+});
