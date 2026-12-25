@@ -74,7 +74,7 @@ test("HTML, service worker and versioned signal assets stay synchronized", () =>
   assert.match(html, /script\.js\?v=20261223-09/);
   assert.match(html, /styles\.css\?v=20261225-03/);
   assert.match(html, /dashboard-layout\.js\?v=20261225-04/);
-  assert.match(sw, /ai-trade-darshan-v222/);
+  assert.match(sw, /ai-trade-darshan-v223/);
   for (const asset of [
     "./multi-index-option-engine.js?v=20261222-13",
     "./market-math.js?v=20261223-01",
@@ -82,7 +82,7 @@ test("HTML, service worker and versioned signal assets stay synchronized", () =>
     "./multi-index-paper-trading.js?v=20261225-04",
     "./script.js?v=20261223-09",
     "./styles.css?v=20261225-03",
-    "./dashboard-layout.js?v=20261225-04"
+    "./dashboard-layout.js?v=20261225-05"
   ]) assert.ok(sw.includes(asset), "service worker is missing " + asset);
 });
 
@@ -123,7 +123,7 @@ test("background validation heading stays neutral and legacy browser-active stat
   assert.match(html, /BACKGROUND SIGNAL VALIDATION/);
   assert.doesNotMatch(html, /BACKGROUND SIGNAL VALIDATION • APP CLOSED/);
   assert.match(html, /WAIT • SERVER SCAN REFRESH PENDING/);
-  assert.match(sw, /ai-trade-darshan-v222/);
+  assert.match(sw, /ai-trade-darshan-v223/);
   assert.equal(publicHtml, html, "root and Worker HTML must stay synchronized");
   assert.equal(publicSw, sw, "root and Worker service workers must stay synchronized");
 });
@@ -155,7 +155,7 @@ test("background scan RUNNING state takes priority over the previous fresh snaps
   assert.match(block, /statusNode\.textContent = scanRunning \? waitingStatus/);
   assert.match(html, /td\.textContent = scanRunning\s*\?/);
   assert.match(html, /NEW BACKGROUND SCAN IN PROGRESS • WAIT FOR COMPLETION/);
-  assert.match(sw, /ai-trade-darshan-v222/);
+  assert.match(sw, /ai-trade-darshan-v223/);
   assert.match(html, /sw\.js\?v=20261224-08/);
   assert.equal(publicHtml, html, "root and Worker HTML must stay synchronized");
   assert.equal(publicSw, sw, "root and Worker service workers must stay synchronized");
