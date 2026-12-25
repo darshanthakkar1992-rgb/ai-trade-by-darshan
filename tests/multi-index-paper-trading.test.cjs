@@ -656,3 +656,25 @@ test("accuracy summary treats break-even separately and reports no accuracy with
   assert.equal(summary.breakEvenPercent, 100);
   assert.equal(summary.overallAccuracyPercent, null);
 });
+
+
+test("NIFTY performance summary filters the six-index journal and calculates its own closed-trade metrics", () => {
+  const summary = paperTrading.getIndexPerformanceSummary("nifty", [
+    { index: "NIFTY", entryPremium: 100, exitPremium: 105 },
+    { index: "NIFTY", entryPremium: 110, exitPremium: 100 },
+    { index: "NIFTY", entryPremium: 90, exitPremium: 90 },
+    { index: "BANKNIFTY", entryPremium: 100, exitPremium: 130 },
+    { index: "NIFTY", entryPremium: 100, exitPremium: null }
+  ]);
+
+  assert.deepEqual(summary, {
+    index: "NIFTY",
+    totalClosedTrades: 3,
+    wins: 1,
+    losses: 1,
+    breakEvenTrades: 1,
+    winRatePercent: 33.3,
+    netPoints: -5
+  });
+  assert.equal(paperTrading.getIndexPerformanceSummary("UNKNOWN", []), null);
+});
