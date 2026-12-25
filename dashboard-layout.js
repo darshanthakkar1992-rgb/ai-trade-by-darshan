@@ -138,6 +138,10 @@
           '</div>' +
         '</section>' +
       '</section>' +
+      '<section class="dashboard-validation-panel">' +
+        '<div class="dashboard-section-head"><div><h2>Background Signal Validation</h2><p>Six-index readiness • Background scanner diagnostics</p></div><span class="dashboard-preview-tag">VALIDATION</span></div>' +
+        '<div id="dashboardDiagnosticsMount"></div>' +
+      '</section>' +
       '<section class="dashboard-index-detail" id="dashboardIndexDetail" hidden>' +
         '<div class="dashboard-detail-heading">' +
           '<button type="button" class="dashboard-back-btn" id="dashboardBackToOverview">← MARKET OVERVIEW</button>' +
@@ -154,9 +158,6 @@
       '<div class="dashboard-section-head"><div><h2>Live Signals</h2><p>Validated signals only • No broker orders</p></div><span class="dashboard-preview-tag">SIGNAL ONLY</span></div>' +
       '<div id="dashboardSignalStatus" class="dashboard-live-signal-status" role="status" aria-live="polite">WAIT</div>' +
       '<div id="dashboardSignalCards" class="dashboard-live-signal-grid" aria-live="polite"></div>' +
-      '<section id="dashboardSignalCompatibility" class="dashboard-signal-compatibility" aria-hidden="false">' +
-        '<details class="dashboard-advanced"><summary>Advanced feed and scanner diagnostics</summary><div id="dashboardDiagnosticsMount"></div></details>' +
-      '</section>' +
     '</section>' +
     '<section class="dashboard-view" id="view-orders" data-view-panel="orders" hidden>' +
       '<div class="dashboard-section-head"><div><h2>Orders</h2><p>Open orders and completed order history • Paper only</p></div><span class="dashboard-preview-tag dashboard-paper-tag">PAPER ORDERS</span></div>' +
@@ -263,6 +264,7 @@
   move("#feedDiagnostics", "dashboardRawFeedMount");
   move("#indexBoard", "dashboardRawFeedMount");
   move("#multiIndexScannerPanel", "dashboardDiagnosticsMount");
+  move("#backgroundSignalPanel", "dashboardDiagnosticsMount");
   window.MultiIndexScanner?.renderLatest?.();
   move(".test-panel", "dashboardDemoControlsMount");
 
