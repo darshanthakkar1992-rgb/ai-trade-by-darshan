@@ -456,6 +456,43 @@
     return false;
   }
 
+  function getAccuracySummary(trades = state.history) {
+    let profitableTrades = 0;
+    let losingTrades = 0;
+    let breakEvenTrades = 0;
+    const rows = Array.isArray(trades) ? trades : [];
+
+    for (const item of rows) {
+      const entry = item?.entryPremium == null ? NaN : Number(item.entryPremium);
+      const exit = item?.exitPremium == null ? NaN : Number(item.exitPremium);
+      if (!Number.isFinite(entry) || entry <= 0 ||
+          !Number.isFinite(exit) || exit <= 0) continue;
+
+      // Use the recorded entry/exit premium movement so older closed trades
+      // remain countable even when their grossPnl field was not saved.
+      const points = exit - entry;
+      if (Math.abs(points) <= 0.005) breakEvenTrades++;
+      else if (points > 0) profitableTrades++;
+      else losingTrades++;
+    }
+
+    const totalClosedSignals = profitableTrades + losingTrades + breakEvenTrades;
+    const percent = count => totalClosedSignals
+      ? Number((count / totalClosedSignals * 100).toFixed(1)) : null;
+    const decisiveTrades = profitableTrades + losingTrades;
+    return {
+      totalClosedSignals,
+      profitableTrades,
+      losingTrades,
+      breakEvenTrades,
+      profitPercent: percent(profitableTrades),
+      lossPercent: percent(losingTrades),
+      breakEvenPercent: percent(breakEvenTrades),
+      overallAccuracyPercent: decisiveTrades
+        ? Number((profitableTrades / decisiveTrades * 100).toFixed(1)) : null
+    };
+  }
+
   function completedStatus(item) {
     const reason = String(item?.reason || "");
     if (reason === "TARGET" || reason === "UNDERLYING_TARGET") return "TARGET HIT";
@@ -997,6 +1034,7 @@
     getPosition: index => state.positions[index] ? { ...state.positions[index] } : null,
     getPositions: () => Object.values(state.positions).map(item => ({ ...item })),
     getHistory: () => state.history.map(item => ({ ...item })),
+    getAccuracySummary,
     getSignalAudit: () => state.signalAudit.map(item => ({ ...item })),
     getPendingCandidates: () => [...pending.values()].map(item => ({
       key: item.key, index: item.candidate.index,
