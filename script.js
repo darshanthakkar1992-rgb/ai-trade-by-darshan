@@ -958,6 +958,8 @@ function updateLiveAnalysis() {
   setDashboardStatus("UPSTOX ANALYTICS", "LIVE 5-MIN SPOT + FUTURES", "NO ENTRY • " + (result.reasons[0] || "WAITING"), "#ffb52e");
 }
 
+/* EDUCATIONAL SIGNAL */
+
 function refresh() { updateScenarioStatus(); }
 
 function updateAlertControl() {
