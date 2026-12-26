@@ -1536,6 +1536,20 @@ function setupChartNavigation() {
   });
 }
 
+window.DarshanChart?.init?.({
+  containerId: "chart-engine",
+  canvasId: "chart",
+  onCrosshair: selected => {
+    if (!selected) {
+      if (candles.length) renderChartOhlc(candles.length - 1);
+      return;
+    }
+    const selectedTime = Date.parse(selected.timestamp || "");
+    const index = candles.findIndex(c => Date.parse(c.timestamp || "") === selectedTime);
+    if (index >= 0) renderChartOhlc(index);
+  }
+});
+
 setupChartNavigation();
 
 /* CHART CANDLE HOVER — use the active viewport, not the full history array. */
@@ -4168,19 +4182,7 @@ if ($("indexSelect")) {
 }
 syncSelectedIndexUI();
 
-window.DarshanChart?.init?.({
-  containerId: "chart-engine",
-  canvasId: "chart",
-  onCrosshair: selected => {
-    if (!selected) {
-      if (candles.length) renderChartOhlc(candles.length - 1);
-      return;
-    }
-    const selectedTime = Date.parse(selected.timestamp || "");
-    const index = candles.findIndex(c => Date.parse(c.timestamp || "") === selectedTime);
-    if (index >= 0) renderChartOhlc(index);
-  }
-});
+
 
 clearSide("ce");
 clearSide("pe");
