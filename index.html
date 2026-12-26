@@ -19,7 +19,7 @@
 <title>AI TRADE BY DARSHAN</title>
 
 <link rel="manifest" href="./manifest.json">
-<link rel="stylesheet" href="./styles.css?v=20261226-01">
+<link rel="stylesheet" href="./styles.css?v=20261226-chart-01">
 
 <style>
 .signal-card[hidden],
@@ -395,17 +395,43 @@
     </div>
   </div>
 
-  <div class="chart-zoom-toolbar" role="group" aria-label="Chart zoom and navigation">
-    <div class="chart-zoom-buttons">
-      <button type="button" id="chartZoomIn" aria-label="Zoom in" title="Zoom in">+</button>
-      <button type="button" id="chartZoomOut" aria-label="Zoom out" title="Zoom out">−</button>
-      <button type="button" id="chartLatest" aria-label="Return to latest candles" title="Return to latest candles">LATEST</button>
+  <div class="chart-toolbar" aria-label="Chart controls">
+    <div class="chart-toolbar-row">
+      <label class="chart-select-control">
+        <span>CHART TYPE</span>
+        <select id="chartType" aria-label="Chart type">
+          <option value="candles">Candles</option>
+          <option value="bars">Bars</option>
+          <option value="line">Line</option>
+        </select>
+      </label>
+      <div class="chart-range-controls" role="group" aria-label="Visible chart range">
+        <button type="button" data-chart-range="1D" class="is-active" aria-pressed="true">1D</button>
+        <button type="button" data-chart-range="1W" aria-pressed="false">1W</button>
+        <button type="button" data-chart-range="1M" aria-pressed="false">1M</button>
+        <button type="button" data-chart-range="ALL" aria-pressed="false">ALL</button>
+      </div>
+      <div class="chart-zoom-buttons">
+        <button type="button" id="chartZoomIn" aria-label="Zoom in" title="Zoom in">＋</button>
+        <button type="button" id="chartZoomOut" aria-label="Zoom out" title="Zoom out">－</button>
+        <button type="button" id="chartLatest" aria-label="Return to latest candles" title="Return to latest candles">LATEST</button>
+      </div>
     </div>
-    <small id="chartZoomLevel" aria-live="polite">60 CANDLES</small>
-    <small class="chart-gesture-hint">Drag to move • Wheel / pinch to zoom</small>
+    <div class="chart-toolbar-row chart-indicator-row">
+      <span class="chart-tools-label">INDICATORS</span>
+      <button type="button" data-ema="9" aria-pressed="false">EMA 9</button>
+      <button type="button" data-ema="20" aria-pressed="false">EMA 20</button>
+      <button type="button" data-ema="50" aria-pressed="false">EMA 50</button>
+      <button type="button" id="chartVolumeToggle" class="is-active" aria-pressed="true">VOLUME</button>
+      <span class="chart-tools-divider"></span>
+      <button type="button" id="chartDrawHorizontal" aria-pressed="false">＋ H-LINE</button>
+      <button type="button" id="chartClearDrawings">CLEAR LINES</button>
+      <small class="chart-gesture-hint">Drag to move • Wheel / pinch to zoom • Drag price/time scale to adjust</small>
+    </div>
   </div>
   <div class="chart-wrap">
-    <canvas id="chart"></canvas>
+    <div id="chart-engine" aria-label="Interactive live index chart" role="img"></div>
+    <canvas id="chart" aria-label="Fallback index candlestick chart"></canvas>
   </div>
 
   <div id="chartOhlc" class="chart-ohlc" aria-live="polite">O: -- &nbsp; H: -- &nbsp; L: -- &nbsp; C: --</div>
@@ -416,6 +442,7 @@
     <span><i class="dot red"></i> Bearish Candle</span>
     <span><i class="dot yellow"></i> Upper Marker</span>
     <span><i class="dot orange"></i> Lower Marker</span>
+    <span class="chart-attribution">Charting engine by <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">TradingView</a></span>
   </div>
 
 </section>
@@ -652,7 +679,9 @@
 <script defer src="./multi-index-paper-trading.js?v=20261225-05"></script>
 <script defer src="./multi-market-scanner.js?v=20261224-03"></script>
 <script defer src="./market-calendar.js?v=20261216-19"></script>
-<script defer src="./script.js?v=20261226-01"></script>
+<script defer src="https://unpkg.com/lightweight-charts@5.4.0/dist/lightweight-charts.standalone.production.js"></script>
+<script defer src="./chart-engine.js?v=20261226-01"></script>
+<script defer src="./script.js?v=20261226-chart-01"></script>
 <script defer src="./dashboard-layout.js?v=20261226-03"></script>
 
 <script>
