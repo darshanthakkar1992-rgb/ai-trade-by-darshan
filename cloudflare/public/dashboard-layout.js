@@ -1463,7 +1463,7 @@
       if (expiry === "--" || !Number.isFinite(Number(contract.ltp)) || Number(contract.ltp) <= 0 ||
           ![plan.entry, plan.stopLoss, plan.target].every(value =>
             Number.isFinite(Number(value)) && Number(value) > 0)) continue;
-      const signalId = ["signal", row.index, row.interval, row.lastCandleAt || "", row.signalStatus,
+      const signalId = ["signal", row.index, row.interval, String(row.lastCandleAt || new Date().toISOString()).slice(0, 10), row.signalStatus,
         contract.strikePrice, contract.optionType, contract.expiry].join(":");
       addSignalNotification(signalId, "SIGNAL", {
         title: row.signalStatus, index: row.index, optionType: contract.optionType,
@@ -1697,6 +1697,7 @@
     if (pendingNotification) {
       openSignalNotificationCenter();
       openSignalNotificationDetail(pendingNotification);
+      try { window.history.replaceState({}, "", window.location.pathname + window.location.hash); } catch (_) {}
     }
   }
   // Retain the low-frequency refresh for signals, wallet and status housekeeping.
