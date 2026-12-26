@@ -1073,6 +1073,17 @@ body.ui-dark .paper-wallet-grid .wallet-total-pnl strong{color:#80c5ff}
 .dashboard-active-orders-block h3,
 .dashboard-completed-orders-block h3{margin:12px 0 8px;font-size:12px;color:var(--dashboard-muted)}
 
+/* Completed order outcome text follows the paper P&L sign colors. */
+.dashboard-completed-orders-block td.orders-status-profit{
+  color:#008000!important;font-weight:950!important;
+}
+.dashboard-completed-orders-block td.orders-status-loss{
+  color:#FF0000!important;font-weight:950!important;
+}
+.dashboard-completed-orders-block td.orders-status-neutral{
+  color:#000000!important;font-weight:950!important;
+}
+
 
 /* Angel One-inspired, expiry-driven full strike ladder. */
 .option-chain-toolbar{
