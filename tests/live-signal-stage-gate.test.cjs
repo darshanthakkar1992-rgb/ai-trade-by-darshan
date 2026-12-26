@@ -70,7 +70,7 @@ test("partial option-chain data can render but cannot feed live signals or paper
 test("Per-index Signal History classifies every paper exit reason correctly", () => {
   assert.equal(layout, publicLayout, "root and Worker dashboard layouts must be byte-for-byte synchronized");
   const start = layout.indexOf("function signalHistoryExitOutcome(reasonValue) {");
-  const end = layout.indexOf("\n  function renderIndexSignalHistory(index)", start);
+  const end = layout.indexOf("\n  function makeSignalDetailCard(item", start);
   assert.ok(start >= 0 && end > start, "signal history exit formatter must exist");
   const sandbox = {};
   vm.runInNewContext(layout.slice(start, end) +
@@ -97,9 +97,9 @@ test("HTML, service worker and versioned signal assets stay synchronized", () =>
     "./market-math.js?v=20261223-01",
     "./multi-market-scanner.js?v=20261224-03",
     "./multi-index-paper-trading.js?v=20261225-05",
-    "./script.js?v=20261223-09",
-    "./styles.css?v=20261225-05",
-    "./dashboard-layout.js?v=20261226-01"
+    "./script.js?v=20261226-01",
+    "./styles.css?v=20261226-01",
+    "./dashboard-layout.js?v=20261226-03"
   ]) assert.ok(sw.includes(asset), "service worker is missing " + asset);
 });
 
