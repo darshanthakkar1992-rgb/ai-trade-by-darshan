@@ -8,29 +8,27 @@ const script = fs.readFileSync("script.js", "utf8");
 const publicScript = fs.readFileSync("cloudflare/public/script.js", "utf8");
 const worker = fs.readFileSync("cloudflare/worker.js", "utf8");
 
-test("six-index official close is fetched and displayed independently of DEMO/LIVE chart mode", () => {
+test("six-index official close is fetched and displayed in the permanent Live-only dashboard", () => {
   assert.equal(script, publicScript, "GitHub Pages and Worker-bundled dashboard scripts must stay identical");
 
   const refreshStart = script.indexOf("async function refreshOfficialIndexCloses");
   const refreshEnd = script.indexOf("async function refreshUpstoxMarketStatus", refreshStart);
   assert.ok(refreshStart >= 0 && refreshEnd > refreshStart, "official close refresh function must exist");
   const refresh = script.slice(refreshStart, refreshEnd);
-  assert.ok(!refresh.includes("!isLiveMode"), "official close fetch must not stop in DEMO mode");
+  assert.ok(!refresh.includes("!isLiveMode"), "official close fetch must not depend on a removed mode switch");
   assert.ok(refresh.includes("UPSTOX_OFFICIAL_DAILY_CLOSE"), "refresh must accept the daily-history-backed close payload");
 
   const getterStart = script.indexOf("window.AITradeGetOfficialIndexClose");
   const getterEnd = script.indexOf("window.AITradeGetIndexPrice", getterStart);
   assert.ok(getterStart >= 0 && getterEnd > getterStart, "official close getter must exist");
   assert.ok(!script.slice(getterStart, getterEnd).includes("if (!isLiveMode)"),
-    "official close display must not be hidden in DEMO mode");
+    "official close display must stay available in Live-only mode");
 
-  const demoStart = script.indexOf("function switchToDemo()");
-  const demoEnd = script.indexOf("function indiaTimeParts", demoStart);
-  assert.ok(demoStart >= 0 && demoEnd > demoStart, "DEMO mode switch must exist");
-  const demo = script.slice(demoStart, demoEnd);
-  assert.ok(!demo.includes("officialIndexCloseSnapshot = null"), "DEMO mode must preserve the last verified official close");
-  assert.ok(!demo.includes("clearInterval(officialIndexCloseTimer)"), "DEMO mode must keep official close polling active");
-  assert.ok(demo.includes("refreshOfficialIndexCloses(true)"), "DEMO mode must refresh the official close");
+  assert.match(script, /let isLiveMode = true;/, "dashboard must start in read-only Live mode");
+  assert.match(script, /function switchToLive\(\)[\s\S]*?refreshOfficialIndexCloses\(true\)/,
+    "Live startup must fetch official closes");
+  assert.doesNotMatch(script, /function switchToDemo|demoModeBtn|SYNTHETIC DATA|DEMO MODE/i,
+    "the demo mode must not ship in the Live-only dashboard");
 });
 
 test("official close route falls back to exact-index historical daily candles without using intraday closes", () => {
