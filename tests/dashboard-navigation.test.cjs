@@ -8,6 +8,8 @@ const layout = fs.readFileSync("dashboard-layout.js", "utf8");
 const html = fs.readFileSync("index.html", "utf8");
 const styles = fs.readFileSync("styles.css", "utf8");
 const script = fs.readFileSync("script.js", "utf8");
+const chartEngine = fs.readFileSync("chart-engine.js", "utf8");
+const publicChartEngine = fs.readFileSync("cloudflare/public/chart-engine.js", "utf8");
 const scanner = fs.readFileSync("multi-market-scanner.js", "utf8");
 const paperTrading = fs.readFileSync("multi-index-paper-trading.js", "utf8");
 
@@ -60,6 +62,19 @@ test("each index opens its own chart detail page without selecting the Live Sign
   assert.doesNotMatch(layout, /activateView\("signals"\);\s*byId\("dashboardChartMount"\)/);
 });
 
+test("Angel-style chart engine is wired to the live chart panel with canvas fallback", () => {
+  assert.match(html, /lightweight-charts@5\.4\.0/);
+  assert.match(html, /chart-engine\.js\?v=20261226-01/);
+  assert.match(html, /id="chart-engine"/);
+  assert.match(html, /id="chart"/);
+  assert.match(chartEngine, /CandlestickSeries/);
+  assert.match(chartEngine, /BarSeries/);
+  assert.match(chartEngine, /data-chart-range/);
+  assert.match(chartEngine, /data-ema/);
+  assert.match(chartEngine, /chartDrawHorizontal/);
+  assert.equal(publicChartEngine, chartEngine, "root and Cloudflare chart engines must stay identical");
+});
+
 test("chart and overview mounts belong to index detail; the Option Chain stays outside it", () => {
   const detailStart = layout.indexOf('id="dashboardIndexDetail"');
   const signalsStart = layout.indexOf('id="view-signals"');
@@ -99,7 +114,7 @@ test("Orders shows only NO ACTIVE ORDERS before any paper trade exists", () => {
   assert.match(layout, /getPositions\?\.\(\)/);
   assert.match(layout, /getHistory\?\.\(\)/);
   assert.match(layout, /if \(empty\) empty\.hidden = hasActiveOrders/);
-  assert.match(layout, /multiPanel\.hidden = !hasActiveOrders && !hasMultiHistory/);
+  assert.match(layout, /multiPanel\.hidden = !hasActiveOrders/);
   assert.match(layout, /legacyRows = byId\("paperJournalRows"\)/);
   assert.match(layout, /legacyPanel\.hidden = !hasLegacyHistory/);
   assert.doesNotMatch(layout, /legacyCount = Number\.parseInt\(byId\("paperTradeCount"/);
@@ -118,7 +133,7 @@ test("Orders active and completed sections are hidden independently when empty",
   assert.match(layout, /dashboard-active-orders-block/);
   assert.match(layout, /dashboard-completed-orders-block/);
   assert.match(layout, /activeBlock\.hidden = !hasActiveOrders/);
-  assert.match(layout, /completedBlock\.hidden = !hasMultiHistory/);
+  assert.match(layout, /recentSection\.hidden = !hasCompletedToday/);
   assert.match(styles, /\.orders-empty-state\[hidden\]/);
 });
 
@@ -374,8 +389,8 @@ test("Completed signal details are not shown inside index detail; History opens 
 test("Signal inbox and History share deployment assets across GitHub Pages and Cloudflare", () => {
   assert.match(styles, /\.dashboard-notification-row/);
   assert.match(styles, /\.dashboard-signal-history-row/);
-  assert.match(html, /styles\.css\?v=20261226-01/);
-  assert.match(html, /script\.js\?v=20261226-01/);
+  assert.match(html, /styles\.css\?v=20261226-chart-01/);
+  assert.match(html, /script\.js\?v=20261226-chart-01/);
   assert.match(html, /dashboard-layout\.js\?v=20261226-03/);
   assert.equal(fs.readFileSync("cloudflare/public/dashboard-layout.js", "utf8"), layout);
   assert.equal(fs.readFileSync("cloudflare/public/index.html", "utf8"), html);
