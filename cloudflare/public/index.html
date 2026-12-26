@@ -19,11 +19,10 @@
 <title>AI TRADE BY DARSHAN</title>
 
 <link rel="manifest" href="./manifest.json">
-<link rel="stylesheet" href="./styles.css?v=20261226-01">
+<link rel="stylesheet" href="./styles.css?v=20261226-02">
 
 <style>
 .signal-card[hidden],
-.test-panel[hidden],
 .install-btn[hidden] {
   display: none !important;
 }
@@ -45,34 +44,10 @@
   border-radius: 12px;
 }
 
-.mode-buttons {
-  display: flex;
-  gap: 8px;
-}
-
-.mode-buttons button {
-  padding: 10px 16px;
-  border-radius: 8px;
-  border: 1px solid #34516e;
-  background: #10243b;
-  color: #fff;
-  font-weight: 800;
-  cursor: pointer;
-}
-
-.mode-buttons button.active {
-  background: #087fba;
-  border-color: #35a9ff;
-}
-
 .mode-status {
   font-size: 12px;
   font-weight: 800;
   margin-top: 5px;
-}
-
-.mode-status.demo {
-  color: #19e65c;
 }
 
 .mode-status.live {
@@ -122,14 +97,14 @@
   cursor: pointer;
 }
 
-.demo-status-strip {
+.live-status-strip {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
   margin: 12px 0;
 }
 
-.demo-status-item {
+.live-status-item {
   background: #0b1e33;
   border: 1px solid #294563;
   border-radius: 10px;
@@ -137,14 +112,14 @@
   min-width: 0;
 }
 
-.demo-status-item small {
+.live-status-item small {
   display: block;
   color: #9eb6ce;
   font-size: 11px;
   margin-bottom: 6px;
 }
 
-.demo-status-item strong {
+.live-status-item strong {
   display: block;
   color: #19e65c;
   font-size: 13px;
@@ -168,14 +143,6 @@
     align-items: flex-start;
   }
 
-  .mode-buttons {
-    width: 100%;
-  }
-
-  .mode-buttons button {
-    flex: 1;
-  }
-
   .install-btn {
     width: 100%;
   }
@@ -184,9 +151,6 @@
     justify-content: space-between;
   }
 
-  .demo-status-strip {
-    grid-template-columns: 1fr;
-  }
 }
 </style>
 </head>
@@ -199,14 +163,11 @@
 
   <div class="brand">
     <h1>AI TRADE BY <span>DARSHAN</span></h1>
-    <p>Market Data Analysis • Demo and Read-only Live</p>
+    <p>Read-only Upstox Market Data • Smart Signals</p>
   </div>
 
-  <div class="demo-tag" id="headerMode">🎓 DEMO MODE</div>
+  <div class="live-tag" id="headerMode">🔒 LIVE DATA</div>
 
-  <button class="settings" id="settingsBtn" title="Pause / Resume Demo">
-    ⚙
-  </button>
 </header>
 
 <section id="darshanServerPanel" style="margin:12px 0;padding:14px;border:1px solid #294563;border-radius:12px;background:#0b1e33;text-align:center">
@@ -224,10 +185,10 @@
 
 <section class="mode-panel">
   <div>
-    <strong>DATA MODE</strong>
+    <strong>LIVE DATA • READ ONLY</strong>
 
-    <div class="mode-status demo" id="modeStatus">
-      DEMO CONNECTED • SYNTHETIC DATA
+    <div class="mode-status live" id="modeStatus">
+      UPSTOX ANALYTICS • INITIALIZING
     </div>
 
     <div class="live-notice" id="liveNotice" hidden>
@@ -235,24 +196,20 @@
     </div>
   </div>
 
-  <div class="mode-buttons">
-    <button id="demoModeBtn" class="active" type="button">DEMO</button>
-    <button id="liveModeBtn" type="button">LIVE</button>
-  </div>
 </section>
 
-<section class="demo-status-strip">
-  <div class="demo-status-item">
+<section class="live-status-strip">
+  <div class="live-status-item">
     <small>DATA SOURCE</small>
-    <strong id="dataSourceStatus">SYNTHETIC DATA</strong>
+    <strong id="dataSourceStatus">UPSTOX ANALYTICS • CONNECTING</strong>
   </div>
 
-  <div class="demo-status-item">
+  <div class="live-status-item">
     <small>CHART STATUS</small>
     <strong class="chart-status" id="chartStatus">CHART RUNNING</strong>
   </div>
 
-  <div class="demo-status-item">
+  <div class="live-status-item">
     <small>SCENARIO STATUS</small>
     <strong class="scenario-status" id="scenarioStatus">WAITING</strong>
   </div>
@@ -421,7 +378,7 @@
   <div class="chart-head">
     <div>
       <h2>INDEX CANDLESTICK CHART</h2>
-      <p>Demo chart in Demo mode • Upstox candles in Live mode</p>
+      <p>Official Upstox candles • Read-only market data</p>
       <div class="candle-countdown">CANDLE CLOSES IN <strong id="candleCountdown">05:00</strong></div>
     </div>
 
@@ -516,7 +473,7 @@
       </tbody>
     </table>
   </div>
-  <p class="option-chain-footnote">Full strike ladder for the selected expiry. LTP, close price, bid/ask, quantities, OI, volume and Greeks are from the Upstox option-chain snapshot. CHG = LTP − previous close. CHG OI = current OI − previous OI. ATM strike is highlighted. No prices are estimated or filled with synthetic data.</p>
+  <p class="option-chain-footnote">Full strike ladder for the selected expiry. LTP, close price, bid/ask, quantities, OI, volume and Greeks are from the Upstox option-chain snapshot. CHG = LTP − previous close. CHG OI = current OI − previous OI. ATM strike is highlighted. No displayed price is estimated; values come from Upstox.</p>
   <div id="optionBuyerPanel" style="margin-top:12px;padding:12px;background:#081b30;border:1px solid #34516e;border-radius:10px">
     <div style="font-size:12px;color:#9eb6ce;font-weight:900;letter-spacing:.5px">OPTION SIGNAL VALIDATION • CURRENT + NEXT EXPIRY • PAPER-TRADE GATE</div>
     <strong id="optionBuyerStatus" style="display:block;margin-top:7px;color:#ffb52e">WAIT • OPTION CONTRACT VALIDATION PENDING</strong>
@@ -565,7 +522,7 @@
     <div style="padding:10px;background:#10243b;border-radius:8px"><small style="color:#9eb6ce">ADX 14</small><strong id="indAdx" style="display:block;color:#fff">--</strong></div>
     <div style="padding:10px;background:#10243b;border-radius:8px"><small style="color:#9eb6ce">FUTURES-BASED VWAP EST.</small><strong id="indVwap" style="display:block;color:#fff">--</strong></div>
     <div style="padding:10px;background:#10243b;border-radius:8px"><small style="color:#9eb6ce">VOLUME CHECK</small><strong id="indVolume" style="display:block;color:#fff">--</strong></div>
-    <div style="padding:10px;background:#10243b;border-radius:8px"><small style="color:#9eb6ce">DATA TYPE</small><strong id="indDataType" style="display:block;color:#ffb52e">SYNTHETIC</strong></div>
+    <div style="padding:10px;background:#10243b;border-radius:8px"><small style="color:#9eb6ce">DATA TYPE</small><strong id="indDataType" style="display:block;color:#ffb52e">WAITING FOR LIVE DATA</strong></div>
   </div>
 </section>
 
@@ -596,15 +553,15 @@
 
     <article class="panel early-card">
       <div class="early-title" id="mainEvent">
-        ◉ DEMO MONITORING
+        LIVE ANALYSIS • WAIT
       </div>
 
       <div class="early-message" id="mainMessage">
-        Waiting for a demo confirmation
+        Waiting for verified market data
       </div>
 
       <div class="early-detail" id="mainDetail">
-        Calculating indicators from synthetic candles.
+        Waiting for verified Upstox candles and market status.
       </div>
     </article>
 
@@ -656,8 +613,8 @@
       <span class="check">✓</span>
 
       <div>
-        <b id="monitorStatus">Demo monitoring</b>
-        <small id="monitorSource">Synthetic Simulator</small>
+        <b id="monitorStatus">Connecting to Upstox</b>
+        <small id="monitorSource">Upstox • read-only market data</small>
       </div>
     </div>
 
@@ -666,39 +623,6 @@
     </button>
 
   </div>
-</section>
-
-<section class="panel test-panel">
-
-  <div class="test-heading">
-    <h2>DEMO TEST CONTROLS</h2>
-    <span>Test imaginary interface scenarios</span>
-  </div>
-
-  <div class="test-buttons">
-    <button class="test-ce" id="testCE" type="button">▲ TEST BULLISH</button>
-    <button class="test-pe" id="testPE" type="button">▼ TEST BEARISH</button>
-    <button class="test-exit" id="testEarly" type="button">EARLY EXIT</button>
-    <button class="test-target" id="testTarget" type="button">UPPER MARKER</button>
-    <button class="test-sl" id="testSL" type="button">LOWER MARKER</button>
-    <button class="test-reset" id="resetDemo" type="button">↻ RESET</button>
-  </div>
-
-  <p class="test-note">
-    These controls create imaginary scenarios for checking the interface.
-    They do not represent real market instructions.
-  </p>
-
-</section>
-
-<section class="panel history-panel">
-
-  <h2>🔔 LATEST DEMO EVENTS</h2>
-
-  <div id="eventHistory">
-    <p class="muted">No demo events yet.</p>
-  </div>
-
 </section>
 
 <footer>
