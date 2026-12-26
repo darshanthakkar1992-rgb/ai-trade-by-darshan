@@ -144,7 +144,7 @@
       '<div id="dashboardSignalCards" class="dashboard-live-signal-grid" aria-live="polite"></div>' +
     '</section>' +
     '<section class="dashboard-view" id="view-orders" data-view-panel="orders" hidden>' +
-      '<div class="dashboard-section-head"><div><h2>Orders</h2><p>Open orders and completed order history • Paper only</p></div><span class="dashboard-preview-tag dashboard-paper-tag">PAPER ORDERS</span></div>' +
+      '<div class="dashboard-section-head"><div><h2>Orders</h2><p>Active paper positions only • No broker orders</p></div><span class="dashboard-preview-tag dashboard-paper-tag">OPEN PAPER ORDERS</span></div>' +
       '<div id="dashboardOrdersEmpty" class="orders-empty-state" role="status" aria-live="polite" hidden>NO ACTIVE ORDERS</div>' +
       '<div id="dashboardOrdersMount"></div>' +
       '<div id="dashboardLegacyOrdersMount"></div>' +
@@ -179,7 +179,7 @@
     '</section>' +
     '<section class="dashboard-view" id="view-history" data-view-panel="history" hidden>' +
       '<div class="dashboard-section-head"><div><h2>History</h2><p>Signal outcomes and recorded paper trades</p></div><span class="dashboard-preview-tag">ACTIVITY</span></div>' +
-      '<section class="dashboard-signal-history" aria-live="polite"><div class="dashboard-subheading"><h3>COMPLETED SIGNALS</h3><span>Latest first • Select a row for full details</span></div><div id="dashboardSignalHistoryRows" class="dashboard-signal-history-rows"></div></section>' +
+      '<section class="dashboard-signal-history" aria-live="polite"><div class="dashboard-subheading"><h3>COMPLETED PAPER ORDERS • SIX INDEX</h3><span>Latest first • Select a row for full details</span></div><div id="dashboardSignalHistoryRows" class="dashboard-signal-history-rows"></div></section>' +
       '<div id="dashboardLegacyHistoryMount"></div>' +
     '</section>';
   nav.insertAdjacentElement("afterend", views);
@@ -260,7 +260,7 @@
   let lastOptionChainTrigger = null;
   move(".overview", "dashboardOverviewMount");
   move("#multiIndexPaperPanel", "dashboardOrdersMount");
-  move("#paperJournalPanel", "dashboardLegacyOrdersMount");
+  move("#paperJournalPanel", "dashboardLegacyHistoryMount");
 
   const multiIndexMetrics = byId("multiIndexPaperOpenCount")?.parentElement?.parentElement;
   if (multiIndexMetrics) {
@@ -286,7 +286,7 @@
   const paperPanel = byId("multiIndexPaperPanel");
   if (paperPanel) {
     const panelTitle = paperPanel.querySelector("h2");
-    if (panelTitle) panelTitle.textContent = "OPEN & COMPLETED PAPER ORDERS";
+    if (panelTitle) panelTitle.textContent = "OPEN PAPER ORDERS";
 
     const activeHeading = [...paperPanel.querySelectorAll("h3")]
       .find(node => /ACTIVE POSITIONS/i.test(node.textContent));
@@ -302,21 +302,14 @@
     const journalHeading = [...paperPanel.querySelectorAll("h3")]
       .find(node => /MULTI-INDEX PAPER JOURNAL/i.test(node.textContent));
     if (journalHeading) {
-      journalHeading.textContent = "COMPLETED ORDERS • SIX INDEX";
+      // Completed six-index trades are rendered as clickable, single-line rows
+      // in History. Remove only the duplicate journal presentation from Orders;
+      // the underlying paper-trade history remains untouched.
       const tableWrapper = journalHeading.nextElementSibling;
-      const historyTable = tableWrapper?.querySelector("table");
-      historyTable?.classList.add("orders-hide-pnl");
-      const statusHeader = historyTable?.querySelector("thead th:nth-child(4)");
-      if (statusHeader) statusHeader.textContent = "COMPLETED STATUS";
       const note = tableWrapper?.nextElementSibling;
-      if (note) note.textContent =
-        "Paper orders only. Profit and loss summaries are shown separately on the Paper Trading page. No broker orders are placed.";
-      const historyBlock = document.createElement("section");
-      historyBlock.className = "dashboard-completed-orders-block";
-      historyBlock.append(journalHeading);
-      if (tableWrapper) historyBlock.appendChild(tableWrapper);
-      if (note) historyBlock.appendChild(note);
-      paperPanel.appendChild(historyBlock);
+      journalHeading.remove();
+      tableWrapper?.remove();
+      note?.remove();
     }
   }
 
