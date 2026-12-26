@@ -1458,3 +1458,33 @@ body.ui-dark .paper-open-position-exit{color:#8db7ff}
 .dashboard-signal-history-field strong{display:block;margin-top:4px;color:var(--text,#e7f1ff);font-size:11px;overflow-wrap:anywhere}
 .dashboard-signal-history-empty{margin:0;padding:14px;border:1px dashed var(--border,#294563);border-radius:9px;color:var(--muted,#9eb6ce);font-size:12px}
 @media(max-width:640px){.dashboard-signal-history-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+
+/* Signal inbox and single-line completed history */
+.dashboard-unread-badge{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;margin-left:5px;border-radius:999px;background:#e5484d;color:#fff;font-size:10px;font-weight:800;line-height:18px}
+.dashboard-unread-badge[hidden]{display:none}
+.dashboard-signal-notification-layer{position:fixed;inset:0;z-index:1200;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(3,10,22,.72)}
+.dashboard-signal-notification-layer[hidden]{display:none}
+.dashboard-signal-notification-dialog{width:min(680px,100%);max-height:min(82vh,760px);overflow:auto;padding:18px;border:1px solid var(--border,#294563);border-radius:16px;background:var(--panel-bg,#0b1e33);color:var(--text,#e7f1ff);box-shadow:0 24px 80px rgba(0,0,0,.35)}
+.dashboard-signal-notification-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding-bottom:12px;border-bottom:1px solid var(--border,#294563)}
+.dashboard-signal-notification-heading h2{margin:0;font-size:19px}
+.dashboard-signal-notification-heading p{margin:5px 0 0;color:var(--muted,#9eb6ce);font-size:12px}
+.dashboard-signal-notification-heading>button{width:34px;height:34px;border:1px solid var(--border,#294563);border-radius:9px;background:transparent;color:inherit;font-size:23px;cursor:pointer}
+.dashboard-notification-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 0;color:var(--muted,#9eb6ce);font-size:11px}
+.dashboard-notification-actions button,.dashboard-notification-back{border:1px solid var(--border,#294563);border-radius:8px;padding:8px 11px;background:var(--card-bg,#10243b);color:var(--text,#e7f1ff);font-size:11px;font-weight:700;cursor:pointer}
+.dashboard-notification-list{display:grid;gap:8px}
+.dashboard-notification-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;width:100%;padding:12px;text-align:left;border:1px solid var(--border,#294563);border-radius:10px;background:var(--card-bg,#10243b);color:var(--text,#e7f1ff);cursor:pointer}
+.dashboard-notification-row strong{font-size:12px}
+.dashboard-notification-row span{grid-column:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted,#9eb6ce);font-size:11px}
+.dashboard-notification-row time{grid-column:2;grid-row:1 / span 2;align-self:center;color:var(--muted,#9eb6ce);font-size:10px}
+.dashboard-notification-detail{padding-top:12px}
+.dashboard-notification-detail[hidden],.dashboard-notification-list[hidden]{display:none}
+.dashboard-notification-back{margin-bottom:12px}
+.dashboard-signal-history-rows{display:grid;gap:7px}
+.dashboard-signal-history-row{display:block;width:100%;overflow:hidden;padding:11px 13px;text-align:left;text-overflow:ellipsis;white-space:nowrap;border:1px solid var(--border,#294563);border-radius:9px;background:var(--card-bg,#10243b);color:var(--text,#e7f1ff);font-size:11px;font-weight:700;cursor:pointer}
+.dashboard-signal-history-row:hover,.dashboard-notification-row:hover{border-color:var(--blue,#168fff)}
+body.ui-light .dashboard-signal-notification-dialog{background:#fff;color:#253a55;border-color:#d5e0ec}
+body.ui-light .dashboard-signal-notification-heading{border-color:#e1e8f0}
+body.ui-light .dashboard-signal-notification-heading>button,body.ui-light .dashboard-notification-actions button,body.ui-light .dashboard-notification-back,body.ui-light .dashboard-notification-row,body.ui-light .dashboard-signal-history-row{background:#f5f8fc;color:#253a55;border-color:#d5e0ec}
+body.ui-light .dashboard-notification-row span,body.ui-light .dashboard-notification-row time,body.ui-light .dashboard-notification-actions{color:#71839a}
+@media(max-width:640px){.dashboard-signal-notification-layer{padding:8px}.dashboard-signal-notification-dialog{padding:13px;max-height:88vh}.dashboard-signal-history-row{font-size:10px}}
