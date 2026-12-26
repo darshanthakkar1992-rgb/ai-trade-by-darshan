@@ -72,6 +72,7 @@ test("Angel-style chart engine is wired to the live chart panel with canvas fall
   assert.match(chartEngine, /data-chart-range/);
   assert.match(chartEngine, /data-ema/);
   assert.match(chartEngine, /chartDrawHorizontal/);
+  assert.match(chartEngine, /chartDrawTrendline/);
   assert.equal(publicChartEngine, chartEngine, "root and Cloudflare chart engines must stay identical");
 });
 
