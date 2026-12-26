@@ -1446,6 +1446,9 @@ body.ui-dark .paper-open-position-exit{color:#8db7ff}
 .dashboard-signal-history{margin:16px 0;padding:14px;border:1px solid var(--border,#294563);border-radius:12px;background:var(--panel-bg,#0b1e33)}
 .dashboard-signal-history-list{display:grid;gap:10px}
 .dashboard-signal-history-card{padding:12px;border:1px solid var(--border,#294563);border-radius:10px;background:var(--card-bg,#10243b);min-width:0}
+.dashboard-signal-history-card.is-profit{border-color:rgba(25,201,120,.72);background:linear-gradient(135deg,rgba(25,201,120,.13),var(--card-bg,#10243b) 72%)}
+.dashboard-signal-history-card.is-loss{border-color:rgba(239,68,68,.78);background:linear-gradient(135deg,rgba(239,68,68,.14),var(--card-bg,#10243b) 72%)}
+.dashboard-signal-history-card.is-breakeven{border-color:rgba(148,163,184,.55)}
 .dashboard-signal-history-card-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 .dashboard-signal-history-card-head strong{font-size:12px;overflow-wrap:anywhere}
 .dashboard-signal-history-status{font-size:10px;font-weight:800;color:#19c978}
