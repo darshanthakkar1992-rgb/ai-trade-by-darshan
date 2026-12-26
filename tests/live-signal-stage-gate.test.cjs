@@ -49,13 +49,13 @@ test("non-rate-limited futures errors fall through to alternate contracts for ev
   assert.ok(!worker.includes('if (indexId !== "BANKEX") {\n              return json({\n                ok: false, provider: "UPSTOX", index: indexId,\n                error: "INDEX_FUTURES_UPSTREAM_FAILED"'));
 });
 
-test("selected non-NIFTY indices refresh their own option chain immediately", () => {
+test("selected non-NIFTY indices refresh their own option chain immediately in Live-only mode", () => {
   const start = script.indexOf("function changeIndex(value)");
   const end = script.indexOf("/* BUTTONS */", start);
   assert.ok(start >= 0 && end > start, "index change handler must exist");
   const handler = script.slice(start, end);
-  assert.match(handler, /refreshOptionChain\(\)/);
-  assert.match(script, /refreshOptionChain\(\);\s*return;\s*}\s*\n\s*activeSide = null/);
+  assert.match(handler, /refreshOptionChain\(\);\s*drawChart\(\);\s*return;/);
+  assert.doesNotMatch(handler, /activeSide|switchToDemo/);
   assert.doesNotMatch(script, /if \(indexName === "NIFTY" && timeframeMinutes === 5\) refreshOptionChain\(\)/);
 });
 
@@ -91,7 +91,7 @@ test("HTML, service worker and versioned signal assets stay synchronized", () =>
   assert.match(html, /script\.js\?v=20261226-01/);
   assert.match(html, /styles\.css\?v=20261226-01/);
   assert.match(html, /dashboard-layout\.js\?v=20261226-03/);
-  assert.match(sw, /ai-trade-darshan-v230/);
+  assert.match(sw, /ai-trade-darshan-v231/);
   for (const asset of [
     "./multi-index-option-engine.js?v=20261222-13",
     "./market-math.js?v=20261223-01",
@@ -140,7 +140,7 @@ test("background validation heading stays neutral and legacy browser-active stat
   assert.match(html, /BACKGROUND SIGNAL VALIDATION/);
   assert.doesNotMatch(html, /BACKGROUND SIGNAL VALIDATION • APP CLOSED/);
   assert.match(html, /WAIT • SERVER SCAN REFRESH PENDING/);
-  assert.match(sw, /ai-trade-darshan-v230/);
+  assert.match(sw, /ai-trade-darshan-v231/);
   assert.equal(publicHtml, html, "root and Worker HTML must stay synchronized");
   assert.equal(publicSw, sw, "root and Worker service workers must stay synchronized");
 });
@@ -173,7 +173,7 @@ test("background scan RUNNING state takes priority over the previous fresh snaps
   assert.match(block, /statusNode\.textContent = scanRunning \? waitingStatus/);
   assert.match(html, /td\.textContent = scanRunning\s*\?/);
   assert.match(html, /NEW BACKGROUND SCAN IN PROGRESS • WAIT FOR COMPLETION/);
-  assert.match(sw, /ai-trade-darshan-v230/);
+  assert.match(sw, /ai-trade-darshan-v231/);
   assert.match(html, /sw\.js\?v=20261224-08/);
   assert.equal(publicHtml, html, "root and Worker HTML must stay synchronized");
   assert.equal(publicSw, sw, "root and Worker service workers must stay synchronized");
