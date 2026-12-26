@@ -602,6 +602,7 @@
     cell.style.padding = "7px 5px";
     cell.style.borderTop = "1px solid #294563";
     row.appendChild(cell);
+    return cell;
   }
 
   function money(value) {
@@ -812,7 +813,11 @@
         addCell(row, item.index + " • " + item.optionType);
         addCell(row, item.symbol || item.strikePrice);
         addCell(row, money(item.entryPremium) + " → " + money(item.exitPremium));
-        addCell(row, completedStatus(item));
+        const statusCell = addCell(row, completedStatus(item));
+        const statusPoints = finite(item?.points);
+        statusCell.classList.add(statusPoints == null || statusPoints === 0
+          ? "orders-status-neutral"
+          : statusPoints > 0 ? "orders-status-profit" : "orders-status-loss");
         addCell(row, (Number(item.points) > 0 ? "+" : "") + Number(item.points).toFixed(2));
         addCell(row, item.grossPnl == null ? "--" :
           (Number(item.grossPnl) > 0 ? "+" : "") + money(item.grossPnl));
