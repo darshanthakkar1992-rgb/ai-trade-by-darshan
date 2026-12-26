@@ -64,7 +64,7 @@ test("each index opens its own chart detail page without selecting the Live Sign
 
 test("Angel-style chart engine is wired to the live chart panel with canvas fallback", () => {
   assert.match(html, /lightweight-charts@5\.4\.0/);
-  assert.match(html, /chart-engine\.js\?v=20261226-01/);
+  assert.match(html, /chart-engine\.js\?v=20261226-02/);
   assert.match(html, /id="chart-engine"/);
   assert.match(html, /id="chart"/);
   assert.match(chartEngine, /CandlestickSeries/);
@@ -73,6 +73,8 @@ test("Angel-style chart engine is wired to the live chart panel with canvas fall
   assert.match(chartEngine, /data-ema/);
   assert.match(chartEngine, /chartDrawHorizontal/);
   assert.match(chartEngine, /chartDrawTrendline/);
+  assert.match(chartEngine, /chartLatest.*setRange\("1D"/s, "LATEST must restore the default 1D view");
+  assert.match(chartEngine, /oldCount === 0 \|\| scopeChanged/, "index/timeframe changes must reset to the default 1D view");
   assert.equal(publicChartEngine, chartEngine, "root and Cloudflare chart engines must stay identical");
 });
 

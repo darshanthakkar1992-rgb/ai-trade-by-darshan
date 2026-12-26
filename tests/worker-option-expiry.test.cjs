@@ -14,6 +14,24 @@ test("every private health and market-data route is behind the signed-session ga
     "login and health responses must both declare broker orders disabled");
 });
 
+test("index candle resolver prefers exact canonical Upstox keys for all six chart indices", () => {
+  const start = worker.indexOf('if (url.pathname === "/api/index-candles")');
+  const end = worker.indexOf('if (url.pathname === "/api/index-futures-candles")', start);
+  assert.ok(start >= 0 && end > start, "generic index candle route must exist");
+  const route = worker.slice(start, end);
+  for (const key of [
+    "NSE_INDEX|Nifty 50",
+    "NSE_INDEX|Nifty Bank",
+    "NSE_INDEX|Nifty Fin Service",
+    "NSE_INDEX|NIFTY MID SELECT",
+    "BSE_INDEX|SENSEX",
+    "BSE_INDEX|BANKEX"
+  ]) assert.ok(route.includes(key), "chart resolver must include canonical key " + key);
+  assert.ok(route.includes("const exactMatch = masterPayload.find(row =>"));
+  assert.ok(route.includes("const matches = exactMatch ? [exactMatch] : masterPayload.filter(row =>"));
+  assert.ok(route.includes("AMBIGUOUS_INDEX_INSTRUMENT"));
+});
+
 test("multi-index option-chain accepts ISO expiry dates", () => {
   const allowedExpiryFixed = "nearest_expiry|next_expiry|third_expiry|current_week|next_week|far_week|current_month|next_month|far_month|\\d{4}-\\d{2}-\\d{2}";
   const dateCheckFixed = "!/^\\d{4}-\\d{2}-\\d{2}$/.test(expiry)";

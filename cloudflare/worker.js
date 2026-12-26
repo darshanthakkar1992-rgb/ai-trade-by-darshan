@@ -2095,12 +2095,12 @@ async function handleWorkerRequest(request, env, ctx) {
       const indexId = String(url.searchParams.get("index") || "").toUpperCase();
       const interval = String(url.searchParams.get("interval") || "5");
       const supportedIndexes = {
-        NIFTY: { exchange: "NSE", aliases: ["NIFTY 50", "NIFTY50"] },
-        BANKNIFTY: { exchange: "NSE", aliases: ["NIFTY BANK", "BANKNIFTY"] },
-        FINNIFTY: { exchange: "NSE", aliases: ["NIFTY FIN SERVICE", "NIFTY FINANCIAL SERVICES", "FINNIFTY"] },
-        MIDCPNIFTY: { exchange: "NSE", aliases: ["NIFTY MID SELECT", "NIFTY MIDCAP SELECT", "MIDCPNIFTY"] },
-        SENSEX: { exchange: "BSE", aliases: ["SENSEX", "BSE SENSEX"] },
-        BANKEX: { exchange: "BSE", aliases: ["BANKEX", "BSE BANKEX"] }
+        NIFTY: { exchange: "NSE", instrumentKey: "NSE_INDEX|Nifty 50", aliases: ["NIFTY 50", "NIFTY50"] },
+        BANKNIFTY: { exchange: "NSE", instrumentKey: "NSE_INDEX|Nifty Bank", aliases: ["NIFTY BANK", "BANKNIFTY"] },
+        FINNIFTY: { exchange: "NSE", instrumentKey: "NSE_INDEX|Nifty Fin Service", aliases: ["NIFTY FIN SERVICE", "NIFTY FINANCIAL SERVICES", "FINNIFTY"] },
+        MIDCPNIFTY: { exchange: "NSE", instrumentKey: "NSE_INDEX|NIFTY MID SELECT", aliases: ["NIFTY MID SELECT", "NIFTY MIDCAP SELECT", "MIDCPNIFTY"] },
+        SENSEX: { exchange: "BSE", instrumentKey: "BSE_INDEX|SENSEX", aliases: ["SENSEX", "BSE SENSEX"] },
+        BANKEX: { exchange: "BSE", instrumentKey: "BSE_INDEX|BANKEX", aliases: ["BANKEX", "BSE BANKEX"] }
       };
       if (!supportedIndexes[indexId] || !/^(1|2|3|5|10|15|30|60|120|240)$/.test(interval)) {
         return json({
@@ -2113,7 +2113,14 @@ async function handleWorkerRequest(request, env, ctx) {
         const target = supportedIndexes[indexId];
         const masterPayload = await loadExchangeInstrumentMaster(target.exchange);
         const aliases = new Set(target.aliases.map(value => value.toUpperCase().replace(/[^A-Z0-9]/g, "")));
-        const matches = masterPayload.filter(row => {
+        // Prefer Upstox's canonical instrument_key when it is present in
+        // the official exchange master. Aliases are only a fallback; never
+        // fabricate an instrument key.
+        const exactMatch = masterPayload.find(row =>
+          String(row?.segment || "").toUpperCase() === target.exchange + "_INDEX" &&
+          row?.instrument_key === target.instrumentKey
+        );
+        const matches = exactMatch ? [exactMatch] : masterPayload.filter(row => {
           if (String(row?.segment || "").toUpperCase() !== target.exchange + "_INDEX" ||
               typeof row?.instrument_key !== "string") return false;
           return [row.trading_symbol, row.name, row.short_name, row.underlying_symbol]
