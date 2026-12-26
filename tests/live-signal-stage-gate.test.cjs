@@ -67,6 +67,23 @@ test("partial option-chain data can render but cannot feed live signals or paper
   assert.match(script, /if \(partialData\) \{\s*optionChainLiveCells\.clear\(\);/);
 });
 
+test("Per-index Signal History classifies every paper exit reason correctly", () => {
+  assert.equal(layout, publicLayout, "root and Worker dashboard layouts must be byte-for-byte synchronized");
+  const start = layout.indexOf("function signalHistoryExitOutcome(reasonValue) {");
+  const end = layout.indexOf("\n  function renderIndexSignalHistory(index)", start);
+  assert.ok(start >= 0 && end > start, "signal history exit formatter must exist");
+  const sandbox = {};
+  vm.runInNewContext(layout.slice(start, end) +
+    "\nglobalThis.signalHistoryExitOutcome = signalHistoryExitOutcome;", sandbox);
+  assert.equal(sandbox.signalHistoryExitOutcome("EARLY_EXIT"), "EARLY EXIT");
+  assert.equal(sandbox.signalHistoryExitOutcome("UNDERLYING_STOP_LOSS"), "EARLY EXIT");
+  assert.equal(sandbox.signalHistoryExitOutcome("TARGET"), "TARGET HIT");
+  assert.equal(sandbox.signalHistoryExitOutcome("UNDERLYING_TARGET"), "TARGET HIT");
+  assert.equal(sandbox.signalHistoryExitOutcome("STOP_LOSS"), "SL HIT");
+  assert.equal(sandbox.signalHistoryExitOutcome("MARKET_CLOSE"), "MARKET CLOSE");
+  assert.equal(sandbox.signalHistoryExitOutcome(""), "EXIT RECORDED");
+});
+
 test("HTML, service worker and versioned signal assets stay synchronized", () => {
   assert.match(html, /multi-index-option-engine\.js\?v=20261222-13/);
   assert.match(html, /multi-market-scanner\.js\?v=20261224-03/);
