@@ -507,6 +507,9 @@
     const premium = value => Number.isFinite(Number(value)) && Number(value) > 0
       ? "₹" + Number(value).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
       : "--";
+    const level = value => Number.isFinite(Number(value)) && Number(value) > 0
+      ? Number(value).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      : "--";
     const makeField = (label, value) => {
       const field = document.createElement("div");
       field.className = "dashboard-signal-history-field";
@@ -534,8 +537,8 @@
     fields.className = "dashboard-signal-history-fields";
     fields.append(
       makeField("ENTRY PREMIUM", premium(item.entryPremium)),
-      makeField(item.entryLabel || "TARGET", item.targetPremium == null ? "--" : premium(item.targetPremium)),
-      makeField(item.stopLossLabel || "STOP LOSS", item.stopLossPremium == null ? "--" : premium(item.stopLossPremium)),
+      makeField(item.entryLabel || "TARGET", item.targetPremium == null ? "--" : (item.levelType === "SPOT" ? level(item.targetPremium) : premium(item.targetPremium))),
+      makeField(item.stopLossLabel || "STOP LOSS", item.stopLossPremium == null ? "--" : (item.levelType === "SPOT" ? level(item.stopLossPremium) : premium(item.stopLossPremium))),
       makeField("ACTUAL EXIT", premium(item.exitPremium)),
       makeField("EXIT REASON", item.exitPremium == null ? "--" : (item.exitLabel || outcome)),
       makeField("RESULT", item.exitPremium == null ? "--" : pnlText)
@@ -1466,7 +1469,7 @@
         title: row.signalStatus, index: row.index, optionType: contract.optionType,
         side: contract.optionType, strikePrice: contract.strikePrice, symbol: row.index + " " + contract.strikePrice + " " + contract.optionType,
         expiry, entryPremium: contract.ltp, targetPremium: plan.target, stopLossPremium: plan.stopLoss,
-        entryLabel: "SPOT TARGET", stopLossLabel: "SPOT STOP LOSS",
+        entryLabel: "SPOT TARGET", stopLossLabel: "SPOT STOP LOSS", levelType: "SPOT",
         entryTime: row.lastCandleAt, exitPremium: null, exitTime: null,
         outcome: "SIGNAL ACTIVE"
       }, row.signalStatus + " • " + row.index,
@@ -1687,6 +1690,15 @@
 
   updateSignalUnreadBadge();
   refresh();
+  const requestedNotificationId = new URLSearchParams(window.location.search).get("notificationId");
+  if (requestedNotificationId) {
+    const targetId = requestedNotificationId.replace(/^signal-/, "");
+    const pendingNotification = readSignalNotifications().find(item => item.id === targetId);
+    if (pendingNotification) {
+      openSignalNotificationCenter();
+      openSignalNotificationDetail(pendingNotification);
+    }
+  }
   // Retain the low-frequency refresh for signals, wallet and status housekeeping.
   // Live Overview quotes are event-driven and do not wait for this interval.
   window.setInterval(refresh, 3000);
