@@ -1631,7 +1631,21 @@
       paperWalletTotalPnl: formatSignedRupees(totalPnl)
     };
     for (const [id, value] of Object.entries(fields)) {
-      if (byId(id)) byId(id).textContent = value;
+      const node = byId(id);
+      if (node) node.textContent = value;
+    }
+    const pnlFields = [
+      ["paperWalletRealized", realized],
+      ["paperWalletUnrealized", unrealized],
+      ["paperWalletTotalPnl", totalPnl]
+    ];
+    for (const [id, amount] of pnlFields) {
+      const node = byId(id);
+      const card = node?.closest(".paper-wallet-grid > div");
+      if (!card) continue;
+      card.classList.remove("wallet-pnl-profit", "wallet-pnl-loss", "wallet-pnl-neutral");
+      card.classList.add(!Number.isFinite(amount) || amount === 0
+        ? "wallet-pnl-neutral" : amount > 0 ? "wallet-pnl-profit" : "wallet-pnl-loss");
     }
   }
 
