@@ -395,6 +395,15 @@
     </div>
   </div>
 
+  <div class="chart-zoom-toolbar" role="group" aria-label="Chart zoom and navigation">
+    <div class="chart-zoom-buttons">
+      <button type="button" id="chartZoomIn" aria-label="Zoom in" title="Zoom in">+</button>
+      <button type="button" id="chartZoomOut" aria-label="Zoom out" title="Zoom out">−</button>
+      <button type="button" id="chartLatest" aria-label="Return to latest candles" title="Return to latest candles">LATEST</button>
+    </div>
+    <small id="chartZoomLevel" aria-live="polite">60 CANDLES</small>
+    <small class="chart-gesture-hint">Drag to move • Wheel / pinch to zoom</small>
+  </div>
   <div class="chart-wrap">
     <canvas id="chart"></canvas>
   </div>

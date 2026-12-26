@@ -15,6 +15,8 @@ let startPrice = price;
 let candles = [];
 let hoveredCandleIndex = null;
 let chartHoverPoint = null;
+let chartVisibleCount = 60;
+let chartEndOffset = 0;
 
 const ALERTS_STORAGE_KEY = "ai-trade-by-darshan-live-alerts-v1";
 let alertsEnabled = false;
@@ -1246,86 +1248,74 @@ function scheduleChartDraw() {
 function drawChart() {
   const canvas = $("chart");
   if (!canvas) return;
-  // The chart belongs to the index-detail view. Do not paint its hidden
-  // legacy location before the dashboard shell is assembled or while the
-  // Market Overview watchlist is on screen.
   const dashboardDetail = $("dashboardIndexDetail");
   if (!dashboardDetail || dashboardDetail.hidden) return;
 
   const ctx = canvas.getContext("2d");
   const r = canvas.getBoundingClientRect();
   const dpr = window.devicePixelRatio || 1;
-
   if (!r.width || !r.height) return;
 
   canvas.width = r.width * dpr;
   canvas.height = r.height * dpr;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
   const w = r.width;
   const h = r.height;
-
   ctx.clearRect(0, 0, w, h);
 
   if (!candles.length) {
     ctx.fillStyle = "#a9c0da"; ctx.font = "bold 14px Arial"; ctx.textAlign = "center";
     ctx.fillText("WAITING FOR UPSTOX CANDLES", w / 2, h / 2);
-    ctx.textAlign = "left"; return;
+    ctx.textAlign = "left";
+    return;
   }
 
-  renderChartOhlc(hoveredCandleIndex === null ? candles.length - 1 : hoveredCandleIndex);
+  chartVisibleCount = Math.max(15, Math.min(240, chartVisibleCount));
+  chartEndOffset = Math.max(0, Math.min(Math.max(0, candles.length - 1), chartEndOffset));
+  const visibleEnd = Math.max(1, candles.length - chartEndOffset);
+  const visibleStart = Math.max(0, visibleEnd - chartVisibleCount);
+  const visibleCandles = candles.slice(visibleStart, visibleEnd);
+  if (hoveredCandleIndex !== null &&
+      (hoveredCandleIndex < visibleStart || hoveredCandleIndex >= visibleEnd)) {
+    hoveredCandleIndex = null;
+    chartHoverPoint = null;
+  }
+  renderChartOhlc(hoveredCandleIndex === null ? visibleEnd - 1 : hoveredCandleIndex);
 
-  const L = 8;
-  const R = 58;
-  const T = 12;
-  const B = 52;
-
+  const L = 8, R = 58, T = 12, B = 52;
   const cw = w - L - R;
   const ch = h - T - B;
-
-  const vals = candles.flatMap(c => [c.high, c.low]);
-
+  const vals = visibleCandles.flatMap(c => [c.high, c.low]);
   const hi = Math.max(...vals);
   const lo = Math.min(...vals);
   const pad = Math.max((hi - lo) * 0.08, price * 0.0005);
-
   const mx = hi + pad;
   const mn = lo - pad;
   const range = mx - mn || 1;
   const y = v => T + (mx - v) / range * ch;
-  const step = cw / candles.length;
+  const step = cw / visibleCandles.length;
 
   ctx.strokeStyle = "#15314e";
   ctx.font = "11px Arial";
-
   for (let i = 0; i <= 5; i++) {
     const yy = T + ch / 5 * i;
-
     ctx.beginPath();
     ctx.moveTo(L, yy);
     ctx.lineTo(L + cw, yy);
     ctx.stroke();
-
     ctx.fillStyle = "#a9c0da";
-    ctx.fillText(
-      Math.round(mx - range / 5 * i).toLocaleString("en-IN"),
-      L + cw + 5,
-      yy + 4
-    );
+    ctx.fillText(Math.round(mx - range / 5 * i).toLocaleString("en-IN"), L + cw + 5, yy + 4);
   }
 
-  candles.forEach((c, i) => {
+  visibleCandles.forEach((c, i) => {
     const x = L + i * step + step / 2;
     const col = c.close >= c.open ? "#16d979" : "#ff4656";
-
     ctx.strokeStyle = col;
     ctx.fillStyle = col;
-
     ctx.beginPath();
     ctx.moveTo(x, y(c.high));
     ctx.lineTo(x, y(c.low));
     ctx.stroke();
-
     ctx.fillRect(
       x - Math.max(1, step * 0.3),
       y(Math.max(c.open, c.close)),
@@ -1334,9 +1324,9 @@ function drawChart() {
     );
   });
 
-  // Crosshair follows the candle under the pointer.
   if (hoveredCandleIndex !== null && chartHoverPoint) {
-    const hoverX = L + hoveredCandleIndex * step + step / 2;
+    const localIndex = hoveredCandleIndex - visibleStart;
+    const hoverX = L + localIndex * step + step / 2;
     ctx.save();
     ctx.strokeStyle = "#dcecff";
     ctx.lineWidth = 1;
@@ -1350,7 +1340,7 @@ function drawChart() {
     ctx.restore();
   }
 
-  ctx.setLineDash([6, 5]);  ctx.setLineDash([6, 5]);
+  ctx.setLineDash([6, 5]);
   ctx.strokeStyle = "#35a9ff";
   ctx.beginPath();
   ctx.moveTo(L, y(price));
@@ -1358,16 +1348,15 @@ function drawChart() {
   ctx.stroke();
   ctx.setLineDash([]);
 
-  // Show the actual candle date and start time on the x-axis (India time).
-  // Labels are sampled across the visible series to remain readable on mobile.
   ctx.save();
   ctx.fillStyle = "#a9c0da";
   ctx.font = "10px Arial";
   ctx.textAlign = "center";
-  const labelIndexes = [...new Set([0, Math.floor((candles.length - 1) / 3),
-    Math.floor((candles.length - 1) * 2 / 3), candles.length - 1])];
+  const lastVisible = visibleCandles.length - 1;
+  const labelIndexes = [...new Set([0, Math.floor(lastVisible / 3),
+    Math.floor(lastVisible * 2 / 3), lastVisible])];
   for (const index of labelIndexes) {
-    const candle = candles[index];
+    const candle = visibleCandles[index];
     const timestamp = Date.parse(candle?.timestamp || "");
     if (!Number.isFinite(timestamp)) continue;
     const parts = new Intl.DateTimeFormat("en-GB", {
@@ -1376,8 +1365,8 @@ function drawChart() {
     }).formatToParts(new Date(timestamp));
     const timeParts = Object.fromEntries(parts.map(part => [part.type, part.value]));
     const x = L + index * step + step / 2;
-    ctx.textAlign = index === 0 ? "left" : index === candles.length - 1 ? "right" : "center";
-    const labelX = index === 0 ? L + 1 : index === candles.length - 1 ? L + cw - 1 : x;
+    ctx.textAlign = index === 0 ? "left" : index === lastVisible ? "right" : "center";
+    const labelX = index === 0 ? L + 1 : index === lastVisible ? L + cw - 1 : x;
     ctx.fillText(timeParts.day + "/" + timeParts.month + "/" + timeParts.year, labelX, h - 29);
     ctx.fillText(timeParts.hour + ":" + timeParts.minute, labelX, h - 16);
   }
@@ -1385,10 +1374,163 @@ function drawChart() {
 
   ctx.fillStyle = "#dcecff";
   ctx.font = "bold 10px Arial";
-  const hasProvisional = isLiveMode && candles.some(c => c.provisional);
+  const hasProvisional = isLiveMode && visibleCandles.some(c => c.provisional);
   const chartSourceLabel = hasProvisional ? "UPSTOX OFFICIAL + PROVISIONAL LTP BAR" : "UPSTOX OFFICIAL CANDLES";
   ctx.fillText(chartSourceLabel + " • " + getTimeframeLabel() + " • IST", L + 5, h - 3);
+  const zoomLabel = $("chartZoomLevel");
+  if (zoomLabel) zoomLabel.textContent = visibleCandles.length + " CANDLES";
 }
+
+function clampChartViewport() {
+  chartVisibleCount = Math.max(15, Math.min(240, Math.round(chartVisibleCount)));
+  chartEndOffset = Math.max(0, Math.min(Math.max(0, candles.length - 1), Math.round(chartEndOffset)));
+}
+
+function setChartZoom(nextCount, anchorRatio = 0.5) {
+  if (!candles.length) return;
+  const oldCount = chartVisibleCount;
+  const visibleEnd = Math.max(1, candles.length - chartEndOffset);
+  const visibleStart = Math.max(0, visibleEnd - oldCount);
+  const anchorIndex = visibleStart + Math.max(0, Math.min(1, anchorRatio)) * Math.max(0, Math.min(oldCount, visibleEnd));
+  chartVisibleCount = Math.max(15, Math.min(240, Math.round(nextCount)));
+  const nextStart = anchorIndex - Math.max(0, Math.min(1, anchorRatio)) * chartVisibleCount;
+  const nextEnd = nextStart + chartVisibleCount;
+  chartEndOffset = candles.length - Math.round(nextEnd);
+  clampChartViewport();
+  hoveredCandleIndex = null;
+  chartHoverPoint = null;
+  drawChart();
+}
+
+function resetChartViewport() {
+  chartVisibleCount = 60;
+  chartEndOffset = 0;
+  hoveredCandleIndex = null;
+  chartHoverPoint = null;
+  drawChart();
+}
+
+function setupChartNavigation() {
+  const canvas = $("chart");
+  if (!canvas) return;
+  const activePointers = new Map();
+  let dragState = null;
+  let pinchState = null;
+  let lastTouchTapAt = 0;
+
+  const distance = points => {
+    const values = [...points.values()];
+    if (values.length < 2) return 0;
+    return Math.hypot(values[0].x - values[1].x, values[0].y - values[1].y);
+  };
+  const zoomButtons = {
+    in: $("chartZoomIn"),
+    out: $("chartZoomOut"),
+    latest: $("chartLatest")
+  };
+  zoomButtons.in?.addEventListener("click", () => setChartZoom(chartVisibleCount * 0.8));
+  zoomButtons.out?.addEventListener("click", () => setChartZoom(chartVisibleCount * 1.25));
+  zoomButtons.latest?.addEventListener("click", resetChartViewport);
+
+  canvas.addEventListener("pointerdown", event => {
+    if (!candles.length) return;
+    activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    try { canvas.setPointerCapture(event.pointerId); } catch (_) {}
+    hoveredCandleIndex = null;
+    chartHoverPoint = null;
+    if (activePointers.size >= 2) {
+      dragState = null;
+      pinchState = { distance: distance(activePointers), count: chartVisibleCount };
+    } else {
+      const rect = canvas.getBoundingClientRect();
+      dragState = { x: event.clientX, offset: chartEndOffset, width: Math.max(1, rect.width - 66) };
+    }
+  });
+
+  canvas.addEventListener("pointermove", event => {
+    if (!candles.length) return;
+    if (activePointers.has(event.pointerId)) {
+      activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (activePointers.size >= 2) {
+        if (!pinchState) pinchState = { distance: distance(activePointers), count: chartVisibleCount };
+        const currentDistance = distance(activePointers);
+        if (pinchState.distance > 0 && currentDistance > 0) {
+          setChartZoom(pinchState.count * pinchState.distance / currentDistance);
+        }
+        return;
+      }
+      if (dragState) {
+        const delta = event.clientX - dragState.x;
+        chartEndOffset = dragState.offset + Math.round((-delta / dragState.width) * chartVisibleCount);
+        clampChartViewport();
+        drawChart();
+        return;
+      }
+    }
+
+    if (event.pointerType === "touch") return;
+    const rect = canvas.getBoundingClientRect();
+    const x = event.clientX - rect.left;
+    const yPos = event.clientY - rect.top;
+    const left = 8, right = 58;
+    const plotWidth = rect.width - left - right;
+    const end = Math.max(1, candles.length - chartEndOffset);
+    const start = Math.max(0, end - chartVisibleCount);
+    const count = end - start;
+    if (x < left || x > left + plotWidth) {
+      hoveredCandleIndex = null;
+      chartHoverPoint = null;
+    } else {
+      const step = plotWidth / count;
+      hoveredCandleIndex = Math.max(start, Math.min(end - 1, start + Math.floor((x - left) / step)));
+      chartHoverPoint = { x, y: yPos };
+    }
+    renderChartOhlc(hoveredCandleIndex === null ? end - 1 : hoveredCandleIndex);
+    drawChart();
+  });
+
+  const finishPointer = event => {
+    if (!activePointers.has(event.pointerId)) return;
+    const wasTouch = event.pointerType === "touch";
+    activePointers.delete(event.pointerId);
+    if (activePointers.size < 2) pinchState = null;
+    if (activePointers.size === 1) {
+      const remaining = [...activePointers.values()][0];
+      dragState = { x: remaining.x, offset: chartEndOffset,
+        width: Math.max(1, canvas.getBoundingClientRect().width - 66) };
+    } else dragState = null;
+    if (wasTouch && activePointers.size === 0) {
+      const now = Date.now();
+      if (now - lastTouchTapAt < 320) resetChartViewport();
+      lastTouchTapAt = now;
+    }
+  };
+  canvas.addEventListener("pointerup", finishPointer);
+  canvas.addEventListener("pointercancel", finishPointer);
+  canvas.addEventListener("lostpointercapture", finishPointer);
+  canvas.addEventListener("pointerleave", () => {
+    if (activePointers.size) return;
+    hoveredCandleIndex = null;
+    chartHoverPoint = null;
+    renderChartOhlc(Math.max(0, candles.length - chartEndOffset - 1));
+    drawChart();
+  });
+
+  canvas.addEventListener("wheel", event => {
+    if (!candles.length) return;
+    event.preventDefault();
+    const rect = canvas.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left - 8) / Math.max(1, rect.width - 66)));
+    setChartZoom(chartVisibleCount * (event.deltaY < 0 ? 0.85 : 1.18), ratio);
+  }, { passive: false });
+
+  canvas.addEventListener("dblclick", event => {
+    event.preventDefault();
+    resetChartViewport();
+  });
+}
+
+setupChartNavigation();
 
 /* CHART CANDLE HOVER */
 (function setupCandleHover() {
