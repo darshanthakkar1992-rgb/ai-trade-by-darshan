@@ -1669,7 +1669,7 @@
     if (empty) empty.hidden = hasActiveOrders;
 
     const multiPanel = byId("multiIndexPaperPanel");
-    if (multiPanel) multiPanel.hidden = !hasActiveOrders && !hasMultiHistory;
+    if (multiPanel) multiPanel.hidden = !hasActiveOrders;
 
     const activeBlock = multiPanel?.querySelector(".dashboard-active-orders-block");
     if (activeBlock) activeBlock.hidden = !hasActiveOrders;
