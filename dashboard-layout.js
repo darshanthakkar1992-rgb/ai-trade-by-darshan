@@ -492,6 +492,7 @@
     const early = outcome.includes("EARLY EXIT");
     const stopLoss = outcome === "SL HIT";
     const pnlValue = item.grossPnl == null ? Number(item.points) : Number(item.grossPnl);
+    if (Number.isFinite(pnlValue)) card.classList.add(pnlValue > 0 ? "is-profit" : pnlValue < 0 ? "is-loss" : "is-breakeven");
     const pnlText = item.resultText || (Number.isFinite(pnlValue)
       ? (item.grossPnl == null
         ? (pnlValue > 0 ? "+" : pnlValue < 0 ? "-" : "") + Math.abs(pnlValue).toFixed(2) + " pts"
@@ -526,7 +527,7 @@
     name.textContent = (item.title || ("BUY " + String(item.optionType || item.side || "--"))) + " • " +
       String(item.index || "--") + " • " + (item.symbol || item.strikePrice || "CONTRACT");
     const status = document.createElement("span");
-    status.className = "dashboard-signal-history-status" + (early ? " is-early" : stopLoss ? " is-loss" : " is-result");
+    status.className = "dashboard-signal-history-status" + (pnlValue < 0 || stopLoss ? " is-loss" : pnlValue > 0 ? " is-profit" : early ? " is-early" : " is-result");
     status.textContent = outcome;
     heading.append(name, status);
     const meta = document.createElement("p");
