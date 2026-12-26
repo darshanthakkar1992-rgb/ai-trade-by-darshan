@@ -1270,7 +1270,7 @@ function drawChart() {
     return;
   }
 
-  chartVisibleCount = Math.max(15, Math.min(240, chartVisibleCount));
+  chartVisibleCount = Math.max(15, Math.min(Math.max(15, candles.length), chartVisibleCount));
   chartEndOffset = Math.max(0, Math.min(Math.max(0, candles.length - 1), chartEndOffset));
   const visibleEnd = Math.max(1, candles.length - chartEndOffset);
   const visibleStart = Math.max(0, visibleEnd - chartVisibleCount);
@@ -1382,7 +1382,7 @@ function drawChart() {
 }
 
 function clampChartViewport() {
-  chartVisibleCount = Math.max(15, Math.min(240, Math.round(chartVisibleCount)));
+  chartVisibleCount = Math.max(15, Math.min(Math.max(15, candles.length), Math.round(chartVisibleCount)));
   chartEndOffset = Math.max(0, Math.min(Math.max(0, candles.length - 1), Math.round(chartEndOffset)));
 }
 
@@ -1391,11 +1391,11 @@ function setChartZoom(nextCount, anchorRatio = 0.5) {
   const oldCount = chartVisibleCount;
   const visibleEnd = Math.max(1, candles.length - chartEndOffset);
   const visibleStart = Math.max(0, visibleEnd - oldCount);
-  const anchorIndex = visibleStart + Math.max(0, Math.min(1, anchorRatio)) * Math.max(0, Math.min(oldCount, visibleEnd));
-  chartVisibleCount = Math.max(15, Math.min(240, Math.round(nextCount)));
-  const nextStart = anchorIndex - Math.max(0, Math.min(1, anchorRatio)) * chartVisibleCount;
+  const anchorIndex = visibleStart + Math.max(0, Math.min(1, anchorRatio)) * Math.max(0, Math.min(oldCount - 1, visibleEnd - visibleStart - 1));
+  chartVisibleCount = Math.max(15, Math.min(Math.max(15, candles.length), Math.round(nextCount)));
+  const nextStart = anchorIndex - Math.max(0, Math.min(1, anchorRatio)) * Math.max(0, chartVisibleCount - 1);
   const nextEnd = nextStart + chartVisibleCount;
-  chartEndOffset = candles.length - Math.round(nextEnd);
+  chartEndOffset = candles.length - 1 - Math.round(nextEnd - 1);
   clampChartViewport();
   hoveredCandleIndex = null;
   chartHoverPoint = null;
@@ -1440,7 +1440,7 @@ function setupChartNavigation() {
     chartHoverPoint = null;
     if (activePointers.size >= 2) {
       dragState = null;
-      pinchState = { distance: distance(activePointers), count: chartVisibleCount };
+      pinchState = { distance: distance(activePointers), count: chartVisibleCount, anchorRatio: Math.max(0, Math.min(1, ([...activePointers.values()][0].x + [...activePointers.values()][1].x) / 2 - canvas.getBoundingClientRect().left - 8) / Math.max(1, canvas.getBoundingClientRect().width - 66)) };
     } else {
       const rect = canvas.getBoundingClientRect();
       dragState = { x: event.clientX, offset: chartEndOffset, width: Math.max(1, rect.width - 66) };
@@ -1452,10 +1452,10 @@ function setupChartNavigation() {
     if (activePointers.has(event.pointerId)) {
       activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
       if (activePointers.size >= 2) {
-        if (!pinchState) pinchState = { distance: distance(activePointers), count: chartVisibleCount };
+        if (!pinchState) pinchState = { distance: distance(activePointers), count: chartVisibleCount, anchorRatio: 0.5 };
         const currentDistance = distance(activePointers);
         if (pinchState.distance > 0 && currentDistance > 0) {
-          setChartZoom(pinchState.count * pinchState.distance / currentDistance);
+          setChartZoom(pinchState.count * pinchState.distance / currentDistance, pinchState.anchorRatio);
         }
         return;
       }
@@ -1532,33 +1532,30 @@ function setupChartNavigation() {
 
 setupChartNavigation();
 
-/* CHART CANDLE HOVER */
+/* CHART CANDLE HOVER — use the active viewport, not the full history array. */
 (function setupCandleHover() {
   const canvas = $("chart");
   if (!canvas) return;
   canvas.addEventListener("pointermove", event => {
-    if (!candles.length) return;
+    if (!candles.length || event.pointerType === "touch") return;
     const rect = canvas.getBoundingClientRect();
     const x = event.clientX - rect.left;
     const y = event.clientY - rect.top;
     const left = 8;
     const right = 58;
     const plotWidth = rect.width - left - right;
+    const end = Math.max(1, candles.length - chartEndOffset);
+    const start = Math.max(0, end - chartVisibleCount);
+    const count = end - start;
     if (x < left || x > left + plotWidth) {
       hoveredCandleIndex = null;
       chartHoverPoint = null;
     } else {
-      const step = plotWidth / candles.length;
-      hoveredCandleIndex = Math.max(0, Math.min(candles.length - 1, Math.floor((x - left) / step)));
+      const step = plotWidth / Math.max(1, count);
+      hoveredCandleIndex = Math.max(start, Math.min(end - 1, start + Math.floor((x - left) / step)));
       chartHoverPoint = { x, y };
     }
-    renderChartOhlc(hoveredCandleIndex === null ? candles.length - 1 : hoveredCandleIndex);
-    drawChart();
-  });
-  canvas.addEventListener("pointerleave", () => {
-    hoveredCandleIndex = null;
-    chartHoverPoint = null;
-    renderChartOhlc(candles.length - 1);
+    renderChartOhlc(hoveredCandleIndex === null ? end - 1 : hoveredCandleIndex);
     drawChart();
   });
 })();
@@ -2042,7 +2039,7 @@ function updateFromWebSocketTick(ltp, timestamp, feedIndex = indexName) {
     bar.provisional = true;
     bar.localLive = true;
   }
-  candles = candles.slice(-110);
+  candles = candles;
   // Publish the validated quote before rendering so the chart header reads
   // the exact same LTP/previous-close pair as the Market Overview card.
   coverageLastPrices[feedIndex] = ltp;
@@ -2640,7 +2637,7 @@ async function refreshLiveCandles() {
       marketOverviewIndex = null;
       marketOverviewPreviousClose = null;
     }
-    candles = unique.slice(-110);
+    candles = unique;
     price = candles[candles.length - 1].close;
     liveIndexInstrumentKey = String(payload.instrumentKey || "");
     liveIndexInstrumentOwner = selectedIndex;
