@@ -1440,3 +1440,21 @@ body.ui-dark .paper-open-position-exit{color:#8db7ff}
   .paper-open-position-footer{display:grid;grid-template-columns:1fr}
   .paper-open-position-exit{justify-self:start}
 }
+
+
+/* Per-index completed signal history cards */
+.dashboard-signal-history{margin:16px 0;padding:14px;border:1px solid var(--border,#294563);border-radius:12px;background:var(--panel-bg,#0b1e33)}
+.dashboard-signal-history-list{display:grid;gap:10px}
+.dashboard-signal-history-card{padding:12px;border:1px solid var(--border,#294563);border-radius:10px;background:var(--card-bg,#10243b);min-width:0}
+.dashboard-signal-history-card-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.dashboard-signal-history-card-head strong{font-size:12px;overflow-wrap:anywhere}
+.dashboard-signal-history-status{font-size:10px;font-weight:800;color:#19c978}
+.dashboard-signal-history-status.is-loss{color:#ff7373}
+.dashboard-signal-history-status.is-early{color:#ffbf58}
+.dashboard-signal-history-meta{margin:7px 0 10px;color:var(--muted,#9eb6ce);font-size:10px;line-height:1.5}
+.dashboard-signal-history-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.dashboard-signal-history-field{padding:8px;border-radius:7px;background:rgba(127,155,184,.09);min-width:0}
+.dashboard-signal-history-field small{display:block;color:var(--muted,#9eb6ce);font-size:9px;letter-spacing:.04em}
+.dashboard-signal-history-field strong{display:block;margin-top:4px;color:var(--text,#e7f1ff);font-size:11px;overflow-wrap:anywhere}
+.dashboard-signal-history-empty{margin:0;padding:14px;border:1px dashed var(--border,#294563);border-radius:9px;color:var(--muted,#9eb6ce);font-size:12px}
+@media(max-width:640px){.dashboard-signal-history-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
