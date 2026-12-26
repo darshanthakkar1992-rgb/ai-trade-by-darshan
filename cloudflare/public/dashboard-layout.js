@@ -59,7 +59,6 @@
   themeButton.title = "Switch light / dark mode";
   themeButton.setAttribute("aria-label", "Switch theme");
   const notificationButton = byId("notifyBtn");
-  const simulatorButton = byId("settingsBtn");
   const headerMode = byId("headerMode");
   const headerSettingsButton = document.createElement("button");
   headerSettingsButton.type = "button";
@@ -81,34 +80,7 @@
     headerMode.classList.add("dashboard-header-mode");
     headerActions.appendChild(headerMode);
   }
-  if (simulatorButton) {
-    simulatorButton.classList.remove("settings");
-    simulatorButton.classList.add("dashboard-pause-demo-btn");
-    simulatorButton.textContent = "Ⅱ";
-    simulatorButton.title = "Pause demo simulator";
-    simulatorButton.setAttribute("aria-label", "Pause demo simulator");
-    const modeButtons = document.querySelector(".mode-panel .mode-buttons");
-    if (modeButtons) modeButtons.appendChild(simulatorButton);
-    const syncSimulatorButton = () => {
-      const isPaused = simulatorButton.textContent.trim() === "▶";
-      const isLive = /LIVE/i.test(headerMode?.textContent || "");
-      const glyph = isPaused ? "▶" : "Ⅱ";
-      if (simulatorButton.textContent.trim() !== glyph) simulatorButton.textContent = glyph;
-      simulatorButton.disabled = isLive;
-      simulatorButton.title = isLive ? "Demo pause is unavailable in live mode" :
-        isPaused ? "Resume demo simulator" : "Pause demo simulator";
-      simulatorButton.setAttribute("aria-label", simulatorButton.title);
-    };
-    syncSimulatorButton();
-    if (typeof MutationObserver === "function") {
-      new MutationObserver(syncSimulatorButton).observe(simulatorButton, {
-        childList: true, characterData: true, subtree: true
-      });
-      if (headerMode) new MutationObserver(syncSimulatorButton).observe(headerMode, {
-        childList: true, characterData: true, subtree: true
-      });
-    }
-  }
+
   header.appendChild(headerActions);
   // The bell opens the in-app notification inbox; browser permission is managed separately.
   const notificationBell = byId("notifyBtn");
@@ -206,9 +178,9 @@
       '</section>' +
     '</section>' +
     '<section class="dashboard-view" id="view-history" data-view-panel="history" hidden>' +
-      '<div class="dashboard-section-head"><div><h2>History</h2><p>Demo events and recorded app activity</p></div><span class="dashboard-preview-tag">ACTIVITY</span></div>' +
+      '<div class="dashboard-section-head"><div><h2>History</h2><p>Signal outcomes and recorded paper trades</p></div><span class="dashboard-preview-tag">ACTIVITY</span></div>' +
       '<section class="dashboard-signal-history" aria-live="polite"><div class="dashboard-subheading"><h3>COMPLETED SIGNALS</h3><span>Latest first • Select a row for full details</span></div><div id="dashboardSignalHistoryRows" class="dashboard-signal-history-rows"></div></section>' +
-      '<div id="dashboardLegacyHistoryMount"></div><div id="dashboardEventHistoryMount"></div>' +
+      '<div id="dashboardLegacyHistoryMount"></div>' +
     '</section>';
   nav.insertAdjacentElement("afterend", views);
 
@@ -289,7 +261,6 @@
   move(".overview", "dashboardOverviewMount");
   move("#multiIndexPaperPanel", "dashboardOrdersMount");
   move("#paperJournalPanel", "dashboardLegacyOrdersMount");
-  move(".history-panel", "dashboardEventHistoryMount");
 
   const multiIndexMetrics = byId("multiIndexPaperOpenCount")?.parentElement?.parentElement;
   if (multiIndexMetrics) {
@@ -302,19 +273,15 @@
   const diagnosticsDetails = document.createElement("details");
   diagnosticsDetails.className = "dashboard-diagnostics-subdetails";
   diagnosticsDetails.innerHTML = '<summary>Raw feed status</summary><div id="dashboardRawFeedMount"></div>';
-  const demoDetails = document.createElement("details");
-  demoDetails.className = "dashboard-diagnostics-subdetails";
-  demoDetails.innerHTML = '<summary>Demo test controls</summary><div id="dashboardDemoControlsMount"></div>';
-  diagnostics.append(diagnosticsDetails, demoDetails);
+  diagnostics.appendChild(diagnosticsDetails);
   byId("dashboardDiagnosticsMount").appendChild(diagnostics);
   move("#darshanServerPanel", "dashboardRawFeedMount");
-  move(".demo-status-strip", "dashboardRawFeedMount");
+  move(".live-status-strip", "dashboardRawFeedMount");
   move("#feedDiagnostics", "dashboardRawFeedMount");
   move("#indexBoard", "dashboardRawFeedMount");
   move("#multiIndexScannerPanel", "dashboardDiagnosticsMount");
   move("#backgroundSignalPanel", "dashboardDiagnosticsMount");
   window.MultiIndexScanner?.renderLatest?.();
-  move(".test-panel", "dashboardDemoControlsMount");
 
   const paperPanel = byId("multiIndexPaperPanel");
   if (paperPanel) {
