@@ -1497,6 +1497,24 @@
       const tradeType = tradeTypeForInterval(position.interval);
       const earlyExitPending = position.pendingExitReason === "EARLY_EXIT" ||
         /UNDERLYING EXIT/i.test(String(position.status || ""));
+      // Open paper positions are also shown as validated Live Signals. Ensure
+      // they have an inbox entry even when their original scanner candidate
+      // was created before this page/session loaded.
+      const positionSignalId = ["position", position.index, position.optionType,
+        position.strikePrice, position.expiry, position.entryTime || position.openedAt || position.createdAt || ""].join(":");
+      addSignalNotification(positionSignalId, "SIGNAL", {
+        title: "BUY " + position.optionType, index: position.index,
+        optionType: position.optionType, side: position.optionType,
+        strikePrice: position.strikePrice,
+        symbol: position.index + " " + position.strikePrice + " " + position.optionType,
+        expiry: formatSignalExpiry(position.expiry),
+        entryPremium: position.entryPremium, targetPremium: position.targetPremium,
+        stopLossPremium: position.stopLossPremium,
+        entryTime: position.entryTime || position.openedAt || position.createdAt || null,
+        exitPremium: null, exitTime: null, outcome: "SIGNAL ACTIVE"
+      }, "BUY " + position.optionType + " • " + position.index,
+      position.index + " • " + position.strikePrice + " " + position.optionType +
+        " • " + formatSignalExpiry(position.expiry));
       cards.push(makeLiveSignalCard({
         kind: earlyExitPending ? "exit" : "signal",
         title: earlyExitPending ? "EARLY EXIT" : "BUY " + position.optionType,
