@@ -21,8 +21,10 @@
   let dataByTime = new Map();
   let currentType = "candles";
   let volumeVisible = true;
-  let drawingMode = false;
+  let drawingMode = null;
+  let trendStart = null;
   let horizontalLines = [];
+  let trendLines = [];
   let latestPriceLine = null;
   let activeScope = "";
   let initialized = false;
@@ -79,6 +81,7 @@
   }
 
   function addMainSeries() {
+    clearDrawings();
     if (mainSeries) {
       chart.removeSeries(mainSeries);
       mainSeries = null;
@@ -189,11 +192,17 @@
     button.setAttribute("aria-pressed", active ? "true" : "false");
   }
 
-  function setDrawingMode(active) {
-    drawingMode = !!active;
-    const button = document.getElementById("chartDrawHorizontal");
-    setActive(button, drawingMode);
-    if (button) button.textContent = drawingMode ? "TAP CHART TO PLACE" : "＋ H-LINE";
+  function setDrawingMode(tool) {
+    drawingMode = tool || null;
+    trendStart = null;
+    const horizontalButton = document.getElementById("chartDrawHorizontal");
+    const trendButton = document.getElementById("chartDrawTrendline");
+    setActive(horizontalButton, drawingMode === "horizontal");
+    setActive(trendButton, drawingMode === "trendline");
+    if (horizontalButton) horizontalButton.textContent =
+      drawingMode === "horizontal" ? "TAP CHART TO PLACE" : "＋ H-LINE";
+    if (trendButton) trendButton.textContent =
+      drawingMode === "trendline" ? (trendStart ? "SELECT SECOND POINT" : "SELECT 2 POINTS") : "／ TRENDLINE";
     if (container) container.style.cursor = drawingMode ? "crosshair" : "default";
   }
 
@@ -202,6 +211,11 @@
       try { mainSeries.removePriceLine(line); } catch (_) {}
     }
     horizontalLines = [];
+    for (const series of trendLines) {
+      try { chart.removeSeries(series); } catch (_) {}
+    }
+    trendLines = [];
+    setDrawingMode(null);
   }
 
   function bindControls() {
@@ -237,7 +251,10 @@
     document.getElementById("chartZoomIn")?.addEventListener("click", () => zoom(0.8));
     document.getElementById("chartZoomOut")?.addEventListener("click", () => zoom(1.25));
     document.getElementById("chartLatest")?.addEventListener("click", () => chart.timeScale().scrollToRealTime());
-    document.getElementById("chartDrawHorizontal")?.addEventListener("click", () => setDrawingMode(!drawingMode));
+    document.getElementById("chartDrawHorizontal")?.addEventListener("click", () =>
+      setDrawingMode(drawingMode === "horizontal" ? null : "horizontal"));
+    document.getElementById("chartDrawTrendline")?.addEventListener("click", () =>
+      setDrawingMode(drawingMode === "trendline" ? null : "trendline"));
     document.getElementById("chartClearDrawings")?.addEventListener("click", clearDrawings);
   }
 
@@ -310,7 +327,9 @@
     refreshPriceLine();
     refreshEma();
 
-    if (wasAtLatest) chart.timeScale().scrollToRealTime();
+    if (oldCount === 0) {
+      setRange("1D", document.querySelector('[data-chart-range="1D"]'));
+    } else if (wasAtLatest) chart.timeScale().scrollToRealTime();
     else if (oldRange) {
       try { chart.timeScale().setVisibleLogicalRange(oldRange); } catch (_) {}
     }
@@ -417,18 +436,47 @@
       chart.subscribeCrosshairMove(param => setCrosshairCandle(param?.time));
       chart.subscribeClick(param => {
         if (!drawingMode || !param?.point || !mainSeries) return;
-        const value = mainSeries.coordinateToPrice(param.point.y);
-        if (!Number.isFinite(Number(value))) return;
-        const line = mainSeries.createPriceLine({
-          price: Number(value),
-          color: palette.yellow,
-          lineWidth: 1,
-          lineStyle: LWC.LineStyle.Dashed,
-          axisLabelVisible: true,
-          title: "LEVEL"
-        });
-        horizontalLines.push(line);
-        setDrawingMode(false);
+        const value = Number(mainSeries.coordinateToPrice(param.point.y));
+        const time = typeof param.time === "number" ? param.time : Number(param.time);
+        if (!Number.isFinite(value) || !Number.isFinite(time)) return;
+
+        if (drawingMode === "horizontal") {
+          const line = mainSeries.createPriceLine({
+            price: value,
+            color: palette.yellow,
+            lineWidth: 1,
+            lineStyle: LWC.LineStyle.Dashed,
+            axisLabelVisible: true,
+            title: "LEVEL"
+          });
+          horizontalLines.push(line);
+          setDrawingMode(null);
+          return;
+        }
+
+        if (drawingMode === "trendline") {
+          const point = { time, value };
+          if (!trendStart) {
+            trendStart = point;
+            const button = document.getElementById("chartDrawTrendline");
+            if (button) button.textContent = "SELECT SECOND POINT";
+            return;
+          }
+          if (trendStart.time === point.time) return;
+          const points = [trendStart, point].sort((a, b) => a.time - b.time);
+          const lineSeries = chart.addSeries(LWC.LineSeries, {
+            color: palette.orange,
+            lineWidth: 2,
+            lineStyle: LWC.LineStyle.Solid,
+            priceLineVisible: false,
+            lastValueVisible: false,
+            crosshairMarkerVisible: false,
+            title: "TRENDLINE"
+          });
+          lineSeries.setData(points);
+          trendLines.push(lineSeries);
+          setDrawingMode(null);
+        }
       });
 
       bindControls();
