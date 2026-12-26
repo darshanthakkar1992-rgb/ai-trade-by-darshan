@@ -379,7 +379,7 @@ test("Per-index signal history styles are responsive and both deployments share 
   assert.match(styles, /\.dashboard-signal-history-fields\{display:grid/);
   assert.match(styles, /@media\(max-width:640px\)\{\.dashboard-signal-history-fields/);
   assert.match(html, /styles\.css\?v=20261225-05/);
-  assert.match(html, /dashboard-layout\.js\?v=20261225-07/);
+  assert.match(html, /dashboard-layout\.js\?v=20261226-01/);
   assert.match(fs.readFileSync("cloudflare/public/dashboard-layout.js", "utf8"), /dashboardIndexSignalHistory/);
   assert.match(fs.readFileSync("cloudflare/public/index.html", "utf8"), /styles\.css\?v=20261225-05/);
 });

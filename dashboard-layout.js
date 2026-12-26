@@ -433,6 +433,14 @@
     });
   }
 
+  function signalHistoryExitOutcome(reasonValue) {
+    const reason = String(reasonValue || "").toUpperCase();
+    if (reason === "EARLY_EXIT" || reason === "UNDERLYING_STOP_LOSS") return "EARLY EXIT";
+    if (reason === "TARGET" || reason === "UNDERLYING_TARGET") return "TARGET HIT";
+    if (reason === "STOP_LOSS") return "SL HIT";
+    return reason.replaceAll("_", " ") || "EXIT RECORDED";
+  }
+
   function renderIndexSignalHistory(index) {
     const host = byId("dashboardSignalHistoryCards");
     const title = byId("dashboardSignalHistoryTitle");
@@ -472,9 +480,9 @@
       const card = document.createElement("article");
       card.className = "dashboard-signal-history-card";
       const reason = String(item.reason || "").toUpperCase();
-      const early = reason.includes("EARLY_EXIT") || reason.startsWith("UNDERLYING_");
-      const outcome = early ? "EARLY EXIT" : reason === "TARGET" ? "TARGET HIT" :
-        reason === "STOP_LOSS" ? "SL HIT" : reason.replaceAll("_", " ") || "EXIT RECORDED";
+      const outcome = signalHistoryExitOutcome(reason);
+      const early = outcome === "EARLY EXIT";
+      const stopLoss = outcome === "SL HIT";
       const pnlValue = item.grossPnl == null ? Number(item.points) : Number(item.grossPnl);
       const pnlText = Number.isFinite(pnlValue)
         ? (item.grossPnl == null
@@ -489,7 +497,7 @@
       name.textContent = "BUY " + String(item.optionType || item.side || "--") + " • " +
         (item.symbol || item.strikePrice || "CONTRACT");
       const status = document.createElement("span");
-      status.className = "dashboard-signal-history-status" + (early ? " is-early" : reason === "STOP_LOSS" ? " is-loss" : " is-result");
+      status.className = "dashboard-signal-history-status" + (early ? " is-early" : stopLoss ? " is-loss" : " is-result");
       status.textContent = outcome;
       heading.append(name, status);
       const meta = document.createElement("p");

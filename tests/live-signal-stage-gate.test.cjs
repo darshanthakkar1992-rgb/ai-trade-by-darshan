@@ -67,14 +67,31 @@ test("partial option-chain data can render but cannot feed live signals or paper
   assert.match(script, /if \(partialData\) \{\s*optionChainLiveCells\.clear\(\);/);
 });
 
+test("Per-index Signal History classifies every paper exit reason correctly", () => {
+  assert.equal(layout, publicLayout, "root and Worker dashboard layouts must be byte-for-byte synchronized");
+  const start = layout.indexOf("function signalHistoryExitOutcome(reasonValue) {");
+  const end = layout.indexOf("\n  function renderIndexSignalHistory(index)", start);
+  assert.ok(start >= 0 && end > start, "signal history exit formatter must exist");
+  const sandbox = {};
+  vm.runInNewContext(layout.slice(start, end) +
+    "\nglobalThis.signalHistoryExitOutcome = signalHistoryExitOutcome;", sandbox);
+  assert.equal(sandbox.signalHistoryExitOutcome("EARLY_EXIT"), "EARLY EXIT");
+  assert.equal(sandbox.signalHistoryExitOutcome("UNDERLYING_STOP_LOSS"), "EARLY EXIT");
+  assert.equal(sandbox.signalHistoryExitOutcome("TARGET"), "TARGET HIT");
+  assert.equal(sandbox.signalHistoryExitOutcome("UNDERLYING_TARGET"), "TARGET HIT");
+  assert.equal(sandbox.signalHistoryExitOutcome("STOP_LOSS"), "SL HIT");
+  assert.equal(sandbox.signalHistoryExitOutcome("MARKET_CLOSE"), "MARKET CLOSE");
+  assert.equal(sandbox.signalHistoryExitOutcome(""), "EXIT RECORDED");
+});
+
 test("HTML, service worker and versioned signal assets stay synchronized", () => {
   assert.match(html, /multi-index-option-engine\.js\?v=20261222-13/);
   assert.match(html, /multi-market-scanner\.js\?v=20261224-03/);
   assert.match(html, /multi-index-paper-trading\.js\?v=20261225-05/);
   assert.match(html, /script\.js\?v=20261223-09/);
   assert.match(html, /styles\.css\?v=20261225-05/);
-  assert.match(html, /dashboard-layout\.js\?v=20261225-07/);
-  assert.match(sw, /ai-trade-darshan-v226/);
+  assert.match(html, /dashboard-layout\.js\?v=20261226-01/);
+  assert.match(sw, /ai-trade-darshan-v227/);
   for (const asset of [
     "./multi-index-option-engine.js?v=20261222-13",
     "./market-math.js?v=20261223-01",
@@ -82,7 +99,7 @@ test("HTML, service worker and versioned signal assets stay synchronized", () =>
     "./multi-index-paper-trading.js?v=20261225-05",
     "./script.js?v=20261223-09",
     "./styles.css?v=20261225-05",
-    "./dashboard-layout.js?v=20261225-07"
+    "./dashboard-layout.js?v=20261226-01"
   ]) assert.ok(sw.includes(asset), "service worker is missing " + asset);
 });
 
@@ -123,7 +140,7 @@ test("background validation heading stays neutral and legacy browser-active stat
   assert.match(html, /BACKGROUND SIGNAL VALIDATION/);
   assert.doesNotMatch(html, /BACKGROUND SIGNAL VALIDATION • APP CLOSED/);
   assert.match(html, /WAIT • SERVER SCAN REFRESH PENDING/);
-  assert.match(sw, /ai-trade-darshan-v226/);
+  assert.match(sw, /ai-trade-darshan-v227/);
   assert.equal(publicHtml, html, "root and Worker HTML must stay synchronized");
   assert.equal(publicSw, sw, "root and Worker service workers must stay synchronized");
 });
@@ -156,7 +173,7 @@ test("background scan RUNNING state takes priority over the previous fresh snaps
   assert.match(block, /statusNode\.textContent = scanRunning \? waitingStatus/);
   assert.match(html, /td\.textContent = scanRunning\s*\?/);
   assert.match(html, /NEW BACKGROUND SCAN IN PROGRESS • WAIT FOR COMPLETION/);
-  assert.match(sw, /ai-trade-darshan-v226/);
+  assert.match(sw, /ai-trade-darshan-v227/);
   assert.match(html, /sw\.js\?v=20261224-08/);
   assert.equal(publicHtml, html, "root and Worker HTML must stay synchronized");
   assert.equal(publicSw, sw, "root and Worker service workers must stay synchronized");
