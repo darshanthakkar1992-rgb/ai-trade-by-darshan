@@ -250,7 +250,10 @@
 
     document.getElementById("chartZoomIn")?.addEventListener("click", () => zoom(0.8));
     document.getElementById("chartZoomOut")?.addEventListener("click", () => zoom(1.25));
-    document.getElementById("chartLatest")?.addEventListener("click", () => chart.timeScale().scrollToRealTime());
+    document.getElementById("chartLatest")?.addEventListener("click", () => {
+      setRange("1D", document.querySelector('[data-chart-range="1D"]'));
+      chart.timeScale().scrollToRealTime();
+    });
     document.getElementById("chartDrawHorizontal")?.addEventListener("click", () =>
       setDrawingMode(drawingMode === "horizontal" ? null : "horizontal"));
     document.getElementById("chartDrawTrendline")?.addEventListener("click", () =>
