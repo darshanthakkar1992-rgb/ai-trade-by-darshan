@@ -1491,3 +1491,21 @@ body.ui-light .dashboard-signal-notification-heading{border-color:#e1e8f0}
 body.ui-light .dashboard-signal-notification-heading>button,body.ui-light .dashboard-notification-actions button,body.ui-light .dashboard-notification-back,body.ui-light .dashboard-notification-row,body.ui-light .dashboard-signal-history-row{background:#f5f8fc;color:#253a55;border-color:#d5e0ec}
 body.ui-light .dashboard-notification-row span,body.ui-light .dashboard-notification-row time,body.ui-light .dashboard-notification-actions{color:#71839a}
 @media(max-width:640px){.dashboard-signal-notification-layer{padding:8px}.dashboard-signal-notification-dialog{padding:13px;max-height:88vh}.dashboard-signal-history-row{font-size:10px}}
+
+
+/* Keep every detail readable on pastel outcome cards */
+.dashboard-signal-history-card.is-profit .dashboard-signal-history-status{color:#166534}
+.dashboard-signal-history-card.is-loss .dashboard-signal-history-status{color:#991b1b}
+.dashboard-signal-history-card.is-breakeven .dashboard-signal-history-status{color:#475569}
+.dashboard-signal-history-card.is-profit .dashboard-signal-history-field,
+.dashboard-signal-history-card.is-loss .dashboard-signal-history-field,
+.dashboard-signal-history-card.is-breakeven .dashboard-signal-history-field{color:#243447}
+.dashboard-signal-history-card.is-profit .dashboard-signal-history-field strong,
+.dashboard-signal-history-card.is-loss .dashboard-signal-history-field strong,
+.dashboard-signal-history-card.is-breakeven .dashboard-signal-history-field strong{color:#1f2937}
+.dashboard-signal-history-card.is-profit .dashboard-signal-history-field small,
+.dashboard-signal-history-card.is-loss .dashboard-signal-history-field small,
+.dashboard-signal-history-card.is-breakeven .dashboard-signal-history-field small,
+.dashboard-signal-history-card.is-profit .dashboard-signal-history-meta,
+.dashboard-signal-history-card.is-loss .dashboard-signal-history-meta,
+.dashboard-signal-history-card.is-breakeven .dashboard-signal-history-meta{color:#536273}
