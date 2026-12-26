@@ -676,7 +676,7 @@
     }
   }
   function syncOpenSignalNotifications() {
-    if (window.MultiIndexPaperTrading?.isEnabled?.() !== true) return;
+    // Read persisted positions even when the live paper monitor is paused or the market is closed.
     const positions = window.MultiIndexPaperTrading?.getPositions?.() || [];
     for (const position of positions) {
       const expiry = formatSignalExpiry(position?.expiry);
