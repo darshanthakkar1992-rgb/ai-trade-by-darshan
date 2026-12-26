@@ -589,6 +589,9 @@ body.ui-light .brand p{font-size:13px;color:var(--dashboard-muted);font-weight:6
 .paper-wallet-grid strong{display:block;margin-top:6px;color:#172b45;font-size:16px;font-weight:950;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .paper-wallet-grid .wallet-current{grid-column:1/-1;background:#eaf4ff;border-color:#c8e0fa}
 .paper-wallet-grid .wallet-current strong{font-size:26px;color:#135fa5}
+.paper-wallet-grid>div.wallet-pnl-profit small,.paper-wallet-grid>div.wallet-pnl-profit strong{color:#008000!important;font-weight:950!important}
+.paper-wallet-grid>div.wallet-pnl-loss small,.paper-wallet-grid>div.wallet-pnl-loss strong{color:#ff0000!important;font-weight:950!important}
+.paper-wallet-grid>div.wallet-pnl-neutral small,.paper-wallet-grid>div.wallet-pnl-neutral strong{color:#000000!important;font-weight:950!important}
 .paper-wallet-note,.paper-wallet-device-note{margin:10px 0 0;color:var(--dashboard-muted);font-size:10px;line-height:1.45}
 .paper-wallet-device-note{padding-top:8px;border-top:1px solid #e8eef5}
 #multiIndexPaperPanel,#paperJournalPanel,.dashboard-paper-history-block{margin-top:13px}
