@@ -1340,7 +1340,7 @@ function sendMarketNotification(title, body, tag) {
     tag: tag || "ai-trade-market-alert",
     renotify: false,
     timestamp: Date.now(),
-    data: { url: "./" }
+    data: { url: "./", notificationId: tag || "" }
   };
 
   const fallback = () => {
