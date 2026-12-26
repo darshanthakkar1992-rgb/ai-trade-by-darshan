@@ -707,31 +707,26 @@
 
   function syncCompletedSignalNotifications() {
     const history = window.MultiIndexPaperTrading?.getHistory?.() || [];
-    let seen = [];
-    try { seen = JSON.parse(localStorage.getItem(SIGNAL_SEEN_EXITS_KEY) || "null"); } catch (_) {}
-    const keys = history.map(item => [item.index, item.symbol || item.strikePrice, item.optionType, item.entryTime, item.exitTime].join("|"));
-    // Backfill eligible completed outcomes even on the first visit to this browser.
-    // Previously, initializing the seen-key list returned early and silently skipped
-    // every completed trade already present in History.
-    if (!Array.isArray(seen)) seen = [];
+    // History is the source of truth. Recheck every completed record on each refresh;
+    // addSignalNotification performs the durable ID-based deduplication. Do not use
+    // a separate "seen" list: an old seen key can otherwise permanently suppress
+    // a notification that was never actually written to the inbox.
     for (const item of history) {
-      const key = [item.index, item.symbol || item.strikePrice, item.optionType, item.entryTime, item.exitTime].join("|");
-      if (seen.includes(key) || !item.exitTime) continue;
+      if (!item || !item.exitTime) continue;
       const reason = String(item.reason || "").toUpperCase();
       const outcome = signalHistoryExitOutcome(reason);
-      if (!["TARGET HIT", "SL HIT", "EARLY EXIT"].includes(outcome)) {
-        seen.push(key);
-        continue;
-      }
+      if (!["TARGET HIT", "SL HIT", "EARLY EXIT"].includes(outcome)) continue;
+      const key = [item.index, item.symbol || item.strikePrice, item.optionType, item.entryTime, item.exitTime].join("|");
       const id = "exit:" + key;
       const pnl = item.grossPnl == null ? Number(item.points) : Number(item.grossPnl);
       const pnlText = Number.isFinite(pnl) ? (item.grossPnl == null ? pnl.toFixed(2) + " pts" : "₹" + pnl.toFixed(2)) : "--";
-      addSignalNotification(id, "EXIT", { ...item, outcome }, String(item.index) + " • " + outcome,
+      const title = outcome === "EARLY EXIT"
+        ? earlyExitTitle(item)
+        : String(item.index) + " • " + outcome;
+      addSignalNotification(id, "EXIT", { ...item, outcome }, title,
         "BUY " + (item.optionType || item.side || "--") + " • " + (item.symbol || item.strikePrice || "CONTRACT") +
         " • Exit " + premiumText(item.exitPremium) + " • " + pnlText);
-      seen.push(key);
     }
-    try { localStorage.setItem(SIGNAL_SEEN_EXITS_KEY, JSON.stringify(seen.slice(-500))); } catch (_) {}
   }
 
   function closeOptionChain() {
