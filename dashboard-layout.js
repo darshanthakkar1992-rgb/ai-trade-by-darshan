@@ -144,7 +144,7 @@
       '<div id="dashboardSignalCards" class="dashboard-live-signal-grid" aria-live="polite"></div>' +
     '</section>' +
     '<section class="dashboard-view" id="view-orders" data-view-panel="orders" hidden>' +
-      '<div class="dashboard-section-head"><div><h2>Orders</h2><p>Active paper positions only • No broker orders</p></div><span class="dashboard-preview-tag dashboard-paper-tag">OPEN PAPER ORDERS</span></div>' +
+      '<div class="dashboard-section-head"><div><h2>Orders</h2><p>Active positions + today’s completed exits • No broker orders</p></div><span class="dashboard-preview-tag dashboard-paper-tag">PAPER ORDERS</span></div>' +
       '<div id="dashboardOrdersEmpty" class="orders-empty-state" role="status" aria-live="polite" hidden>NO ACTIVE ORDERS</div>' +
       '<section id="dashboardOrdersCompletedToday" class="dashboard-orders-completed-today" hidden><h3>COMPLETED TODAY • EXIT PRICE</h3><div id="dashboardOrdersCompletedRows"></div></section>' +
       '<div id="dashboardOrdersMount"></div>' +
