@@ -3,30 +3,18 @@
 
 const $ = id => document.getElementById(id);
 
-const bases = {
-  NIFTY: 23500,
-  BANKNIFTY: 51000,
-  FINNIFTY: 24000,
-  MIDCPNIFTY: 12500,
-  SENSEX: 78000,
-  BANKEX: 59000
-};
-
 const money = n => Number(n).toLocaleString("en-IN", {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2
 });
 
 let indexName = "NIFTY";
-let price = bases.NIFTY;
+let price = 0;
 let startPrice = price;
 
 let candles = [];
 let hoveredCandleIndex = null;
 let chartHoverPoint = null;
-let markers = [];
-let activeSide = null;
-let chartLevels = null;
 
 const ALERTS_STORAGE_KEY = "ai-trade-by-darshan-live-alerts-v1";
 let alertsEnabled = false;
@@ -36,12 +24,7 @@ try {
 } catch (_) {
   alertsEnabled = false;
 }
-let paused = false;
-let eventLog = [];
-let tickCount = 0;
-
-let isLiveMode = false;
-let tickTimer = null;
+let isLiveMode = true;
 let liveTimer = null;
 let liveQuoteTimer = null;
 let liveQuoteInFlight = false;
@@ -253,18 +236,6 @@ function liveRequestOptions(timeoutMs = 15000) {
   return signal ? { cache: "no-store", signal } : { cache: "no-store" };
 }
 
-let ticksInCurrentCandle = 0;
-let currentCandle = null;
-let currentCandleStartedAt = null;
-let candleJustClosed = false;
-
-let waitingForFreshConfirmation = false;
-let neutralTicksAfterClose = 0;
-let pendingSignal = null;
-let pendingSignalTicks = 0;
-
-const REQUIRED_SIGNAL_TICKS = 2;
-const REQUIRED_NEUTRAL_TICKS = 2;
 
 const timeframeLabels = {
   1: "1 Min", 2: "2 Min", 3: "3 Min", 5: "5 Min",
@@ -274,17 +245,6 @@ const timeframeLabels = {
 
 function getTimeframeLabel() {
   return timeframeLabels[timeframeMinutes] || "5 Min";
-}
-
-function getTicksPerCandle() {
-  return timeframeMinutes * 20;
-}
-
-function resetConfirmation() {
-  waitingForFreshConfirmation = false;
-  neutralTicksAfterClose = 0;
-  pendingSignal = null;
-  pendingSignalTicks = 0;
 }
 
 /* DASHBOARD STATUS */
@@ -323,62 +283,34 @@ function setDashboardStatus(source, chart, scenario, scenarioColor) {
 }
 
 function updateScenarioStatus() {
-  if (isLiveMode) {
-    // Market/session status takes priority over the paper monitor. A persisted
-    // paper-position manager may be enabled on weekends, but it cannot perform
-    // fresh live bid checks while the exchange is closed.
-    if (!isIndianMarketSession()) {
-      const closed = hasFreshUpstoxMarketStatus() && upstoxMarketStatus.open === false;
-      setDashboardStatus(closed ? "UPSTOX • MARKET CLOSED" : "UPSTOX • STATUS UNKNOWN",
-        closed ? "HISTORICAL CANDLES ONLY" : "LIVE DATA PAUSED",
-        closed ? "NO ENTRY • MARKET CLOSED" : "NO ENTRY • STATUS UNVERIFIED", "#ffb52e");
-      return;
-    }
-    if (window.MultiIndexPaperTrading?.isEnabled?.() && !activePaperTrade) {
-      const paperPosition = window.MultiIndexPaperTrading.getPosition(indexName);
-      if (paperPosition) {
-        const monitorPaused = /PAUSED|STALE|FAILED|NO EXECUTABLE BID/i.test(String(paperPosition.status || ""));
-        setDashboardStatus("UPSTOX ANALYTICS", "SIX-INDEX OPTION PAPER MONITOR",
-          "BUY " + paperPosition.optionType + " • " + paperPosition.index +
-          (monitorPaused ? " • MONITOR PAUSED" : " • LIVE BID CHECK"), "#ffb52e");
-      } else {
-        setDashboardStatus("UPSTOX ANALYTICS", "SIX-INDEX OPTION PAPER MONITOR",
-          "WAIT • NO CONFIRMED ENTRY", "#ffb52e");
-      }
-      return;
-    }
-    if (activePaperTrade) {
-      setDashboardStatus("UPSTOX ANALYTICS", "LIVE 5-MIN SPOT + FUTURES", "PAPER POSITION • NO ORDER", "#ffb52e");
-    } else if (liveAnalysisResult?.action === "PAPER_CANDIDATE") {
-      const optionType = liveAnalysisResult.side === "BULLISH" ? "CE" : "PE";
-      setDashboardStatus("UPSTOX ANALYTICS", "LIVE 5-MIN SPOT + FUTURES", "BUY " + optionType + " • SIGNAL ONLY", "#ffb52e");
-    } else {
-      setDashboardStatus(liveConnected ? "UPSTOX ANALYTICS" : "UPSTOX • RECONNECTING", liveConnected ? "LIVE 5-MIN SPOT + FUTURES" : "LIVE DATA UNAVAILABLE", liveConnected ? "NO ENTRY • WAITING FOR CONFIRMATIONS" : "WAITING FOR LIVE DATA", "#ffb52e");
-    }
+  // Status reflects verified Upstox data and live paper monitoring only.
+  if (!isLiveMode) return;
+  if (!isIndianMarketSession()) {
+    const closed = hasFreshUpstoxMarketStatus() && upstoxMarketStatus.open === false;
+    setDashboardStatus(closed ? "UPSTOX • MARKET CLOSED" : "UPSTOX • STATUS UNKNOWN",
+      closed ? "HISTORICAL CANDLES ONLY" : "LIVE DATA PAUSED",
+      closed ? "NO ENTRY • MARKET CLOSED" : "NO ENTRY • STATUS UNVERIFIED", "#ffb52e");
     return;
   }
-
-  if (paused) {
-    setDashboardStatus("SYNTHETIC DATA", "PAUSED", "SIMULATOR PAUSED", "#ffb52e");
+  if (window.MultiIndexPaperTrading?.isEnabled?.() && !activePaperTrade) {
+    const paperPosition = window.MultiIndexPaperTrading.getPosition(indexName);
+    if (paperPosition) {
+      const monitorPaused = /PAUSED|STALE|FAILED|NO EXECUTABLE BID/i.test(String(paperPosition.status || ""));
+      setDashboardStatus("UPSTOX ANALYTICS", "SIX-INDEX OPTION PAPER MONITOR",
+        "BUY " + paperPosition.optionType + " • " + paperPosition.index +
+        (monitorPaused ? " • MONITOR PAUSED" : " • LIVE BID CHECK"), "#ffb52e");
+    } else setDashboardStatus("UPSTOX ANALYTICS", "SIX-INDEX OPTION PAPER MONITOR",
+      "WAIT • NO CONFIRMED ENTRY", "#ffb52e");
     return;
   }
-
-  if (activeSide) {
-    setDashboardStatus(
-      "SYNTHETIC DATA",
-      "CHART RUNNING",
-      activeSide.type === "BULLISH" ? "BULLISH TREND ACTIVE" : "BEARISH TREND ACTIVE",
-      activeSide.type === "BULLISH" ? "#19e65c" : "#ff3949"
-    );
-    return;
-  }
-
-  if (waitingForFreshConfirmation) {
-    setDashboardStatus("SYNTHETIC DATA", "CHART RUNNING", "WAITING FOR RESET", "#ffb52e");
-    return;
-  }
-
-  setDashboardStatus("SYNTHETIC DATA", "CHART RUNNING", "WAITING FOR SIGNAL", "#35a9ff");
+  if (activePaperTrade) {
+    setDashboardStatus("UPSTOX ANALYTICS", "LIVE 5-MIN SPOT + FUTURES", "PAPER POSITION • NO ORDER", "#ffb52e");
+  } else if (liveAnalysisResult?.action === "PAPER_CANDIDATE") {
+    const optionType = liveAnalysisResult.side === "BULLISH" ? "CE" : "PE";
+    setDashboardStatus("UPSTOX ANALYTICS", "LIVE 5-MIN SPOT + FUTURES", "BUY " + optionType + " • SIGNAL ONLY", "#ffb52e");
+  } else setDashboardStatus(liveConnected ? "UPSTOX ANALYTICS" : "UPSTOX • RECONNECTING",
+    liveConnected ? "LIVE 5-MIN SPOT + FUTURES" : "LIVE DATA UNAVAILABLE",
+    liveConnected ? "NO ENTRY • WAITING FOR CONFIRMATIONS" : "WAITING FOR LIVE DATA", "#ffb52e");
 }
 
 /* SYMBOLS */
@@ -396,95 +328,6 @@ function setMarketSymbols(trend) {
       trend === "BULLISH" ? "🐂" :
       trend === "BEARISH" ? "🐻" : "📊";
   }
-}
-
-/* CANDLE GENERATION */
-
-function makeCandle(p, drift = 0) {
-  const o = p;
-  const c = o + (Math.random() - 0.5) * o * 0.000065 + drift;
-  const h = Math.max(o, c) + Math.random() * o * 0.000025;
-  const l = Math.min(o, c) - Math.random() * o * 0.000025;
-
-  return {
-    open: o,
-    close: c,
-    high: h,
-    low: l,
-    volume: 900 + Math.random() * 1200
-  };
-}
-
-function initChart() {
-  candles = [];
-  markers = [];
-
-  let p = bases[indexName];
-
-  for (let i = 0; i < 110; i++) {
-    const phase = Math.floor(i / 15) % 2;
-    const drift = (phase === 0 ? 1 : -1) * p * 0.00015;
-    const c = makeCandle(p, drift);
-
-    candles.push(c);
-    p = c.close;
-  }
-
-  price = p;
-  startPrice = candles[0].open;
-
-  currentCandle = null;
-  currentCandleStartedAt = null;
-  ticksInCurrentCandle = 0;
-  candleJustClosed = false;
-}
-
-function addCandle() {
-  const ticksPerCandle = getTicksPerCandle();
-
-  const phase = Math.floor(tickCount / Math.max(ticksPerCandle * 3, 1)) % 2;
-  const drift = (phase === 0 ? 1 : -1) * price * 0.000012;
-  const micro = makeCandle(price, drift);
-
-  price = micro.close;
-  candleJustClosed = false;
-
-  if (!currentCandle) {
-    currentCandleStartedAt = Date.now();
-    currentCandle = {
-      open: micro.open,
-      high: micro.high,
-      low: micro.low,
-      close: micro.close,
-      volume: micro.volume
-    };
-
-    candles.push(currentCandle);
-  } else {
-    currentCandle.high = Math.max(currentCandle.high, micro.high);
-    currentCandle.low = Math.min(currentCandle.low, micro.low);
-    currentCandle.close = micro.close;
-    currentCandle.volume += micro.volume;
-  }
-
-  ticksInCurrentCandle++;
-
-  if (currentCandleStartedAt && Date.now() - currentCandleStartedAt >= timeframeMinutes * 60 * 1000) {
-    candleJustClosed = true;
-    currentCandle = null;
-    currentCandleStartedAt = null;
-    ticksInCurrentCandle = 0;
-  }
-
-  if (candles.length > 110) {
-    candles.shift();
-
-    markers.forEach(m => {
-      m.index = Math.max(0, m.index - 1);
-    });
-  }
-
-  return candles[candles.length - 1];
 }
 
 /* INDICATORS */
@@ -582,42 +425,6 @@ function futureVolumeMetrics() {
 function indicators(sourceCandles = candles) {
   const dataCandles = Array.isArray(sourceCandles) ? sourceCandles : candles;
   const closes = dataCandles.map(x => x.close);
-
-  // Preserve the educational simulator's own synthetic-volume calculations.
-  if (!isLiveMode) {
-    const volumes = dataCandles.map(x => Number(x.volume) || 0);
-    const recentVolumes = volumes.slice(-20);
-    const volumeAvailable = recentVolumes.length === 20 && recentVolumes.every(v => v > 0);
-    const averageVolume = volumeAvailable
-      ? recentVolumes.reduce((sum, value) => sum + value, 0) / recentVolumes.length
-      : null;
-    const latest = dataCandles[dataCandles.length - 1];
-    const sessionDate = latest?.timestamp ? String(latest.timestamp).slice(0, 10) : null;
-    const sessionCandles = sessionDate
-      ? dataCandles.filter(row => String(row.timestamp || "").slice(0, 10) === sessionDate)
-      : dataCandles;
-    let pv = 0;
-    let totalVolume = 0;
-    for (const row of sessionCandles) {
-      const volume = Number(row.volume) || 0;
-      if (volume <= 0) continue;
-      pv += ((row.high + row.low + row.close) / 3) * volume;
-      totalVolume += volume;
-    }
-    return {
-      e9: MarketMath.ema(closes, 9),
-      e20: MarketMath.ema(closes, 20),
-      e50: MarketMath.ema(closes, 50),
-      rsi: MarketMath.rsi(closes),
-      macd: MarketMath.macd(closes),
-      adx: MarketMath.adx(dataCandles, 14),
-      vwap: totalVolume > 0 ? pv / totalVolume : null,
-      volumeAvailable,
-      volumeOK: volumeAvailable && volumes[volumes.length - 1] > averageVolume,
-      futuresStatus: "DEMO SYNTHETIC VOLUME",
-      futuresBasis: null
-    };
-  }
 
   // Only compare the selected index's own 5-minute spot and futures series.
   const futures = timeframeMinutes === 5
@@ -1153,154 +960,7 @@ function updateLiveAnalysis() {
 
 /* EDUCATIONAL SIGNAL */
 
-function signalFor(x) {
-  if (
-    !x.macd ||
-    x.e9 === null ||
-    x.e20 === null ||
-    x.e50 === null ||
-    x.rsi === null ||
-    x.adx === null ||
-    x.vwap === null
-  ) return null;
-
-  if (x.adx < 15) return null;
-
-  let bullishScore = 0;
-  let bearishScore = 0;
-
-  if (x.e9 > x.e20 && x.e20 > x.e50) bullishScore += 2;
-  if (x.e9 < x.e20 && x.e20 < x.e50) bearishScore += 2;
-
-  if (price > x.vwap) bullishScore++;
-  else if (price < x.vwap) bearishScore++;
-
-  if (x.rsi >= 53) bullishScore++;
-  else if (x.rsi <= 47) bearishScore++;
-
-  if (x.macd.hist > 0) bullishScore++;
-  else if (x.macd.hist < 0) bearishScore++;
-
-  if (x.volumeOK) {
-    if (bullishScore > bearishScore) bullishScore++;
-    else if (bearishScore > bullishScore) bearishScore++;
-  }
-
-  if (bullishScore >= 4 && bullishScore - bearishScore >= 2) return "BULLISH";
-  if (bearishScore >= 4 && bearishScore - bullishScore >= 2) return "BEARISH";
-
-  return null;
-}
-
-/* HISTORY */
-
-function view() {
-  return $("signalView")?.value || "BOTH";
-}
-
-function filtered() {
-  const selected = view();
-  if (selected === "BOTH") return eventLog;
-  return eventLog.filter(x => x.type === selected);
-}
-
-function shortMessage(msg) {
-  if (msg.includes("DEMO UPPER MARKER REACHED")) return "UPPER MARKER REACHED";
-  if (msg.includes("DEMO LOWER MARKER REACHED")) return "LOWER MARKER REACHED";
-  if (msg.includes("DEMO SCENARIO ENDED EARLY")) return "SCENARIO ENDED EARLY";
-  if (msg.includes("BULLISH DEMO CONFIRMED")) return "BULLISH TREND";
-  if (msg.includes("BEARISH DEMO CONFIRMED")) return "BEARISH TREND";
-  if (msg.includes("No active demo")) return "NO ACTIVE DEMO";
-  if (msg.includes("Dashboard reset")) return "RESET";
-  if (msg.includes("DEMO TIMEFRAME CHANGED")) return "TIMEFRAME CHANGED";
-  if (msg.includes("DEMO INDEX CHANGED")) return "INDEX CHANGED";
-  if (msg.includes("paused")) return "PAUSED";
-  if (msg.includes("resumed")) return "RESUMED";
-  if (msg.includes("alerts enabled")) return "ALERTS ON";
-  if (msg.includes("alerts disabled")) return "ALERTS OFF";
-  return msg;
-}
-
-function getHistoryStatus(message) {
-  if (message === "BULLISH TREND") return { label: "BULLISH TREND", color: "#19e65c" };
-  if (message === "BEARISH TREND") return { label: "BEARISH TREND", color: "#ff3949" };
-  if (message === "UPPER MARKER REACHED") return { label: "UPPER MARKER REACHED", color: "#19e65c" };
-  if (message === "LOWER MARKER REACHED") return { label: "LOWER MARKER REACHED", color: "#ff3949" };
-  if (message === "SCENARIO ENDED EARLY") return { label: "SCENARIO ENDED EARLY", color: "#ff9635" };
-  if (message === "RESET") return { label: "RESET", color: "#159bff" };
-
-  return { label: "INFO", color: "#159bff" };
-}
-
-function renderHistory() {
-  const root = $("eventHistory");
-  if (!root) return;
-
-  root.innerHTML = "";
-  const items = filtered();
-
-  if (!items.length) {
-    const p = document.createElement("p");
-    p.className = "muted";
-    p.textContent = "No demo events yet.";
-    root.appendChild(p);
-    return;
-  }
-
-  items.slice(0, 12).forEach(x => {
-    const d = document.createElement("div");
-    d.className = "history-item";
-    d.style.borderLeftColor = x.color;
-
-    const status = getHistoryStatus(x.short);
-
-    const t = document.createElement("time");
-    t.textContent = x.time;
-
-    const badge = document.createElement("span");
-    badge.textContent = status.label;
-    badge.style.display = "inline-block";
-    badge.style.color = status.color;
-    badge.style.border = "1px solid " + status.color;
-    badge.style.borderRadius = "5px";
-    badge.style.padding = "3px 7px";
-    badge.style.fontSize = "11px";
-    badge.style.fontWeight = "bold";
-    badge.style.margin = "5px 0";
-
-    const s = document.createElement("span");
-    s.textContent = x.short;
-
-    const detail = document.createElement("small");
-    detail.textContent = x.detail;
-
-    d.append(t, badge, s, detail);
-    root.appendChild(d);
-  });
-}
-
-function renderMain() {
-  const a = filtered();
-
-  if (!a.length) {
-    $("mainEvent").textContent = "DEMO MONITORING";
-    $("mainMessage").textContent = "WAITING";
-    $("mainDetail").textContent = "Synthetic demo simulator is monitoring.";
-    return;
-  }
-
-  const x = a[0];
-
-  $("mainEvent").textContent = x.short;
-  $("mainMessage").textContent = x.short;
-  $("mainDetail").textContent = x.detail;
-}
-
-function refresh() {
-  renderHistory();
-  renderMain();
-  updateScenarioStatus();
-}
+function refresh() { updateScenarioStatus(); }
 
 function updateAlertControl() {
   const state = $("alertState");
@@ -1384,222 +1044,22 @@ window.AITradeEnableBrowserAlerts = async function () {
   return alertsEnabled;
 };
 
-function event(msg, color, detail) {
-  if (isLiveMode) return;
-
-  const type =
-    msg.includes("BULLISH") ? "BULLISH" :
-    msg.includes("BEARISH") ? "BEARISH" : "GENERAL";
-
-  eventLog.unshift({
-    message: msg,
-    short: shortMessage(msg),
-    color,
-    detail: detail || "Synthetic educational demo event",
-    type,
-    time: new Date().toLocaleTimeString()
-  });
-
-  if (eventLog.length > 50) eventLog.pop();
-
-  refresh();
-
-  sendMarketNotification("AI TRADE — DEMO", shortMessage(msg), "demo-" + Date.now());
-}
-
-/* DEMO DISPLAY */
-
-function sideUI(s) {
-  const p = s.type === "BULLISH" ? "ce" : "pe";
-
-  $(p + "Status").textContent = s.status;
-  $(p + "Entry").textContent = money(s.entry);
-  $(p + "Target").textContent = money(s.target);
-  $(p + "SL").textContent = money(s.sl);
-}
-
 function clearSide(p) {
-  $(p + "Status").textContent = "NO SIGNAL";
-  $(p + "Entry").textContent = "--";
-  $(p + "Target").textContent = "--";
-  $(p + "SL").textContent = "--";
+  const status = $(p + "Status"), entry = $(p + "Entry");
+  const target = $(p + "Target"), sl = $(p + "SL");
+  if (status) status.textContent = "NO SIGNAL";
+  if (entry) entry.textContent = "--";
+  if (target) target.textContent = "--";
+  if (sl) sl.textContent = "--";
 }
-
 function disableSide(p) {
-  $(p + "Status").textContent = "DISABLED";
-  $(p + "Entry").textContent = "--";
-  $(p + "Target").textContent = "--";
-  $(p + "SL").textContent = "--";
+  const status = $(p + "Status"), entry = $(p + "Entry");
+  const target = $(p + "Target"), sl = $(p + "SL");
+  if (status) status.textContent = "DISABLED";
+  if (entry) entry.textContent = "--";
+  if (target) target.textContent = "--";
+  if (sl) sl.textContent = "--";
 }
-
-function marker(label, color, markerPrice = price) {
-  markers.push({
-    index: candles.length - 1,
-    price: markerPrice,
-    color,
-    label
-  });
-
-  if (markers.length > 40) markers.shift();
-  drawChart();
-}
-
-function startSide(type, ind) {
-  if (isLiveMode || activeSide) return;
-
-  const d = Math.max(price * 0.0012, 10);
-  const entry = price;
-
-  activeSide = {
-    type,
-    entry,
-    target: type === "BULLISH" ? entry + d : entry - d,
-    sl: type === "BULLISH" ? entry - d * 0.65 : entry + d * 0.65,
-    status: type === "BULLISH" ? "BULLISH TREND" : "BEARISH TREND",
-    adverse: 0
-  };
-
-  chartLevels = {
-    type,
-    entry: activeSide.entry,
-    target: activeSide.target,
-    sl: activeSide.sl,
-    exit: null,
-    result: "DEMO ACTIVE"
-  };
-
-  sideUI(activeSide);
-  updateScenarioStatus();
-
-  const color = type === "BULLISH" ? "#19e65c" : "#ff3949";
-  const label = type === "BULLISH" ? "BULLISH TREND" : "BEARISH TREND";
-
-  marker(label, color, candles[candles.length - 1].close);
-
-  event(
-    type + " DEMO CONFIRMED",
-    color,
-    "Reference " + money(entry) +
-    " | Target " + money(activeSide.target) +
-    " | SL " + money(activeSide.sl) +
-    " | " + getTimeframeLabel()
-  );
-
-  drawChart();
-}
-
-function closeSide(reason) {
-  if (isLiveMode) return;
-
-  if (!activeSide) {
-    event("No active demo scenario", "#ffd323", "No active demo.");
-    return;
-  }
-
-  const s = activeSide;
-
-  const shortReason =
-    reason === "DEMO UPPER MARKER REACHED" ? "UPPER MARKER REACHED" :
-    reason === "DEMO LOWER MARKER REACHED" ? "LOWER MARKER REACHED" :
-    "SCENARIO ENDED EARLY";
-
-  s.status = shortReason;
-  sideUI(s);
-
-  const color =
-    shortReason === "UPPER MARKER REACHED" ? "#19e65c" :
-    shortReason === "LOWER MARKER REACHED" ? "#ff3949" :
-    "#ff9635";
-
-  if (chartLevels) {
-    chartLevels.exit = price;
-    chartLevels.result = shortReason;
-  }
-
-  marker(shortReason, color);
-
-  event(
-    reason,
-    color,
-    "Reference " + money(s.entry) +
-    " | Target " + money(s.target) +
-    " | SL " + money(s.sl) +
-    " | Exit " + money(price) +
-    (shortReason === "SCENARIO ENDED EARLY" && s.earlyExitReason ? " | " + s.earlyExitReason : "") +
-    " | " + getTimeframeLabel()
-  );
-
-  activeSide = null;
-  waitingForFreshConfirmation = true;
-  neutralTicksAfterClose = 0;
-  pendingSignal = null;
-  pendingSignalTicks = 0;
-
-  updateScenarioStatus();
-  drawChart();
-}
-
-function checkExit(c, x) {
-  if (!activeSide || isLiveMode) return false;
-
-  const s = activeSide;
-
-  // Fixed target and stop-loss always take priority over an early exit.
-  if (s.type === "BULLISH") {
-    if (c.low <= s.sl) {
-      closeSide("DEMO LOWER MARKER REACHED");
-      return true;
-    }
-
-    if (c.high >= s.target) {
-      closeSide("DEMO UPPER MARKER REACHED");
-      return true;
-    }
-  } else {
-    if (c.high >= s.sl) {
-      closeSide("DEMO LOWER MARKER REACHED");
-      return true;
-    }
-
-    if (c.low <= s.target) {
-      closeSide("DEMO UPPER MARKER REACHED");
-      return true;
-    }
-  }
-
-  // Count independent signs that the market is reversing against the signal.
-  // Evaluate only after a completed candle (checkExit is called on candle close).
-  const adverseChecks = s.type === "BULLISH"
-    ? [
-        c.close < c.open,                         // bearish candle
-        x.e9 !== null && c.close < x.e9,          // close below EMA 9
-        x.e9 !== null && x.e20 !== null && x.e9 < x.e20, // EMA 9 below EMA 20
-        x.vwap !== null && c.close < x.vwap,      // below VWAP
-        x.rsi !== null && x.rsi < 45,             // weak RSI
-        !!(x.macd && x.macd.hist < 0)             // negative MACD momentum
-      ]
-    : [
-        c.close > c.open,                         // bullish candle
-        x.e9 !== null && c.close > x.e9,          // close above EMA 9
-        x.e9 !== null && x.e20 !== null && x.e9 > x.e20, // EMA 9 above EMA 20
-        x.vwap !== null && c.close > x.vwap,      // above VWAP
-        x.rsi !== null && x.rsi > 55,             // strong RSI against a short
-        !!(x.macd && x.macd.hist > 0)             // positive MACD momentum
-      ];
-
-  const adverseVotes = adverseChecks.filter(Boolean).length;
-  s.adverse = adverseVotes >= 4 ? s.adverse + 1 : 0;
-
-  // Require confirmation on two consecutive completed candles to reduce noise.
-  if (s.adverse >= 2) {
-    s.earlyExitReason = "Market reversal confirmed (" + adverseVotes + "/6 checks)";
-    closeSide("DEMO SCENARIO ENDED EARLY");
-    return true;
-  }
-
-  return false;
-}
-
 /* EDUCATIONAL INDICATOR DISPLAY */
 
 function setIndicatorText(id, value) {
@@ -1617,12 +1077,11 @@ function updateIndicatorPanel(x) {
   setIndicatorText("indAdx", x.adx == null ? "--" : x.adx.toFixed(2));
   setIndicatorText("indVwap", fmt(x.vwap));
   setIndicatorText("indVolume", !x.volumeAvailable ? "UNAVAILABLE" : (x.volumeOK ? "ABOVE AVG" : "AT / BELOW AVG"));
-  setIndicatorText("indDataType", !isLiveMode ? "SYNTHETIC DEMO" : (x.vwap !== null && x.volumeAvailable ? "SPOT + FUTURES" : "SPOT ONLY • FUTURES CHECK"));
+  setIndicatorText("indDataType", x.vwap !== null && x.volumeAvailable ? "SPOT + FUTURES" : "SPOT ONLY • FUTURES CHECK");
   setIndicatorText("futureFeedHeading", String(indexName || "SELECTED INDEX").toUpperCase() + " FUTURES • VOLUME / VWAP SOURCE");
   const futuresStatus = x.futuresStatus || (futureFeedConnected ? "WAITING FOR SPOT ALIGNMENT" : "WAITING FOR FUTURES DATA");
   const closed = isLiveMode && hasFreshUpstoxMarketStatus() && upstoxMarketStatus.open === false;
-  setIndicatorText("futureFeedStatus", !isLiveMode ? "DEMO SYNTHETIC VOLUME" :
-    closed ? (futureFeedConnected ? "HISTORICAL • LAST SESSION " + futuresStatus : "MARKET CLOSED • HISTORICAL ONLY") :
+  setIndicatorText("futureFeedStatus", closed ? (futureFeedConnected ? "HISTORICAL • LAST SESSION " + futuresStatus : "MARKET CLOSED • HISTORICAL ONLY") :
     (futureFeedConnected ? "CONNECTED • " + futuresStatus : (futureFeedError ? "ERROR • " + futureFeedError : "WAITING")));
   setIndicatorText("futureFeedInstrument", futureTradingSymbol ? futureTradingSymbol + " • " + (futureInstrumentKey || "") : (futureInstrumentKey || "--"));
   setIndicatorText("futureFeedLastUpdate", futureReceivedAt ? new Date(futureReceivedAt).toLocaleTimeString() : "--");
@@ -1639,7 +1098,7 @@ function renderIndexPriceHeader() {
   $("indexPrice").textContent = hasDisplayPrice ? money(displayPrice) : "--";
   $("indexPrice").title = isLiveMode
     ? String(displaySnapshot?.priceLabel || "WAITING FOR VERIFIED MARKET STATUS")
-    : "Synthetic chart price";
+    : "Waiting for verified Upstox market data";
 
   const dailyReferenceClose = isLiveMode
     ? Number(displaySnapshot?.previousClose) : Number(startPrice);
@@ -1663,68 +1122,34 @@ function updateMarket(x) {
   updateIndicatorPanel(x);
   $("indexName").textContent = indexName;
   const priceSummary = renderIndexPriceHeader();
-
-  let trend;
-  if (isLiveMode) {
-    const confirmed = candles.filter(c => !c.provisional && !c.localLive);
-    const bias = indicators(confirmed);
-    const liveClose = confirmed.length ? confirmed[confirmed.length - 1].close : NaN;
-    const ready = [liveClose, bias.e9, bias.e20, bias.e50, bias.rsi, bias.adx, bias.macd?.hist]
-      .every(Number.isFinite) && (timeframeMinutes !== 5 || Number.isFinite(bias.vwap));
-    // Non-5-minute chart bias is descriptive only. The 5-minute primary
-    // strategy keeps its additional futures-VWAP confirmation requirement.
-    const vwapBullish = timeframeMinutes !== 5 || liveClose > bias.vwap;
-    const vwapBearish = timeframeMinutes !== 5 || liveClose < bias.vwap;
-    const bullish = ready && bias.e9 > bias.e20 && bias.e20 > bias.e50 &&
-      vwapBullish && bias.rsi >= 53 && bias.macd.hist > 0 && bias.adx >= 18;
-    const bearish = ready && bias.e9 < bias.e20 && bias.e20 < bias.e50 &&
-      vwapBearish && bias.rsi <= 47 && bias.macd.hist < 0 && bias.adx >= 18;
-    trend = bullish ? "BULLISH" : bearish ? "BEARISH" : ready ? "MIXED / WAIT" : "WAIT";
-  } else {
-    const prev = candles[Math.max(0, candles.length - 12)].close;
-    trend = price > prev ? "BULLISH" : price < prev ? "BEARISH" : "SIDEWAYS";
-  }
-
+  const confirmed = candles.filter(c => !c.provisional && !c.localLive);
+  const bias = indicators(confirmed);
+  const liveClose = confirmed.length ? confirmed[confirmed.length - 1].close : NaN;
+  const ready = [liveClose, bias.e9, bias.e20, bias.e50, bias.rsi, bias.adx, bias.macd?.hist].every(Number.isFinite) &&
+    (timeframeMinutes !== 5 || Number.isFinite(bias.vwap));
+  const vwapBullish = timeframeMinutes !== 5 || liveClose > bias.vwap;
+  const vwapBearish = timeframeMinutes !== 5 || liveClose < bias.vwap;
+  const bullish = ready && bias.e9 > bias.e20 && bias.e20 > bias.e50 && vwapBullish && bias.rsi >= 53 && bias.macd.hist > 0 && bias.adx >= 18;
+  const bearish = ready && bias.e9 < bias.e20 && bias.e20 < bias.e50 && vwapBearish && bias.rsi <= 47 && bias.macd.hist < 0 && bias.adx >= 18;
+  const trend = bullish ? "BULLISH" : bearish ? "BEARISH" : ready ? "MIXED / WAIT" : "WAIT";
   $("trendValue").textContent = trend;
-  $("trendValue").style.color =
-    trend === "BULLISH" ? "#19e65c" :
-    trend === "BEARISH" ? "#ff3949" : "#ffd323";
-
+  $("trendValue").style.color = trend === "BULLISH" ? "#19e65c" : trend === "BEARISH" ? "#ff3949" : "#ffd323";
   setMarketSymbols(trend);
-
-  const overviewRows = isLiveMode
-    ? marketOverviewIndex === indexName ? marketOverviewCandles : []
-    : candles;
-  const overviewDate = overviewRows.length
-    ? istSessionDate(overviewRows[overviewRows.length - 1].timestamp)
-    : null;
-  const highLowCandles = overviewDate
-    ? overviewRows.filter(row => istSessionDate(row.timestamp) === overviewDate)
-    : [];
-  $("dayHigh").textContent = highLowCandles.length
-    ? money(Math.max(...highLowCandles.map(c => c.high))) : "--";
-  $("dayLow").textContent = highLowCandles.length
-    ? money(Math.min(...highLowCandles.map(c => c.low))) : "--";
-
+  const overviewRows = marketOverviewIndex === indexName ? marketOverviewCandles : [];
+  const overviewDate = overviewRows.length ? istSessionDate(overviewRows[overviewRows.length - 1].timestamp) : null;
+  const highLowCandles = overviewDate ? overviewRows.filter(row => istSessionDate(row.timestamp) === overviewDate) : [];
+  $("dayHigh").textContent = highLowCandles.length ? money(Math.max(...highLowCandles.map(c => c.high))) : "--";
+  $("dayLow").textContent = highLowCandles.length ? money(Math.min(...highLowCandles.map(c => c.low))) : "--";
   $("dayChange").textContent = priceSummary.hasPreviousClose
-    ? (priceSummary.change >= 0 ? "+" : "") + money(priceSummary.change) +
-      " (" + priceSummary.percent.toFixed(2) + "%)"
-    : "--";
+    ? (priceSummary.change >= 0 ? "+" : "") + money(priceSummary.change) + " (" + priceSummary.percent.toFixed(2) + "%)" : "--";
   $("lastUpdate").textContent = new Date().toLocaleTimeString();
-  const marketStatusKnown = isLiveMode && hasFreshUpstoxMarketStatus();
-  $("monitorStatus").textContent = !isLiveMode
-    ? (paused ? "Paused" : "Demo monitoring")
-    : !marketStatusKnown ? "Upstox status unverified"
-    : upstoxMarketStatus.open ? (liveConnected ? "Upstox live feed" : "Live feed unavailable")
-    : "Historical candles only";
+  const marketStatusKnown = hasFreshUpstoxMarketStatus();
+  $("monitorStatus").textContent = !marketStatusKnown ? "Upstox status unverified" :
+    upstoxMarketStatus.open ? (liveConnected ? "Upstox live feed" : "Live feed unavailable") : "Historical candles only";
   const monitorSource = $("monitorSource");
-  if (monitorSource) monitorSource.textContent = !isLiveMode
-    ? "Synthetic Simulator"
-    : !marketStatusKnown ? "Upstox • status unverified"
-    : upstoxMarketStatus.open ? "Upstox • read-only live data"
-    : "Upstox • historical data";
-
-  if (isLiveMode) updateLiveAnalysis();
+  if (monitorSource) monitorSource.textContent = !marketStatusKnown ? "Upstox • status unverified" :
+    upstoxMarketStatus.open ? "Upstox • read-only live data" : "Upstox • historical data";
+  updateLiveAnalysis();
   updateScenarioStatus();
 }
 
@@ -1742,7 +1167,7 @@ function showNoLiveData() {
 
   $("mainEvent").textContent = "LIVE NOT CONNECTED";
   $("mainMessage").textContent = "NO LIVE DATA";
-  $("mainDetail").textContent = "Demo simulator is not running in this mode.";
+  $("mainDetail").textContent = "Upstox live market data is unavailable. Signals and paper entries remain paused until verified data returns.";
 
   disableSide("ce");
   disableSide("pe");
@@ -1836,7 +1261,7 @@ function drawChart() {
 
   if (!candles.length) {
     ctx.fillStyle = "#a9c0da"; ctx.font = "bold 14px Arial"; ctx.textAlign = "center";
-    ctx.fillText(isLiveMode ? "WAITING FOR UPSTOX CANDLES" : "NO DEMO CANDLES", w / 2, h / 2);
+    ctx.fillText("WAITING FOR UPSTOX CANDLES", w / 2, h / 2);
     ctx.textAlign = "left"; return;
   }
 
@@ -1851,13 +1276,6 @@ function drawChart() {
   const ch = h - T - B;
 
   const vals = candles.flatMap(c => [c.high, c.low]);
-
-  if (chartLevels) {
-    vals.push(chartLevels.entry, chartLevels.target, chartLevels.sl);
-    if (chartLevels.exit !== null) vals.push(chartLevels.exit);
-  }
-
-  markers.forEach(m => vals.push(m.price));
 
   const hi = Math.max(...vals);
   const lo = Math.min(...vals);
@@ -1924,55 +1342,7 @@ function drawChart() {
     ctx.restore();
   }
 
-  if (chartLevels) {
-    level(ctx, L, cw, y(chartLevels.entry), "#35a9ff", "REFERENCE " + money(chartLevels.entry));
-    level(ctx, L, cw, y(chartLevels.target), "#19e65c", "TARGET " + money(chartLevels.target));
-    level(ctx, L, cw, y(chartLevels.sl), "#ff3949", "SL " + money(chartLevels.sl));
-
-    if (chartLevels.exit !== null) {
-      level(ctx, L, cw, y(chartLevels.exit), "#ff9635", "EXIT " + money(chartLevels.exit));
-    }
-
-    ctx.fillStyle = "#dcecff";
-    ctx.font = "bold 10px Arial";
-    ctx.fillText(chartLevels.type + " • " + chartLevels.result, L + 5, T + 11);
-  }
-
-  /* CLEAR SIGNAL LABEL MARKERS */
-
-  markers.slice(-12).forEach(m => {
-    const x = L + Math.max(0, Math.min(candles.length - 1, m.index)) * step + step / 2;
-    const yy = y(m.price);
-
-    ctx.fillStyle = m.color;
-    ctx.beginPath();
-    ctx.arc(x, yy, 5, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.font = "bold 10px Arial";
-
-    const labelWidth = ctx.measureText(m.label).width + 12;
-    const labelX = Math.max(
-      L,
-      Math.min(x + 8, L + cw - labelWidth)
-    );
-
-    const labelY = Math.max(
-      T + 15,
-      Math.min(yy - 10, T + ch - 5)
-    );
-
-    ctx.fillStyle = "#071426";
-    ctx.fillRect(labelX, labelY - 11, labelWidth, 16);
-
-    ctx.strokeStyle = m.color;
-    ctx.strokeRect(labelX, labelY - 11, labelWidth, 16);
-
-    ctx.fillStyle = m.color;
-    ctx.fillText(m.label, labelX + 6, labelY);
-  });
-
-  ctx.setLineDash([6, 5]);
+  ctx.setLineDash([6, 5]);  ctx.setLineDash([6, 5]);
   ctx.strokeStyle = "#35a9ff";
   ctx.beginPath();
   ctx.moveTo(L, y(price));
@@ -1983,9 +1353,7 @@ function drawChart() {
   ctx.fillStyle = "#dcecff";
   ctx.font = "bold 11px Arial";
   const hasProvisional = isLiveMode && candles.some(c => c.provisional);
-  const chartSourceLabel = !isLiveMode
-    ? "SYNTHETIC DEMO • 3 SEC UPDATE"
-    : (hasProvisional ? "UPSTOX OFFICIAL + PROVISIONAL LTP BAR" : "UPSTOX OFFICIAL CANDLES");
+  const chartSourceLabel = hasProvisional ? "UPSTOX OFFICIAL + PROVISIONAL LTP BAR" : "UPSTOX OFFICIAL CANDLES";
   ctx.fillText(chartSourceLabel + " • " + getTimeframeLabel(), L + 5, h - 7);
 }
 
@@ -2019,225 +1387,6 @@ function drawChart() {
     drawChart();
   });
 })();
-
-/* RESET */
-
-function resetDemo() {
-  if (isLiveMode) return;
-
-  activeSide = null;
-  chartLevels = null;
-  markers = [];
-  eventLog = [];
-  tickCount = 0;
-
-  resetConfirmation();
-  clearSide("ce");
-  clearSide("pe");
-
-  initChart();
-  updateMarket(indicators());
-  refresh();
-  drawChart();
-
-  event("Dashboard reset", "#159bff", "Synthetic demo session restarted.");
-}
-
-/* AUTOMATIC CONFIRMATION */
-
-function processConfirmation(currentSignal, x, closedThisTick) {
-  if (activeSide || closedThisTick) {
-    pendingSignal = null;
-    pendingSignalTicks = 0;
-    return;
-  }
-
-  if (waitingForFreshConfirmation) {
-    if (currentSignal === null) {
-      neutralTicksAfterClose++;
-      pendingSignal = null;
-      pendingSignalTicks = 0;
-
-      if (neutralTicksAfterClose >= REQUIRED_NEUTRAL_TICKS) {
-        waitingForFreshConfirmation = false;
-        updateScenarioStatus();
-      }
-
-      return;
-    }
-
-    neutralTicksAfterClose = 0;
-    return;
-  }
-
-  if (currentSignal === null) {
-    pendingSignal = null;
-    pendingSignalTicks = 0;
-    return;
-  }
-
-  if (pendingSignal === currentSignal) {
-    pendingSignalTicks++;
-  } else {
-    pendingSignal = currentSignal;
-    pendingSignalTicks = 1;
-  }
-
-  if (pendingSignalTicks >= REQUIRED_SIGNAL_TICKS) {
-    const confirmed = pendingSignal;
-    pendingSignal = null;
-    pendingSignalTicks = 0;
-    startSide(confirmed, x);
-  }
-}
-
-/* AUTOMATIC DEMO MONITORING */
-
-function tick() {
-  if (isLiveMode || paused) return;
-
-  const c = addCandle();
-  tickCount++;
-
-  const x = indicators();
-  updateMarket(x);
-
-  if (!candleJustClosed) {
-    drawChart();
-    return;
-  }
-
-  const hadPosition = !!activeSide;
-  checkExit(c, x);
-
-  const closedThisTick = hadPosition && !activeSide;
-  const currentSignal = signalFor(x);
-
-  processConfirmation(currentSignal, x, closedThisTick);
-  drawChart();
-}
-
-function startDemoTimer() {
-  if (!tickTimer) tickTimer = setInterval(tick, 3000);
-}
-
-function stopDemoTimer() {
-  if (tickTimer) {
-    clearInterval(tickTimer);
-    tickTimer = null;
-  }
-}
-
-/* MODE SWITCH */
-
-function switchToDemo() {
-  window.MultiIndexPaperTrading?.stop?.();
-  if (window.MultiIndexScanner) window.MultiIndexScanner.stop();
-  // Preserve any open paper position while demo mode pauses live monitoring.
-  if (activePaperTrade) persistPaperState();
-  activePaperTrade = null;
-  lastPaperEntryCandleTime = null;
-  if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
-  if (liveQuoteTimer) { clearInterval(liveQuoteTimer); liveQuoteTimer = null; }
-  if (upstoxMarketStatusTimer) { clearInterval(upstoxMarketStatusTimer); upstoxMarketStatusTimer = null; }
-  // Official exchange closing prices are read-only dashboard data. Keep their
-  // refresh alive even when the chart itself is switched to synthetic DEMO mode.
-  refreshOfficialIndexCloses(true);
-  if (!officialIndexCloseTimer) {
-    officialIndexCloseTimer = setInterval(() => refreshOfficialIndexCloses(), 30000);
-  }
-  upstoxMarketStatus = null; upstoxMarketExchange = null; upstoxMarketCheckedAt = 0;
-  if (optionChainTimer) { clearInterval(optionChainTimer); optionChainTimer = null; }
-  if (heavyweightTimer) { clearInterval(heavyweightTimer); heavyweightTimer = null; }
-  if (futureCandleTimer) { clearInterval(futureCandleTimer); futureCandleTimer = null; }
-  if (wsWatchdogTimer) { clearInterval(wsWatchdogTimer); wsWatchdogTimer = null; }
-  if (futureCandleTimer) { clearInterval(futureCandleTimer); futureCandleTimer = null; }
-  futureCandles = [];
-  marketOverviewCandles = [];
-  marketOverviewIndex = null;
-  marketOverviewPreviousClose = null;
-  marketOverviewPendingIndex = null;
-  optionChainSnapshot = null;
-  optionChainDisplaySnapshot = null;
-  optionChainLiveSides.clear();
-  optionChainLiveCells.clear();
-  optionChainSelectedExpiry = "";
-  optionChainExpiryIndex = indexName;
-  const expiryPicker = $("optionExpirySelect");
-  if (expiryPicker) {
-    expiryPicker.replaceChildren();
-    const waitingOption = document.createElement("option");
-    waitingOption.value = "";
-    waitingOption.textContent = "WAITING FOR LIVE EXPIRIES";
-    expiryPicker.appendChild(waitingOption);
-    expiryPicker.disabled = true;
-  }
-  $("optionChainStatus").textContent = "LIVE OPTION CHAIN • NOT AVAILABLE IN DEMO";
-  ["optionChainPcr", "optionChainCallOi", "optionChainPutOi", "optionChainResistance",
-    "optionChainSupport", "optionChainUpdated", "optionChainSpot", "optionChainStrikeCount"]
-    .forEach(id => setIndicatorText(id, "--"));
-  const optionRows = $("optionChainRows");
-  if (optionRows) {
-    optionRows.replaceChildren();
-    const emptyRow = document.createElement("tr");
-    const emptyCell = document.createElement("td");
-    emptyCell.colSpan = 23;
-    emptyCell.className = "option-chain-empty";
-    emptyCell.textContent = "LIVE OPTION CHAIN IS AVAILABLE IN LIVE MODE ONLY";
-    emptyRow.appendChild(emptyCell);
-    optionRows.appendChild(emptyRow);
-  }
-  heavyweightSnapshot = null;
-  setIndicatorText("heavyweightStatus", "CONNECTING");
-  setIndicatorText("heavyweightBreadth", "--");
-  futureFeedConnected = false;
-  futureFeedError = null;
-  futureInstrumentKey = null;
-  futureTradingSymbol = null;
-  futureReceivedAt = null;
-  futureCandleTotalCount = 0;
-  futureVolumeCandleCount = 0;
-  if (liveWsReconnectTimer) { clearTimeout(liveWsReconnectTimer); liveWsReconnectTimer = null; }
-  if (liveWs) { const socket = liveWs; liveWs = null; socket.close(); }
-  liveWsConnected = false;
-  lastWsConnectionAt = 0;
-  lastWsTickAt = 0;
-  lastAnyIndexTickAt = 0;
-  lastWsMessageAt = 0;
-  liveConnected = false;
-  isLiveMode = false;
-  stopAllIndexCoverageFeeds();
-  updateLiveScopeControls();
-  paused = false;
-  $("headerMode").textContent = "🎓 DEMO MODE";
-  $("modeStatus").textContent = "DEMO CONNECTED • SYNTHETIC DATA";
-  $("modeStatus").className = "mode-status demo";
-  $("liveNotice").hidden = true;
-  $("demoModeBtn").classList.add("active");
-  $("liveModeBtn").classList.remove("active");
-  const tests = document.querySelector(".test-panel");
-  if (tests) tests.hidden = false;
-
-  activeSide = null;
-  chartLevels = null;
-  markers = [];
-  eventLog = [];
-  tickCount = 0;
-
-  resetConfirmation();
-  initChart();
-
-  clearSide("ce");
-  clearSide("pe");
-
-  updateMarket(indicators());
-  refresh();
-  drawChart();
-
-  if ($("settingsBtn")) $("settingsBtn").textContent = "⚙";
-
-  startDemoTimer();
-}
 
 function indiaTimeParts(date = new Date()) {
   const parts = new Intl.DateTimeFormat("en-GB", {
@@ -4375,13 +3524,8 @@ function switchToLive() {
   isLiveMode = true;
   // Preserve selected scope unless an open legacy paper position requires its NIFTY 5-minute monitoring feed.
   updateLiveScopeControls();
-  stopDemoTimer();
   if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
   stopIntradayLivePolling();
-  activeSide = null;
-  chartLevels = null;
-  markers = [];
-  eventLog = [];
   liveConnected = false;
   lastLivePollAt = null;
   lastWsConnectionAt = 0;
@@ -4408,10 +3552,6 @@ function switchToLive() {
   $("modeStatus").className = "mode-status live";
   $("liveNotice").hidden = false;
   $("liveNotice").textContent = "Live Upstox data is read-only. A virtual paper position opens only after a fully validated BUY CE / BUY PE signal and a fresh executable option quote. No broker orders are sent.";
-  $("demoModeBtn").classList.remove("active");
-  $("liveModeBtn").classList.add("active");
-  const tests = document.querySelector(".test-panel");
-  if (tests) tests.hidden = true;
   $("dataSourceStatus").textContent = "UPSTOX ANALYTICS • CONNECTING";
   $("chartStatus").textContent = "CONNECTING";
   $("liveConnectionState").textContent = "CHECKING UPSTOX MARKET STATUS";
@@ -4478,28 +3618,6 @@ function changeTimeframe(value) {
     refreshOptionChain();
     return;
   }
-
-  activeSide = null;
-  chartLevels = null;
-  markers = [];
-  eventLog = [];
-  tickCount = 0;
-
-  resetConfirmation();
-  initChart();
-
-  clearSide("ce");
-  clearSide("pe");
-
-  updateMarket(indicators());
-  refresh();
-  drawChart();
-
-  event(
-    "DEMO TIMEFRAME CHANGED",
-    "#159bff",
-    "Timeframe " + getTimeframeLabel()
-  );
 }
 
 /* INDEX CHANGE */
@@ -4623,53 +3741,10 @@ function changeIndex(value) {
     drawChart();
     return;
   }
-
-  activeSide = null;
-  chartLevels = null;
-  markers = [];
-  eventLog = [];
-  tickCount = 0;
-
-  resetConfirmation();
-  initChart();
-
-  clearSide("ce");
-  clearSide("pe");
-
-  updateMarket(indicators());
-  refresh();
-  drawChart();
-
-  event("DEMO INDEX CHANGED", "#159bff", "Index " + indexName);
 }
 
 /* BUTTONS */
 
-$("demoModeBtn")?.addEventListener("click", switchToDemo);
-$("liveModeBtn")?.addEventListener("click", switchToLive);
-
-$("testCE")?.addEventListener("click", () => {
-  if (!isLiveMode && !activeSide) startSide("BULLISH", indicators());
-});
-
-$("testPE")?.addEventListener("click", () => {
-  if (!isLiveMode && !activeSide) startSide("BEARISH", indicators());
-});
-
-$("testEarly")?.addEventListener("click", () => {
-  if (!isLiveMode) closeSide("DEMO SCENARIO ENDED EARLY");
-});
-
-$("testTarget")?.addEventListener("click", () => {
-  if (!isLiveMode) closeSide("DEMO UPPER MARKER REACHED");
-});
-
-$("testSL")?.addEventListener("click", () => {
-  if (!isLiveMode) closeSide("DEMO LOWER MARKER REACHED");
-});
-
-$("resetDemo")?.addEventListener("click", resetDemo);
-$("signalView")?.addEventListener("change", refresh);
 
 $("indexSelect")?.addEventListener("change", e => changeIndex(e.target.value));
 
@@ -4688,23 +3763,6 @@ indexBoard?.addEventListener("keydown", event => {
 });
 
 $("timeframe")?.addEventListener("change", e => changeTimeframe(e.target.value));
-
-$("settingsBtn")?.addEventListener("click", () => {
-  if (isLiveMode) return;
-
-  paused = !paused;
-
-  $("monitorStatus").textContent = paused ? "Paused" : "Demo monitoring";
-  $("settingsBtn").textContent = paused ? "▶" : "⚙";
-
-  updateScenarioStatus();
-
-  event(
-    paused ? "Demo simulator paused" : "Demo simulator resumed",
-    "#159bff",
-    "Synthetic simulator status changed."
-  );
-});
 
 $("notifyBtn")?.addEventListener("click", async () => {
   if (!("Notification" in window)) {
@@ -4866,44 +3924,25 @@ window.addEventListener("online", () => {
 function updateCandleCountdown() {
   const el = $("candleCountdown");
   if (!el) return;
-
-  if (isLiveMode) {
-    // Re-evaluate the shared quote freshness every second so a quiet/stale feed
-    // cannot leave the selected chart showing an old live price.
-    renderIndexPriceHeader();
-    // Keep the visible Overview cards on the same freshness transition.
-    window.dispatchEvent(new Event("ai-trade-index-quotes-updated"));
-    const now = new Date();
-    if (!hasFreshUpstoxMarketStatus()) {
-      el.textContent = "STATUS UNKNOWN";
-      return;
-    }
-    if (upstoxMarketStatus.open !== true) {
-      el.textContent = "MARKET CLOSED";
-      return;
-    }
-    const parts = indiaTimeParts(now);
-    const sessionEnd = Date.UTC(parts.year, parts.month - 1, parts.day, 15, 30) - 330 * 60 * 1000;
-    const bucket = currentSelectedCandleBucket(now, timeframeMinutes);
-    const boundary = Math.min(bucket.getTime() + timeframeMinutes * 60000, sessionEnd);
-    const remaining = Math.max(0, Math.ceil((boundary - now.getTime()) / 1000));
-    const mm = String(Math.floor(remaining / 60)).padStart(2, "0");
-    const ss = String(remaining % 60).padStart(2, "0");
-    el.textContent = mm + ":" + ss + " • LIVE " + timeframeMinutes + "M";
+  renderIndexPriceHeader();
+  window.dispatchEvent(new Event("ai-trade-index-quotes-updated"));
+  const now = new Date();
+  if (!hasFreshUpstoxMarketStatus()) {
+    el.textContent = "STATUS UNKNOWN";
     return;
   }
-  if (paused) {
-    el.textContent = "PAUSED";
+  if (upstoxMarketStatus.open !== true) {
+    el.textContent = "MARKET CLOSED";
     return;
   }
-
-  const durationMs = timeframeMinutes * 60 * 1000;
-  const elapsed = currentCandleStartedAt ? Date.now() - currentCandleStartedAt : 0;
-  const remaining = Math.max(0, durationMs - elapsed);
-  const totalSeconds = Math.ceil(remaining / 1000);
-  const mm = String(Math.floor(totalSeconds / 60)).padStart(2, "0");
-  const ss = String(totalSeconds % 60).padStart(2, "0");
-  el.textContent = mm + ":" + ss;
+  const parts = indiaTimeParts(now);
+  const sessionEnd = Date.UTC(parts.year, parts.month - 1, parts.day, 15, 30) - 330 * 60 * 1000;
+  const bucket = currentSelectedCandleBucket(now, timeframeMinutes);
+  const boundary = Math.min(bucket.getTime() + timeframeMinutes * 60000, sessionEnd);
+  const remaining = Math.max(0, Math.ceil((boundary - now.getTime()) / 1000));
+  const mm = String(Math.floor(remaining / 60)).padStart(2, "0");
+  const ss = String(remaining % 60).padStart(2, "0");
+  el.textContent = mm + ":" + ss + " • LIVE " + timeframeMinutes + "M";
 }
 
 /* CHART FULL SCREEN */
@@ -4950,13 +3989,11 @@ if ($("indexSelect")) {
 }
 syncSelectedIndexUI();
 
-initChart();
 clearSide("ce");
 clearSide("pe");
 setMarketSymbols("SIDEWAYS");
-updateMarket(indicators());
 drawChart();
 refresh();
 updateAlertControl();
-// Open in read-only LIVE mode by default. DEMO is an explicit manual choice.
+// The application always starts in read-only Upstox LIVE mode.
 switchToLive();

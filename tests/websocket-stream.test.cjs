@@ -651,15 +651,12 @@ test("browser WebSocket CONNECTING handshake has a bounded timeout and recovers"
 });
 
 
-test("switching to Demo clears live option-chain data and disables the expiry picker", () => {
-  const start = script.indexOf("function switchToDemo()");
-  const end = script.indexOf("function switchToLive()", start);
-  const body = script.slice(start, end);
-  assert.match(body, /optionExpirySelect/);
-  assert.match(body, /expiryPicker\.disabled = true/);
-  assert.match(body, /LIVE OPTION CHAIN • NOT AVAILABLE IN DEMO/);
-  assert.match(body, /optionChainRows/);
-  assert.match(body, /LIVE OPTION CHAIN IS AVAILABLE IN LIVE MODE ONLY/);
+test("dashboard starts in Live-only mode without demo or synthetic simulator controls", () => {
+  assert.match(script, /let isLiveMode = true;/);
+  assert.match(script, /function switchToLive\(\)/);
+  assert.doesNotMatch(script, /function switchToDemo|function startDemoTimer|function resetDemo|SYNTHETIC DATA|DEMO MODE/i);
+  assert.doesNotMatch(script, /demoModeBtn|liveModeBtn|testCE|testPE|testEarly|testTarget|testSL|resetDemo/);
+  assert.match(script, /optionExpirySelect/);
 });
 
 

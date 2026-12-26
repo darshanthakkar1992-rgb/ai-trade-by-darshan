@@ -15,7 +15,7 @@ body{
 .brand h1{font-size:clamp(21px,3.3vw,39px);margin:0;font-weight:900;letter-spacing:.5px}
 .brand h1 span{color:var(--yellow)}
 .brand p{margin:5px 0 0;color:#b9cee5;font-size:15px}
-.demo-tag{border:2px solid var(--yellow);color:var(--yellow);padding:12px 15px;border-radius:13px;font-weight:bold;white-space:nowrap}
+.live-tag{border:2px solid var(--yellow);color:var(--yellow);padding:12px 15px;border-radius:13px;font-weight:bold;white-space:nowrap}
 .settings{background:#071a30;color:white;border:1px solid var(--border);border-radius:12px;padding:10px;font-size:22px}
 .panel{background:linear-gradient(145deg,#071b32,#031020);border:1px solid var(--border);border-radius:19px;box-shadow:0 5px 18px #0005}
 .top-grid{display:grid;grid-template-columns:1fr 1.2fr 1.15fr;gap:14px;margin:17px 0}
@@ -63,7 +63,7 @@ body{
 }
 .chart-panel{padding:18px;margin-bottom:15px}
 .chart-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.chart-head h2,.history-panel h2,.test-heading h2{font-size:19px;margin:0}
+.chart-head h2{font-size:19px;margin:0}
 .chart-head p{color:var(--muted);font-size:13px;margin:5px 0 0}
 .chart-wrap{height:420px;margin-top:12px;position:relative}
 canvas{width:100%;height:100%;display:block}
@@ -99,19 +99,6 @@ canvas{width:100%;height:100%;display:block}
 .monitoring small{margin-top:4px}
 .alerts-btn{background:#064d91;border:1px solid #168fff;color:white;border-radius:13px;padding:9px 18px;font-size:17px;font-weight:bold;cursor:pointer}
 .alerts-btn b{display:block;color:var(--green);margin-top:4px}
-.test-panel,.history-panel{padding:17px;margin:15px 0}
-.test-heading{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px}
-.test-heading span,.test-note,.muted{color:var(--muted);font-size:13px}
-.test-buttons{display:flex;flex-wrap:wrap;gap:9px}
-.test-buttons button{border:0;border-radius:10px;padding:12px 17px;color:white;font-weight:bold;font-size:14px;cursor:pointer}
-.test-buttons button:active{transform:scale(.97)}
-.test-ce{background:#087c3b}.test-pe{background:#b51d31}
-.test-exit{background:#a72a27}.test-target{background:#927200}
-.test-sl{background:#9c4319}.test-reset{background:#24435f}
-.test-note{margin:12px 0 0}
-#eventHistory{display:flex;flex-direction:column;gap:8px;margin-top:13px}
-.history-item{padding:10px 12px;border-left:3px solid var(--blue);background:#0a2036;border-radius:5px;font-size:14px}
-.history-item time{color:#91b2d4;margin-right:10px}
 footer{text-align:center;color:#9bb4d1;padding:20px 5px;font-size:13px}
 footer b{color:#dceaff;letter-spacing:1px}
 footer p{margin:7px 0}
@@ -119,7 +106,7 @@ footer p{margin:7px 0}
  .app{padding:9px}
  .topbar{gap:8px}.logo{width:42px;font-size:32px}
  .brand h1{font-size:20px}.brand p{font-size:11px}
- .demo-tag{font-size:10px;padding:8px}
+ .live-tag{font-size:10px;padding:8px}
  .settings{font-size:17px;padding:7px}
  .top-grid{grid-template-columns:1fr 1fr;gap:9px;margin:10px 0}
  .top-grid>.panel{padding:13px;min-height:105px}
@@ -144,11 +131,10 @@ footer p{margin:7px 0}
  .monitoring{grid-column:1/3}
  .alerts-btn{grid-column:3;grid-row:2}
  .test-heading{align-items:flex-start;flex-direction:column}
- .test-buttons button{flex:1 1 42%;padding:12px 7px}
 }
 @media(max-width:390px){
  .brand h1{font-size:17px}
- .demo-tag{padding:6px;font-size:9px}
+ .live-tag{padding:6px;font-size:9px}
  .chart-wrap{height:250px}
  .trend-value{font-size:20px}
  .signal-title{font-size:19px}
@@ -235,7 +221,7 @@ button:focus-visible, select:focus-visible {
   .brand {
     min-width: 0;
   }
-  .demo-tag {
+  .live-tag {
     margin-left: auto;
   }
   .settings {
@@ -270,13 +256,11 @@ button:focus-visible, select:focus-visible {
   .brand p {
     font-size: 10px;
   }
-  .demo-tag {
+  .live-tag {
     padding: 6px 8px;
     font-size: 9px;
   }
   .chart-panel,
-  .test-panel,
-  .history-panel,
   .overview {
     border-radius: 14px;
   }
@@ -317,13 +301,9 @@ button:focus-visible, select:focus-visible {
     grid-column: 2 / 3;
     grid-row: auto;
   }
-  .test-buttons button {
-    min-width: 0;
-    font-size: 12px;
-  }
 }
 @media (max-width: 350px) {
-  .demo-tag {
+  .live-tag {
     display: none;
   }
   .top-grid {
@@ -558,17 +538,11 @@ body.ui-light .brand p{font-size:13px;color:var(--dashboard-muted);font-weight:6
 .dashboard-data-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .dashboard-data-heading strong{font-size:12px;font-weight:950;letter-spacing:.35px;color:var(--dashboard-text)}
 .dashboard-data-heading p{margin:4px 0 0;color:var(--dashboard-muted);font-size:11px}
-.dashboard-demo-pill{flex:none;padding:7px 10px;border-radius:9px;background:#d8f7e6;border:1px solid #9cddba;color:#087747;font-size:10px;font-weight:950;letter-spacing:.35px}
-.dashboard-demo-pill:before{content:"";display:inline-block;width:7px;height:7px;margin-right:6px;border-radius:50%;background:#0bb96c}
 .dashboard-status-row{margin-top:9px;padding-top:8px;border-top:1px solid #e8eef5;color:var(--dashboard-muted);font-size:10px;line-height:1.4}
 #darshanServerPanel{margin:10px 0 0!important;padding:9px 11px!important;text-align:left!important}
 #darshanServerPanel>div:first-child{display:none}
 #darshanServerStatus{font-size:11px!important;margin:0!important}
 #darshanServerDetail{font-size:10px!important;margin-top:3px!important}
-#dashboardLegacyStatusMount .demo-status-strip{margin:10px 0 0;gap:8px}
-#dashboardLegacyStatusMount .demo-status-item{min-width:0;padding:8px 10px;border-radius:9px;background:#f5f8fc;border:1px solid #e6edf5}
-#dashboardLegacyStatusMount .demo-status-item small{font-size:9px;color:#718198}
-#dashboardLegacyStatusMount .demo-status-item strong{font-size:11px;color:#20334c}
 .dashboard-advanced{margin-top:14px;border:1px solid var(--dashboard-line);background:var(--dashboard-card);border-radius:12px;padding:12px}
 .dashboard-advanced>summary,.dashboard-diagnostics-subdetails>summary{font-weight:850;color:var(--dashboard-text);font-size:12px;cursor:pointer}
 .dashboard-diagnostics-stack{display:grid;gap:9px;margin-top:10px}
@@ -604,14 +578,11 @@ body.ui-light .brand p{font-size:13px;color:var(--dashboard-muted);font-weight:6
 .dashboard-view .signal-card,.dashboard-view .early-card{min-height:160px}
 .dashboard-view .overview-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
 .dashboard-view .alerts-btn{display:none}
-.dashboard-view .test-panel{margin-top:12px}
 
 /* Apply the light theme to existing engine panels without changing their IDs or logic. */
 body.ui-light .panel,
 body.ui-light .mode-panel,
 body.ui-light .overview,
-body.ui-light .test-panel,
-body.ui-light .history-panel,
 body.ui-light #darshanServerPanel,
 body.ui-light #feedDiagnostics,
 body.ui-light #indexBoard,
@@ -635,7 +606,6 @@ body.ui-light .signal-line{color:#33475f!important}
 body.ui-light .signal-title{color:#12633f}
 body.ui-light .pe-card .signal-title{color:#bd2940!important}
 body.ui-light .chart-head h2,
-body.ui-light .history-panel h2,
 body.ui-light .test-heading h2,
 body.ui-light .overview-title{color:#182a42!important}
 body.ui-light .chart-head p,
@@ -707,11 +677,11 @@ body.ui-dark .dashboard-advanced,
 body.ui-dark .dashboard-diagnostics-subdetails{background:#10233a;border-color:#294563}
 body.ui-dark .dashboard-advanced>summary,
 body.ui-dark .dashboard-diagnostics-subdetails>summary{color:#edf5ff}
-body.ui-dark .dashboard-data-heading .dashboard-demo-pill{background:#123d2c;border-color:#236f4a;color:#7aefb5}
-body.ui-dark .dashboard-data-heading .dashboard-demo-pill:before{background:#16cc7a}
-body.ui-dark #dashboardLegacyStatusMount .demo-status-item{background:#172d47;border-color:#294563}
-body.ui-dark #dashboardLegacyStatusMount .demo-status-item small{color:#a2b6ce}
-body.ui-dark #dashboardLegacyStatusMount .demo-status-item strong{color:#edf5ff}
+body.ui-dark .dashboard-data-heading .dashboard-live-pill{background:#123d2c;border-color:#236f4a;color:#7aefb5}
+body.ui-dark .dashboard-data-heading .dashboard-live-pill:before{background:#16cc7a}
+body.ui-dark #dashboardLegacyStatusMount .live-status-item{background:#172d47;border-color:#294563}
+body.ui-dark #dashboardLegacyStatusMount .live-status-item small{color:#a2b6ce}
+body.ui-dark #dashboardLegacyStatusMount .live-status-item strong{color:#edf5ff}
 
 @media(max-width:850px){
   body.ui-light .app{padding:12px}
@@ -752,7 +722,7 @@ body.ui-dark #dashboardLegacyStatusMount .demo-status-item strong{color:#edf5ff}
   .dashboard-accuracy-grid strong{font-size:18px}
   .dashboard-data-heading strong{font-size:10px}
   .dashboard-data-heading p{font-size:9px}
-  .dashboard-demo-pill{font-size:9px;padding:6px 7px}
+  .dashboard-live-pill{font-size:9px;padding:6px 7px}
   .dashboard-status-row{font-size:9px}
   .paper-wallet-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
   .paper-wallet-grid .wallet-current{grid-column:1/-1}
@@ -776,12 +746,8 @@ body.ui-dark #dashboardLegacyStatusMount .demo-status-item strong{color:#edf5ff}
 }
 
 
-/* Functional header settings and correctly separated demo-simulator control. */
+/* Functional header settings. */
 .dashboard-settings-svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-.dashboard-pause-demo-btn{min-width:42px;min-height:38px;padding:8px 13px;border-radius:8px;border:1px solid #34516e;background:#10243b;color:#fff;font-weight:900;cursor:pointer}
-.dashboard-pause-demo-btn:disabled{opacity:.45;cursor:not-allowed}
-body.ui-light .dashboard-pause-demo-btn{background:#f5f8fc;color:#20334c;border-color:#d5e1ef}
-body.ui-dark .dashboard-pause-demo-btn{background:#10243b;color:#edf5ff;border-color:#294563}
 .dashboard-settings-layer{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;padding:16px;background:rgba(7,17,31,.58);backdrop-filter:blur(4px)}
 .dashboard-settings-layer[hidden]{display:none!important}
 .dashboard-settings-dialog{width:min(100%,510px);max-height:min(88vh,760px);overflow:auto;padding:18px;background:var(--dashboard-card,#fff);color:var(--dashboard-text,#1b2b42);border:1px solid var(--dashboard-line,#d9e4f0);border-radius:16px;box-shadow:0 24px 70px rgba(0,0,0,.28)}
@@ -969,8 +935,8 @@ body.ui-dark .dashboard-index-ident .dashboard-index-price-label{color:#a2b6ce}
 
 /* Server, session and feed diagnostics stay inside the collapsed Advanced panel. */
 #dashboardRawFeedMount #darshanServerPanel,
-#dashboardRawFeedMount .demo-status-strip{display:block!important}
-#dashboardRawFeedMount .demo-status-strip{display:grid!important}
+#dashboardRawFeedMount .live-status-strip{display:block!important}
+#dashboardRawFeedMount .live-status-strip{display:grid!important}
 
 
 /* Standalone index chart detail page inside Dashboard (separate from Live Signals tab). */
@@ -1023,7 +989,7 @@ body.ui-dark .dashboard-back-btn{border-color:#35516e;color:#edf5ff}
 }
 
 
-/* Keep advanced feed/scanner diagnostics and demo test controls out of the user-facing Live Signals view. */
+/* Keep advanced feed and scanner diagnostics out of the user-facing Live Signals view. */
 #dashboardSignalCompatibility{display:none!important}
 
 
