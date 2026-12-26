@@ -1524,3 +1524,14 @@ body.ui-light .dashboard-notification-row span,body.ui-light .dashboard-notifica
   color:#000!important;
   font-weight:700!important;
 }
+
+
+/* Six-index Paper Performance Gross P&L uses the same profit/loss palette as the wallet. */
+.six-index-gross-pnl-card small,
+.six-index-gross-pnl-card strong{font-weight:950!important}
+.six-index-gross-pnl-card.six-index-pnl-profit small,
+.six-index-gross-pnl-card.six-index-pnl-profit strong{color:#008000!important}
+.six-index-gross-pnl-card.six-index-pnl-loss small,
+.six-index-gross-pnl-card.six-index-pnl-loss strong{color:#ff0000!important}
+.six-index-gross-pnl-card.six-index-pnl-neutral small,
+.six-index-gross-pnl-card.six-index-pnl-neutral strong{color:#000000!important}
