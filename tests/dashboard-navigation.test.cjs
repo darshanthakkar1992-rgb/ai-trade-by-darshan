@@ -383,3 +383,25 @@ test("Per-index signal history styles are responsive and both deployments share 
   assert.match(fs.readFileSync("cloudflare/public/dashboard-layout.js", "utf8"), /dashboardIndexSignalHistory/);
   assert.match(fs.readFileSync("cloudflare/public/index.html", "utf8"), /styles\.css\?v=20261225-05/);
 });
+
+test("Signal notifications open the shared detail card and History uses one-line rows", () => {
+  assert.match(layout, /dashboardSignalNotificationLayer/);
+  assert.match(layout, /function openSignalNotificationCenter\(\)/);
+  assert.match(layout, /function openSignalNotificationDetail\(item\)/);
+  assert.match(layout, /makeSignalDetailCard\(item\.snapshot/);
+  assert.match(layout, /function renderSignalHistoryRows\(\)/);
+  assert.match(layout, /dashboardSignalHistoryRows/);
+  assert.match(layout, /function addSignalNotification\(/);
+  assert.match(layout, /AITradeSendMarketNotification/);
+  assert.match(layout, /liveSignalUnreadBadge/);
+  assert.match(layout, /if \(view === "signals"\) markLiveSignalsRead\(\)/);
+  assert.doesNotMatch(layout, /dashboardIndexSignalHistory|renderIndexSignalHistory/);
+  assert.match(layout, /syncCompletedSignalNotifications\(\)/);
+});
+
+test("Browser notification clicks can deep-link to the matching signal card", () => {
+  assert.match(script, /AITradeSendMarketNotification = sendMarketNotification/);
+  assert.match(script, /notificationId: tag/);
+  assert.match(fs.readFileSync("sw.js", "utf8"), /notificationId/);
+  assert.match(fs.readFileSync("sw.js", "utf8"), /client\.navigate\(target\)/);
+});
