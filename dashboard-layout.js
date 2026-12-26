@@ -146,6 +146,7 @@
     '<section class="dashboard-view" id="view-orders" data-view-panel="orders" hidden>' +
       '<div class="dashboard-section-head"><div><h2>Orders</h2><p>Active paper positions only • No broker orders</p></div><span class="dashboard-preview-tag dashboard-paper-tag">OPEN PAPER ORDERS</span></div>' +
       '<div id="dashboardOrdersEmpty" class="orders-empty-state" role="status" aria-live="polite" hidden>NO ACTIVE ORDERS</div>' +
+      '<section id="dashboardOrdersCompletedToday" class="dashboard-orders-completed-today" hidden><h3>COMPLETED TODAY • EXIT PRICE</h3><div id="dashboardOrdersCompletedRows"></div></section>' +
       '<div id="dashboardOrdersMount"></div>' +
       '<div id="dashboardLegacyOrdersMount"></div>' +
     '</section>' +
@@ -1656,17 +1657,47 @@
     indexPerformanceSignature = signature;
   }
 
+  function istDateKey(value) {
+    const date = new Date(value);
+    if (!Number.isFinite(date.getTime())) return "";
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit"
+    }).formatToParts(date);
+    const part = type => parts.find(item => item.type === type)?.value || "";
+    return part("year") + "-" + part("month") + "-" + part("day");
+  }
+
   function renderOrdersState() {
     if (byId("view-orders")?.hidden) return;
     const positions = window.MultiIndexPaperTrading?.getPositions?.() || [];
     const multiHistory = window.MultiIndexPaperTrading?.getHistory?.() || [];
-    const legacyRows = byId("paperJournalRows");
-    const hasLegacyHistory = Boolean(legacyRows && Array.from(legacyRows.children).some(row => row.querySelectorAll("td").length >= 6));
+    const todayIST = istDateKey(Date.now());
+    const completedToday = multiHistory
+      .filter(item => item && item.exitTime && istDateKey(item.exitTime) === todayIST)
+      .sort((a, b) => Date.parse(b.exitTime || 0) - Date.parse(a.exitTime || 0));
     const hasActiveOrders = positions.length > 0;
-    const hasMultiHistory = multiHistory.length > 0;
+    const hasCompletedToday = completedToday.length > 0;
 
     const empty = byId("dashboardOrdersEmpty");
-    if (empty) empty.hidden = hasActiveOrders;
+    if (empty) empty.hidden = hasActiveOrders || hasCompletedToday;
+
+    const recentSection = byId("dashboardOrdersCompletedToday");
+    const recentRows = byId("dashboardOrdersCompletedRows");
+    if (recentSection) recentSection.hidden = !hasCompletedToday;
+    if (recentRows) {
+      recentRows.replaceChildren();
+      for (const item of completedToday) {
+        const row = document.createElement("button");
+        row.type = "button";
+        row.className = "dashboard-signal-history-row";
+        row.textContent = signalHistoryRowLabel(item);
+        row.addEventListener("click", () => {
+          notificationLayer.hidden = false;
+          openSignalNotificationDetail({ snapshot: item });
+        });
+        recentRows.appendChild(row);
+      }
+    }
 
     const multiPanel = byId("multiIndexPaperPanel");
     if (multiPanel) multiPanel.hidden = !hasActiveOrders;
@@ -1674,14 +1705,10 @@
     const activeBlock = multiPanel?.querySelector(".dashboard-active-orders-block");
     if (activeBlock) activeBlock.hidden = !hasActiveOrders;
 
-    const completedBlock = multiPanel?.querySelector(".dashboard-completed-orders-block");
-    if (completedBlock) completedBlock.hidden = !hasMultiHistory;
-
+    const legacyRows = byId("paperJournalRows");
+    const hasLegacyHistory = Boolean(legacyRows && Array.from(legacyRows.children).some(row => row.querySelectorAll("td").length >= 6));
     const legacyPanel = byId("paperJournalPanel");
     if (legacyPanel) legacyPanel.hidden = !hasLegacyHistory;
-
-    // With no open position, show NO ACTIVE ORDERS. If there are no past trades,
-    // this is the only content inside the Orders view; completed records stay below when present.
   }
 
   function refresh() {
