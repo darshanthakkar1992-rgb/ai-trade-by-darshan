@@ -3,7 +3,7 @@
 
 const $ = id => document.getElementById(id);
 
-const money =const money = n => Number(n).toLocaleString("en-IN", {
+const money = n => Number(n).toLocaleString("en-IN", {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2
 });
