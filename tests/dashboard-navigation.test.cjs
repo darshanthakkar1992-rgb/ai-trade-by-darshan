@@ -375,7 +375,7 @@ test("Signal inbox and History share deployment assets across GitHub Pages and C
   assert.match(styles, /\.dashboard-signal-history-row/);
   assert.match(html, /styles\.css\?v=20261226-01/);
   assert.match(html, /script\.js\?v=20261226-01/);
-  assert.match(html, /dashboard-layout\.js\?v=20261226-02/);
+  assert.match(html, /dashboard-layout\.js\?v=20261226-03/);
   assert.equal(fs.readFileSync("cloudflare/public/dashboard-layout.js", "utf8"), layout);
   assert.equal(fs.readFileSync("cloudflare/public/index.html", "utf8"), html);
   assert.equal(fs.readFileSync("cloudflare/public/styles.css", "utf8"), styles);
