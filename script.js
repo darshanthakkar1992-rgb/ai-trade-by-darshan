@@ -1246,10 +1246,15 @@ function scheduleChartDraw() {
 }
 
 function drawChart() {
-  const canvas = $("chart");
-  if (!canvas) return;
   const dashboardDetail = $("dashboardIndexDetail");
   if (!dashboardDetail || dashboardDetail.hidden) return;
+  if (window.DarshanChart?.isReady?.()) {
+    window.DarshanChart.update(candles, { index: indexName, interval: timeframeMinutes });
+    if (candles.length) renderChartOhlc(candles.length - 1);
+    return;
+  }
+  const canvas = $("chart");
+  if (!canvas) return;
 
   const ctx = canvas.getContext("2d");
   const r = canvas.getBoundingClientRect();
@@ -1411,6 +1416,7 @@ function resetChartViewport() {
 }
 
 function setupChartNavigation() {
+  if (window.DarshanChart?.isReady?.()) return;
   const canvas = $("chart");
   if (!canvas) return;
   const activePointers = new Map();
@@ -1534,6 +1540,7 @@ setupChartNavigation();
 
 /* CHART CANDLE HOVER — use the active viewport, not the full history array. */
 (function setupCandleHover() {
+  if (window.DarshanChart?.isReady?.()) return;
   const canvas = $("chart");
   if (!canvas) return;
   canvas.addEventListener("pointermove", event => {
@@ -4160,6 +4167,20 @@ if ($("indexSelect")) {
   indexName = $("indexSelect").value || "NIFTY";
 }
 syncSelectedIndexUI();
+
+window.DarshanChart?.init?.({
+  containerId: "chart-engine",
+  canvasId: "chart",
+  onCrosshair: selected => {
+    if (!selected) {
+      if (candles.length) renderChartOhlc(candles.length - 1);
+      return;
+    }
+    const selectedTime = Date.parse(selected.timestamp || "");
+    const index = candles.findIndex(c => Date.parse(c.timestamp || "") === selectedTime);
+    if (index >= 0) renderChartOhlc(index);
+  }
+});
 
 clearSide("ce");
 clearSide("pe");
