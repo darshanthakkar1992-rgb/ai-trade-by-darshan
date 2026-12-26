@@ -1198,7 +1198,15 @@ function renderChartOhlc(index) {
   panel.classList.remove("ohlc-bullish", "ohlc-bearish", "ohlc-neutral");
   panel.classList.add(tone);
   const signed = (delta > 0 ? "+" : "") + fmt(delta);
+  const candleTime = Date.parse(selected.timestamp || "");
+  const candleDateTime = Number.isFinite(candleTime)
+    ? new Intl.DateTimeFormat("en-IN", {
+        timeZone: "Asia/Kolkata", day: "2-digit", month: "short",
+        year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+      }).format(new Date(candleTime)) + " IST"
+    : "TIME UNAVAILABLE";
   panel.innerHTML =
+    '<span class="ohlc-time" style="font-weight:800;flex-basis:100%;color:inherit">CANDLE TIME: ' + candleDateTime + '</span>' +
     '<span class="ohlc-open">O' + fmt(selected.open) + '</span>' +
     '<span class="ohlc-high">H' + fmt(selected.high) + '</span>' +
     '<span class="ohlc-low">L' + fmt(selected.low) + '</span>' +
@@ -1270,7 +1278,7 @@ function drawChart() {
   const L = 8;
   const R = 58;
   const T = 12;
-  const B = 29;
+  const B = 52;
 
   const cw = w - L - R;
   const ch = h - T - B;
@@ -1350,11 +1358,34 @@ function drawChart() {
   ctx.stroke();
   ctx.setLineDash([]);
 
+  // Show the actual candle date and start time on the x-axis (India time).
+  // Labels are sampled across the visible series to remain readable on mobile.
+  ctx.save();
+  ctx.fillStyle = "#a9c0da";
+  ctx.font = "10px Arial";
+  ctx.textAlign = "center";
+  const labelIndexes = [...new Set([0, Math.floor((candles.length - 1) / 3),
+    Math.floor((candles.length - 1) * 2 / 3), candles.length - 1])];
+  for (const index of labelIndexes) {
+    const candle = candles[index];
+    const timestamp = Date.parse(candle?.timestamp || "");
+    if (!Number.isFinite(timestamp)) continue;
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Kolkata", day: "2-digit", month: "2-digit",
+      year: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+    }).formatToParts(new Date(timestamp));
+    const timeParts = Object.fromEntries(parts.map(part => [part.type, part.value]));
+    const x = L + index * step + step / 2;
+    ctx.fillText(timeParts.day + "/" + timeParts.month + "/" + timeParts.year, x, h - 29);
+    ctx.fillText(timeParts.hour + ":" + timeParts.minute, x, h - 16);
+  }
+  ctx.restore();
+
   ctx.fillStyle = "#dcecff";
-  ctx.font = "bold 11px Arial";
+  ctx.font = "bold 10px Arial";
   const hasProvisional = isLiveMode && candles.some(c => c.provisional);
   const chartSourceLabel = hasProvisional ? "UPSTOX OFFICIAL + PROVISIONAL LTP BAR" : "UPSTOX OFFICIAL CANDLES";
-  ctx.fillText(chartSourceLabel + " • " + getTimeframeLabel(), L + 5, h - 7);
+  ctx.fillText(chartSourceLabel + " • " + getTimeframeLabel(), L + 5, h - 3);
 }
 
 /* CHART CANDLE HOVER */
