@@ -1509,3 +1509,15 @@ body.ui-light .dashboard-notification-row span,body.ui-light .dashboard-notifica
 .dashboard-signal-history-card.is-profit .dashboard-signal-history-meta,
 .dashboard-signal-history-card.is-loss .dashboard-signal-history-meta,
 .dashboard-signal-history-card.is-breakeven .dashboard-signal-history-meta{color:#536273}
+
+
+/* User-requested typography: pure black and bold throughout outcome detail cards */
+.dashboard-signal-history-card.is-profit,
+.dashboard-signal-history-card.is-loss,
+.dashboard-signal-history-card.is-breakeven,
+.dashboard-signal-history-card.is-profit *,
+.dashboard-signal-history-card.is-loss *,
+.dashboard-signal-history-card.is-breakeven *{
+  color:#000!important;
+  font-weight:700!important;
+}
