@@ -291,7 +291,8 @@
     if (!initialized || !chart) return;
     const next = normalizeRows(rows);
     const scope = String(meta?.index || "") + "|" + String(meta?.interval || "");
-    if (scope !== activeScope) {
+    const scopeChanged = scope !== activeScope;
+    if (scopeChanged) {
       clearDrawings();
       activeScope = scope;
     }
@@ -330,7 +331,7 @@
     refreshPriceLine();
     refreshEma();
 
-    if (oldCount === 0) {
+    if (oldCount === 0 || scopeChanged) {
       setRange("1D", document.querySelector('[data-chart-range="1D"]'));
     } else if (wasAtLatest) chart.timeScale().scrollToRealTime();
     else if (oldRange) {
