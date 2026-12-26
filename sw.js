@@ -1,14 +1,14 @@
 
 "use strict";
 
-const CACHE_NAME = "ai-trade-darshan-v228";
+const CACHE_NAME = "ai-trade-darshan-v229";
 
 const FILES_TO_CACHE = [
   "./",
   "./index.html",
   "./manifest.json",
   "./market-calendar.js?v=20261216-19",
-  "./script.js?v=20261223-09",
+  "./script.js?v=20261226-01",
   "./dashboard-market-levels.js?v=20261219-01",
   "./dashboard-layout.js?v=20261226-02",
   "./market-math.js?v=20261223-01",
