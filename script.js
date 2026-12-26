@@ -330,7 +330,7 @@ function setMarketSymbols(trend) {
   }
 }
 
-/* INDICATORS *//* INDICATORS */
+/* INDICATORS */
 
 function futureVolumeMetrics() {
   if (!isLiveMode || !futureFeedConnected || futureIndex !== indexName ||
@@ -1058,7 +1058,7 @@ function disableSide(p) {
   if (target) target.textContent = "--";
   if (sl) sl.textContent = "--";
 }
-/* EDUCATIONAL INDICATOR DISPLAY *//* EDUCATIONAL INDICATOR DISPLAY */
+/* EDUCATIONAL INDICATOR DISPLAY */
 
 function setIndicatorText(id, value) {
   const node = $(id);
@@ -1386,7 +1386,7 @@ function drawChart() {
   });
 })();
 
-function indiaTimeParts(function indiaTimeParts(date = new Date()) {
+function indiaTimeParts(date = new Date()) {
   const parts = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Asia/Kolkata",
     year: "numeric", month: "2-digit", day: "2-digit",
@@ -3943,7 +3943,7 @@ function updateCandleCountdown() {
   el.textContent = mm + ":" + ss + " • LIVE " + timeframeMinutes + "M";
 }
 
-/* CHART FULL SCREEN *//* CHART FULL SCREEN */
+/* CHART FULL SCREEN */
 (function setupChartFullscreen() {
   const panel = document.querySelector(".chart-panel");
   const button = $("chartFullscreenBtn");
