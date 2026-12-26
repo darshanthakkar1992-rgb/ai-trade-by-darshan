@@ -70,7 +70,7 @@ test("partial option-chain data can render but cannot feed live signals or paper
 test("Per-index Signal History classifies every paper exit reason correctly", () => {
   assert.equal(layout, publicLayout, "root and Worker dashboard layouts must be byte-for-byte synchronized");
   const start = layout.indexOf("function signalHistoryExitOutcome(reasonValue) {");
-  const end = layout.indexOf("\n  function renderIndexSignalHistory(index)", start);
+  const end = layout.indexOf("\n  function makeSignalDetailCard(item", start);
   assert.ok(start >= 0 && end > start, "signal history exit formatter must exist");
   const sandbox = {};
   vm.runInNewContext(layout.slice(start, end) +
@@ -88,18 +88,18 @@ test("HTML, service worker and versioned signal assets stay synchronized", () =>
   assert.match(html, /multi-index-option-engine\.js\?v=20261222-13/);
   assert.match(html, /multi-market-scanner\.js\?v=20261224-03/);
   assert.match(html, /multi-index-paper-trading\.js\?v=20261225-05/);
-  assert.match(html, /script\.js\?v=20261223-09/);
-  assert.match(html, /styles\.css\?v=20261225-05/);
-  assert.match(html, /dashboard-layout\.js\?v=20261226-01/);
-  assert.match(sw, /ai-trade-darshan-v227/);
+  assert.match(html, /script\.js\?v=20261226-01/);
+  assert.match(html, /styles\.css\?v=20261226-01/);
+  assert.match(html, /dashboard-layout\.js\?v=20261226-03/);
+  assert.match(sw, /ai-trade-darshan-v230/);
   for (const asset of [
     "./multi-index-option-engine.js?v=20261222-13",
     "./market-math.js?v=20261223-01",
     "./multi-market-scanner.js?v=20261224-03",
     "./multi-index-paper-trading.js?v=20261225-05",
-    "./script.js?v=20261223-09",
-    "./styles.css?v=20261225-05",
-    "./dashboard-layout.js?v=20261226-01"
+    "./script.js?v=20261226-01",
+    "./styles.css?v=20261226-01",
+    "./dashboard-layout.js?v=20261226-03"
   ]) assert.ok(sw.includes(asset), "service worker is missing " + asset);
 });
 
@@ -140,7 +140,7 @@ test("background validation heading stays neutral and legacy browser-active stat
   assert.match(html, /BACKGROUND SIGNAL VALIDATION/);
   assert.doesNotMatch(html, /BACKGROUND SIGNAL VALIDATION • APP CLOSED/);
   assert.match(html, /WAIT • SERVER SCAN REFRESH PENDING/);
-  assert.match(sw, /ai-trade-darshan-v227/);
+  assert.match(sw, /ai-trade-darshan-v230/);
   assert.equal(publicHtml, html, "root and Worker HTML must stay synchronized");
   assert.equal(publicSw, sw, "root and Worker service workers must stay synchronized");
 });
@@ -173,7 +173,7 @@ test("background scan RUNNING state takes priority over the previous fresh snaps
   assert.match(block, /statusNode\.textContent = scanRunning \? waitingStatus/);
   assert.match(html, /td\.textContent = scanRunning\s*\?/);
   assert.match(html, /NEW BACKGROUND SCAN IN PROGRESS • WAIT FOR COMPLETION/);
-  assert.match(sw, /ai-trade-darshan-v227/);
+  assert.match(sw, /ai-trade-darshan-v230/);
   assert.match(html, /sw\.js\?v=20261224-08/);
   assert.equal(publicHtml, html, "root and Worker HTML must stay synchronized");
   assert.equal(publicSw, sw, "root and Worker service workers must stay synchronized");

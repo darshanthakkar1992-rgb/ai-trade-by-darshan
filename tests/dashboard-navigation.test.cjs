@@ -197,7 +197,8 @@ test("dashboard periodic refresh updates only the active view and avoids idle se
   assert.ok(start >= 0 && end > start);
   const body = layout.slice(start, end);
   assert.match(body, /!byId\("view-dashboard"\)\?\.hidden/);
-  assert.match(body, /!byId\("view-signals"\)\?\.hidden/);
+  assert.match(body, /renderLiveSignalCards\(\)/);
+  assert.match(body, /syncCompletedSignalNotifications\(\)/);
   assert.match(body, /!byId\("view-paper"\)\?\.hidden/);
   assert.match(body, /!byId\("view-orders"\)\?\.hidden/);
   assert.doesNotMatch(body, /syncSettingsDialog\(\)/);
@@ -355,31 +356,52 @@ test("Paper Trading shows one index-wise performance table for all six indices",
 });
 
 
-test("Each index detail shows its own completed paper signal history with entry, target, SL and exit details", () => {
+test("Completed signal details are not shown inside index detail; History opens the shared card", () => {
   const detailStart = layout.indexOf('id="dashboardIndexDetail"');
   const signalsStart = layout.indexOf('id="view-signals"');
   const detailMarkup = layout.slice(detailStart, signalsStart);
-  assert.match(detailMarkup, /id="dashboardIndexSignalHistory"/);
-  assert.match(detailMarkup, /id="dashboardSignalHistoryCards"/);
-  assert.match(layout, /function renderIndexSignalHistory\(index\)/);
-  assert.match(layout, /filter\(item => item && item\.index === index\)/);
-  assert.match(layout, /makeField\("ENTRY PREMIUM"/);
-  assert.match(layout, /makeField\("TARGET"/);
-  assert.match(layout, /makeField\("STOP LOSS"/);
-  assert.match(layout, /makeField\("ACTUAL EXIT"/);
-  assert.match(layout, /makeField\("EXIT REASON"/);
-  assert.match(layout, /makeField\("RESULT"/);
-  assert.match(layout, /renderIndexSignalHistory\(index\)/);
+  assert.doesNotMatch(detailMarkup, /Signal History|dashboardSignalHistory/);
+  assert.match(layout, /dashboardSignalHistoryRows/);
+  assert.match(layout, /function makeSignalDetailCard\(item/);
+  for (const label of ["ENTRY PREMIUM", "ACTUAL EXIT", "EXIT REASON", "RESULT"]) {
+    assert.ok(layout.includes('makeField("' + label + '"'), label + " must appear in the shared detail card");
+  }
   assert.match(paperTrading, /entryPremium: position\.entryPremium, targetPremium: position\.targetPremium/);
   assert.match(paperTrading, /stopLossPremium: position\.stopLossPremium, exitPremium, points/);
   assert.match(paperTrading, /reason, entryTime: position\.entryTime, exitTime:/);
 });
 
-test("Per-index signal history styles are responsive and both deployments share identical UI assets", () => {
-  assert.match(styles, /\.dashboard-signal-history-fields\{display:grid/);
-  assert.match(styles, /@media\(max-width:640px\)\{\.dashboard-signal-history-fields/);
-  assert.match(html, /styles\.css\?v=20261225-05/);
-  assert.match(html, /dashboard-layout\.js\?v=20261226-01/);
-  assert.match(fs.readFileSync("cloudflare/public/dashboard-layout.js", "utf8"), /dashboardIndexSignalHistory/);
-  assert.match(fs.readFileSync("cloudflare/public/index.html", "utf8"), /styles\.css\?v=20261225-05/);
+test("Signal inbox and History share deployment assets across GitHub Pages and Cloudflare", () => {
+  assert.match(styles, /\.dashboard-notification-row/);
+  assert.match(styles, /\.dashboard-signal-history-row/);
+  assert.match(html, /styles\.css\?v=20261226-01/);
+  assert.match(html, /script\.js\?v=20261226-01/);
+  assert.match(html, /dashboard-layout\.js\?v=20261226-03/);
+  assert.equal(fs.readFileSync("cloudflare/public/dashboard-layout.js", "utf8"), layout);
+  assert.equal(fs.readFileSync("cloudflare/public/index.html", "utf8"), html);
+  assert.equal(fs.readFileSync("cloudflare/public/styles.css", "utf8"), styles);
+  assert.equal(fs.readFileSync("cloudflare/public/script.js", "utf8"), script);
+  assert.equal(fs.readFileSync("cloudflare/public/sw.js", "utf8"), fs.readFileSync("sw.js", "utf8"));
+});
+
+test("Signal notifications open the shared detail card and History uses one-line rows", () => {
+  assert.match(layout, /dashboardSignalNotificationLayer/);
+  assert.match(layout, /function openSignalNotificationCenter\(\)/);
+  assert.match(layout, /function openSignalNotificationDetail\(item\)/);
+  assert.match(layout, /makeSignalDetailCard\(item\.snapshot/);
+  assert.match(layout, /function renderSignalHistoryRows\(\)/);
+  assert.match(layout, /dashboardSignalHistoryRows/);
+  assert.match(layout, /function addSignalNotification\(/);
+  assert.match(layout, /AITradeSendMarketNotification/);
+  assert.match(layout, /liveSignalUnreadBadge/);
+  assert.match(layout, /if \(view === "signals"\) markLiveSignalsRead\(\)/);
+  assert.doesNotMatch(layout, /dashboardIndexSignalHistory|renderIndexSignalHistory/);
+  assert.match(layout, /syncCompletedSignalNotifications\(\)/);
+});
+
+test("Browser notification clicks can deep-link to the matching signal card", () => {
+  assert.match(script, /AITradeSendMarketNotification = sendMarketNotification/);
+  assert.match(script, /notificationId: tag/);
+  assert.match(fs.readFileSync("sw.js", "utf8"), /notificationId/);
+  assert.match(fs.readFileSync("sw.js", "utf8"), /client\.navigate\(target\)/);
 });
