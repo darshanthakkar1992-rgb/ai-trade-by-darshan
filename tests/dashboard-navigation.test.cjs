@@ -64,7 +64,7 @@ test("each index opens its own chart detail page without selecting the Live Sign
 
 test("Angel-style chart engine is wired to the live chart panel with canvas fallback", () => {
   assert.match(html, /lightweight-charts@5\.4\.0/);
-  assert.match(html, /chart-engine\.js\?v=20261226-01/);
+  assert.match(html, /chart-engine\.js\?v=20261226-02/);
   assert.match(html, /id="chart-engine"/);
   assert.match(html, /id="chart"/);
   assert.match(chartEngine, /CandlestickSeries/);
