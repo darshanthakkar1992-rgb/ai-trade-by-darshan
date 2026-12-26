@@ -2128,7 +2128,7 @@ async function handleWorkerRequest(request, env, ctx) {
         }
         const instrumentKey = matches[0].instrument_key;
         const today = istDateString(new Date());
-        const lookbackDays = Number(interval) <= 5 ? 7 : Number(interval) <= 15 ? 14 : 89;
+        const lookbackDays = Number(interval) <= 15 ? 30 : 89;
         const fromDate = subtractCalendarDays(today, lookbackDays);
         const encodedKey = encodeURIComponent(instrumentKey);
         const historicalUrl = "https://api.upstox.com/v3/historical-candle/" +
