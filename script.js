@@ -1490,6 +1490,7 @@ function setupChartNavigation() {
   });
 
   const finishPointer = event => {
+    if (!activePointers.has(event.pointerId)) return;
     const wasTouch = event.pointerType === "touch";
     activePointers.delete(event.pointerId);
     if (activePointers.size < 2) pinchState = null;
