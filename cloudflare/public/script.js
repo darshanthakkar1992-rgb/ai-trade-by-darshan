@@ -1558,14 +1558,6 @@ setupChartNavigation();
     renderChartOhlc(hoveredCandleIndex === null ? end - 1 : hoveredCandleIndex);
     drawChart();
   });
-  canvas.addEventListener("pointerleave", () => {
-    if (activePointers?.size) return;
-    hoveredCandleIndex = null;
-    chartHoverPoint = null;
-    const latestVisible = Math.max(0, candles.length - chartEndOffset - 1);
-    renderChartOhlc(latestVisible);
-    drawChart();
-  });
 })();
 
 function indiaTimeParts(date = new Date()) {
@@ -2645,7 +2637,7 @@ async function refreshLiveCandles() {
       marketOverviewIndex = null;
       marketOverviewPreviousClose = null;
     }
-    candles = unique.slice(-110);
+    candles = unique;
     price = candles[candles.length - 1].close;
     liveIndexInstrumentKey = String(payload.instrumentKey || "");
     liveIndexInstrumentOwner = selectedIndex;
