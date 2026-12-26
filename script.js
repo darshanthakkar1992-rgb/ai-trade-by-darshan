@@ -1461,7 +1461,7 @@ function setupChartNavigation() {
       }
       if (dragState) {
         const delta = event.clientX - dragState.x;
-        chartEndOffset = dragState.offset + Math.round((-delta / dragState.width) * chartVisibleCount);
+        chartEndOffset = dragState.offset + Math.round((delta / dragState.width) * chartVisibleCount);
         clampChartViewport();
         drawChart();
         return;
