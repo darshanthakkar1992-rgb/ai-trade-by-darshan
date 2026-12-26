@@ -1367,6 +1367,23 @@ function sendMarketNotification(title, body, tag) {
   }
 }
 
+window.AITradeSendMarketNotification = sendMarketNotification;
+window.AITradeEnableBrowserAlerts = async function () {
+  if (!("Notification" in window) || Notification.permission === "denied") {
+    updateAlertControl();
+    return false;
+  }
+  let permission = Notification.permission;
+  if (permission !== "granted") permission = await Notification.requestPermission();
+  alertsEnabled = permission === "granted";
+  try { localStorage.setItem(ALERTS_STORAGE_KEY, alertsEnabled ? "true" : "false"); } catch (_) {}
+  updateAlertControl();
+  if (alertsEnabled) {
+    sendMarketNotification("AI TRADE ALERTS ON", "Signal notifications are enabled for this browser.", "ai-trade-alerts-enabled");
+  }
+  return alertsEnabled;
+};
+
 function event(msg, color, detail) {
   if (isLiveMode) return;
 
