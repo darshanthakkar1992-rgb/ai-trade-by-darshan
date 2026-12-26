@@ -717,6 +717,14 @@
     }
     const totalPnl = state.history.reduce((sum, item) =>
       sum + (Number.isFinite(Number(item.grossPnl)) ? Number(item.grossPnl) : 0), 0);
+    if (pnlNode) {
+      const pnlCard = pnlNode.parentElement;
+      if (pnlCard) {
+        pnlCard.classList.remove("six-index-pnl-profit", "six-index-pnl-loss", "six-index-pnl-neutral");
+        pnlCard.classList.add(totalPnl > 0.005 ? "six-index-pnl-profit"
+          : totalPnl < -0.005 ? "six-index-pnl-loss" : "six-index-pnl-neutral");
+      }
+    }
     if (pnlNode && isElementVisible(pnlNode)) pnlNode.textContent = state.history.length
       ? (totalPnl > 0 ? "+" : "") + money(totalPnl) : "--";
 
