@@ -675,15 +675,45 @@
       host.appendChild(row);
     }
   }
+  function syncOpenSignalNotifications() {
+    if (window.MultiIndexPaperTrading?.isEnabled?.() !== true) return;
+    const positions = window.MultiIndexPaperTrading?.getPositions?.() || [];
+    for (const position of positions) {
+      const expiry = formatSignalExpiry(position?.expiry);
+      const valid = ["CE", "PE"].includes(position?.optionType) &&
+        typeof position?.index === "string" &&
+        Number.isFinite(Number(position?.strikePrice)) && Number(position.strikePrice) > 0 &&
+        Number.isFinite(Number(position?.entryPremium)) && Number(position.entryPremium) > 0 &&
+        Number.isFinite(Number(position?.targetPremium)) && Number(position.targetPremium) > 0 &&
+        Number.isFinite(Number(position?.stopLossPremium)) && Number(position.stopLossPremium) > 0 &&
+        expiry !== "--";
+      if (!valid) continue;
+      const positionSignalId = ["position", position.index, position.optionType,
+        position.strikePrice, position.expiry, position.entryTime || position.openedAt || position.createdAt || ""].join(":");
+      addSignalNotification(positionSignalId, "SIGNAL", {
+        title: "BUY " + position.optionType, index: position.index,
+        optionType: position.optionType, side: position.optionType,
+        strikePrice: position.strikePrice,
+        symbol: position.index + " " + position.strikePrice + " " + position.optionType,
+        expiry,
+        entryPremium: position.entryPremium, targetPremium: position.targetPremium,
+        stopLossPremium: position.stopLossPremium,
+        entryTime: position.entryTime || position.openedAt || position.createdAt || null,
+        exitPremium: null, exitTime: null, outcome: "SIGNAL ACTIVE"
+      }, "BUY " + position.optionType + " • " + position.index,
+      position.index + " • " + position.strikePrice + " " + position.optionType + " • " + expiry);
+    }
+  }
+
   function syncCompletedSignalNotifications() {
     const history = window.MultiIndexPaperTrading?.getHistory?.() || [];
     let seen = [];
     try { seen = JSON.parse(localStorage.getItem(SIGNAL_SEEN_EXITS_KEY) || "null"); } catch (_) {}
     const keys = history.map(item => [item.index, item.symbol || item.strikePrice, item.optionType, item.entryTime, item.exitTime].join("|"));
-    if (!Array.isArray(seen)) {
-      try { localStorage.setItem(SIGNAL_SEEN_EXITS_KEY, JSON.stringify(keys)); } catch (_) {}
-      return;
-    }
+    // Backfill eligible completed outcomes even on the first visit to this browser.
+    // Previously, initializing the seen-key list returned early and silently skipped
+    // every completed trade already present in History.
+    if (!Array.isArray(seen)) seen = [];
     for (const item of history) {
       const key = [item.index, item.symbol || item.strikePrice, item.optionType, item.entryTime, item.exitTime].join("|");
       if (seen.includes(key) || !item.exitTime) continue;
@@ -1690,8 +1720,11 @@
       renderPreviousDayLevels();
       renderAccuracy();
     }
-    renderLiveSignalCards();
+    // Notifications must synchronize independently of Live Signals rendering:
+    // market-closed / stale-feed guards must not block local inbox backfill.
+    syncOpenSignalNotifications();
     syncCompletedSignalNotifications();
+    renderLiveSignalCards();
     if (!byId("view-history")?.hidden) renderSignalHistoryRows();
     if (!byId("view-paper")?.hidden) {
       renderWallet();
