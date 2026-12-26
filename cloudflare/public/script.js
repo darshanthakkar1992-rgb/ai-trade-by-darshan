@@ -1376,8 +1376,10 @@ function drawChart() {
     }).formatToParts(new Date(timestamp));
     const timeParts = Object.fromEntries(parts.map(part => [part.type, part.value]));
     const x = L + index * step + step / 2;
-    ctx.fillText(timeParts.day + "/" + timeParts.month + "/" + timeParts.year, x, h - 29);
-    ctx.fillText(timeParts.hour + ":" + timeParts.minute, x, h - 16);
+    ctx.textAlign = index === 0 ? "left" : index === candles.length - 1 ? "right" : "center";
+    const labelX = index === 0 ? L + 1 : index === candles.length - 1 ? L + cw - 1 : x;
+    ctx.fillText(timeParts.day + "/" + timeParts.month + "/" + timeParts.year, labelX, h - 29);
+    ctx.fillText(timeParts.hour + ":" + timeParts.minute, labelX, h - 16);
   }
   ctx.restore();
 
@@ -1385,7 +1387,7 @@ function drawChart() {
   ctx.font = "bold 10px Arial";
   const hasProvisional = isLiveMode && candles.some(c => c.provisional);
   const chartSourceLabel = hasProvisional ? "UPSTOX OFFICIAL + PROVISIONAL LTP BAR" : "UPSTOX OFFICIAL CANDLES";
-  ctx.fillText(chartSourceLabel + " • " + getTimeframeLabel(), L + 5, h - 3);
+  ctx.fillText(chartSourceLabel + " • " + getTimeframeLabel() + " • IST", L + 5, h - 3);
 }
 
 /* CHART CANDLE HOVER */
