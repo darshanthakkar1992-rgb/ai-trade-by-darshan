@@ -434,6 +434,7 @@
       bindControls();
       initialized = true;
       container.hidden = false;
+      container.style.display = "block";
       if (fallbackCanvas) fallbackCanvas.style.display = "none";
       setActive(document.getElementById("chartVolumeToggle"), true);
       document.querySelectorAll("[data-ema]").forEach(button => {
