@@ -1,16 +1,16 @@
 
 "use strict";
 
-const CACHE_NAME = "ai-trade-darshan-v227";
+const CACHE_NAME = "ai-trade-darshan-v229";
 
 const FILES_TO_CACHE = [
   "./",
   "./index.html",
   "./manifest.json",
   "./market-calendar.js?v=20261216-19",
-  "./script.js?v=20261223-09",
+  "./script.js?v=20261226-01",
   "./dashboard-market-levels.js?v=20261219-01",
-  "./dashboard-layout.js?v=20261226-01",
+  "./dashboard-layout.js?v=20261226-02",
   "./market-math.js?v=20261223-01",
   "./multi-market-config.js?v=20261216-11",
   "./multi-market-scanner.js?v=20261224-03",
@@ -18,7 +18,7 @@ const FILES_TO_CACHE = [
   "./multi-index-breadth.js?v=20261216-11",
   "./multi-index-option-engine.js?v=20261222-13",
   "./multi-index-paper-trading.js?v=20261225-05",
-  "./styles.css?v=20261225-05",
+  "./styles.css?v=20261226-01",
   "./icon-192.png",
   "./icon-512.png"
 ];
@@ -48,11 +48,16 @@ self.addEventListener("activate", event => {
 self.addEventListener("notificationclick", event => {
   event.notification.close();
   event.waitUntil((async () => {
+    const notificationId = event.notification.data?.notificationId || "";
+    const target = notificationId ? "./?notificationId=" + encodeURIComponent(notificationId) : "./";
     const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     for (const client of windows) {
-      if ("focus" in client) return client.focus();
+      if ("focus" in client) {
+        if (notificationId && "navigate" in client) await client.navigate(target);
+        return client.focus();
+      }
     }
-    if (self.clients.openWindow) return self.clients.openWindow("./");
+    if (self.clients.openWindow) return self.clients.openWindow(target);
     return undefined;
   })());
 });
