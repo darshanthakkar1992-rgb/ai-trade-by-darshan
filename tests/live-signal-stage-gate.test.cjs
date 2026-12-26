@@ -81,8 +81,8 @@ test("HTML, service worker and versioned signal assets stay synchronized", () =>
     "./multi-market-scanner.js?v=20261224-03",
     "./multi-index-paper-trading.js?v=20261225-05",
     "./script.js?v=20261223-09",
-    "./styles.css?v=20261225-04",
-    "./dashboard-layout.js?v=20261225-06"
+    "./styles.css?v=20261225-05",
+    "./dashboard-layout.js?v=20261225-07"
   ]) assert.ok(sw.includes(asset), "service worker is missing " + asset);
 });
 
