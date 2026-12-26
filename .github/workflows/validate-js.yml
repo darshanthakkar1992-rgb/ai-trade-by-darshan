@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - "script.js"
+      - "chart-engine.js"
       - "dashboard-layout.js"
       - "dashboard-market-levels.js"
       - "index.html"
@@ -116,8 +117,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-      - name: Check dashboard JavaScript
-        run: node --check script.js
+      - name: Check dashboard and chart JavaScript
+        run: node --check script.js && node --check cloudflare/public/script.js && node --check chart-engine.js && node --check cloudflare/public/chart-engine.js
       - name: Check dashboard layout JavaScript
         run: node --check dashboard-layout.js && node --check cloudflare/public/dashboard-layout.js
       - name: Check Dashboard PDH/PDL helper
