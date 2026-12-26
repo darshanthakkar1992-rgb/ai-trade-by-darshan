@@ -197,7 +197,8 @@ test("dashboard periodic refresh updates only the active view and avoids idle se
   assert.ok(start >= 0 && end > start);
   const body = layout.slice(start, end);
   assert.match(body, /!byId\("view-dashboard"\)\?\.hidden/);
-  assert.match(body, /!byId\("view-signals"\)\?\.hidden/);
+  assert.match(body, /renderLiveSignalCards\(\)/);
+  assert.match(body, /syncCompletedSignalNotifications\(\)/);
   assert.match(body, /!byId\("view-paper"\)\?\.hidden/);
   assert.match(body, /!byId\("view-orders"\)\?\.hidden/);
   assert.doesNotMatch(body, /syncSettingsDialog\(\)/);
